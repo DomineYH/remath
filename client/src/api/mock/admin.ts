@@ -87,7 +87,7 @@ export function admin(c: Ctx, p: Projection, { addTeacher, setPassword }: Pick<R
     getAiSettings: async () => structuredClone(db.ai),
     updateAiRole: async (role, b) => updateAi(role, b), getProviders: async () => providersFile,
     // 서버 MOCK_LLM=1 과 같은 경로: 목 공급자가 시드 픽스처(또는 MOCK_DRAWING)를 JSON 으로 내고 같은 파서·검증을 지난다.
-    previewDrawing: async b => ({ drawing: await generateDrawing({ bot: { provider: mockProvider, model: 'mock', effort: null }, system: drawingPrompt(b.lang, c.templates),
-      description: b.description, slug: b.slug ?? null }) }),
+    previewDrawing: async b => ({ drawing: (await generateDrawing({ bot: { provider: mockProvider, model: 'mock', effort: null }, system: drawingPrompt(b.lang, c.templates),
+      description: b.description, slug: b.slug ?? null })).drawing }),
   } satisfies Partial<Api>;
 }

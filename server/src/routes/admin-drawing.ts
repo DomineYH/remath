@@ -2,7 +2,7 @@
 // MOCK_LLM=1 은 ai_settings 를 읽지 않는다(turn.ts 와 같다). 실패하면 warn 1줄: 역할·공급자·코드·상태·종류만(Q9) — 키·공급자 메시지·묘사·모델 응답은 넣지 않는다.
 import { drawingPrompt } from '@remath/prompts';
 import type * as S from '@remath/shared';
-import { generateDrawing, mockProvider, type BotCfg, type DrawingFailure } from '@remath/shared/engine';
+import { generateDrawing, mockProvider, type BotCfg } from '@remath/shared/engine';
 import type { z } from 'zod';
 import type { Deps, Handlers } from '../app.ts';
 import { readAiRows, resolveBot, Unconfigured } from '../bots.ts';
@@ -22,10 +22,11 @@ export function adminDrawingHandlers({ db, config, providersFor }: Deps): Handle
           return { drawing: null };
         }
       }
-      const onFailure = (f: DrawingFailure) => warn(f.reason === 'invalid_spec' ? { code: 'invalid_spec' }
+      const { drawing, failure: f } = await generateDrawing({ bot, system: drawingPrompt(b.lang, config.templates), description: b.description, slug: b.slug ?? null,
+        signal: AbortSignal.timeout(config.env.TURN_TIMEOUT_MS) });
+      if (f) warn(f.reason === 'invalid_spec' ? { code: 'invalid_spec' }
         : f.reason === 'provider' ? { provider: f.provider, code: f.code, status: f.status, kind: f.kind } : { err: f.err });
-      return { drawing: await generateDrawing({ bot, system: drawingPrompt(b.lang, config.templates), description: b.description, slug: b.slug ?? null,
-        signal: AbortSignal.timeout(config.env.TURN_TIMEOUT_MS), onFailure }) };
+      return { drawing };
     },
   };
 }

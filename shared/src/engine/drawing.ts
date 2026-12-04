@@ -1,5 +1,5 @@
 // 그림 묘사 → 도형 스펙(#117, ADR-0005). 평문 JSON + DrawingSpec 검증. 실패하면 이유를 붙여 1회 재요청하고, 그래도 실패면 null.
-// 재요청은 어댑터가 아니라 여기서 한다(분류와 같은 자리, pipeline.ts). 던지지 않는다: 실패는 onFailure 로만 알리고 로그는 부른 쪽이 남긴다.
+// 재요청은 어댑터가 아니라 여기서 한다(분류와 같은 자리, pipeline.ts). 던지지 않는다: 실패는 결과의 failure 로 돌려주고 로그는 부른 쪽이 남긴다.
 import { DrawingSpec } from '../drawing/spec.ts';
 import { AdapterError, collect, type Message, type ProviderId } from './adapter.ts';
 import type { BotCfg } from './pipeline.ts';
@@ -23,9 +23,12 @@ function parseDrawing(text: string): DrawingSpec | string {
   return r.success ? r.data : r.error.issues.slice(0, 5).map(i => `${i.path.join('.')}: ${i.message}`).join('; ');
 }
 
+/** failure 는 drawing 이 null 일 때만 null 이 아니다. */
+export type DrawingResult = { drawing: DrawingSpec; failure: null } | { drawing: null; failure: DrawingFailure };
+
 export async function generateDrawing(p: {
-  bot: BotCfg; system: string; description: string; slug: string | null; signal?: AbortSignal; onFailure?: (f: DrawingFailure) => void;
-}): Promise<DrawingSpec | null> {
+  bot: BotCfg; system: string; description: string; slug: string | null; signal?: AbortSignal;
+}): Promise<DrawingResult> {
   const { bot } = p, first: Message = { role: 'user', content: `[DRAWING]\n${p.description}` };
   const ask = async (messages: Message[]) => (await collect(bot.provider.complete({
     system: p.system, messages, model: bot.model, ...bot.effort ? { effort: bot.effort } : {}, maxOutputTokens: DRAWING_MAX_OUTPUT_TOKENS,
@@ -33,16 +36,15 @@ export async function generateDrawing(p: {
   }))).text;
   try {
     const reply = await ask([first]), got = parseDrawing(reply);
-    if (typeof got !== 'string') return got;
+    if (typeof got !== 'string') return { drawing: got, failure: null };
     // 빈 응답은 assistant 메시지로 되돌려 보낼 수 없어(공급자가 빈 내용을 거절할 수 있다) 첫 메시지만 다시 보낸다.
     const retry: Message[] = reply.trim() ? [first, { role: 'assistant', content: reply },
       { role: 'user', content: `[RETRY]\nYour reply was not a valid drawing spec: ${got}\nReply again with the corrected JSON object only.` }] : [first];
     const again = parseDrawing(await ask(retry));
-    if (typeof again !== 'string') return again;
+    if (typeof again !== 'string') return { drawing: again, failure: null };
   } catch (err) {
-    p.onFailure?.(err instanceof AdapterError ? { reason: 'provider', provider: err.provider, code: err.code, status: err.status, kind: err.kind } : { reason: 'error', err });
-    return null;
+    return { drawing: null, failure: err instanceof AdapterError
+      ? { reason: 'provider', provider: err.provider, code: err.code, status: err.status, kind: err.kind } : { reason: 'error', err } };
   }
-  p.onFailure?.({ reason: 'invalid_spec' });
-  return null;
+  return { drawing: null, failure: { reason: 'invalid_spec' } };
 }
