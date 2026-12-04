@@ -1,6 +1,6 @@
 // 그림 미리보기 (#117) D1–D12: POST /api/admin/drawing/preview → { drawing: DrawingSpec | null }. 관리자만, 저장·감사 없음.
 // MOCK_LLM=1 은 ai_settings 를 읽지 않고 시드 픽스처(또는 MOCK_DRAWING), MOCK_LLM=0 은 drawing 역할의 키·모델로 생성한다.
-// 실패(미설정·공급자 오류·스펙 무효·예상 밖 오류)는 200 { drawing: null } 이고, 로그에는 역할·공급자·코드·상태·종류·오류 이름만 남는다.
+// 실패(미설정·공급자 오류·스펙 무효·예상 밖 오류)는 200 { drawing: null } 이고, 로그에는 역할·공급자·코드·상태·종류만 남는다.
 import { readFileSync } from 'node:fs';
 import { Writable } from 'node:stream';
 import { drawingPrompt } from '@remath/prompts';
