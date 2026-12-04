@@ -52,12 +52,15 @@ export function mockClassify(text: string, lang: Lang, criteria: Criteria, name:
   return { leverage: pickCat(criteria.leverage, d.leverage, text), object: criteria.object.length ? pickCat(criteria.object, d.object, text) : null };
 }
 
-/** #118: 그림을 지금 보여 달라는 요청. 요청 절(뒤따르는 질문 앞)만 본다: 그 절에 부정이나 의문사가 있으면 요청이 아니다. */
+/** #118: 그림을 지금 보여 달라는 요청. 절마다 보고, 어느 한 절이라도 요청이면 true: 부정이나 의문사가 있는 절은 요청이 아니다. */
 export function mockShowDrawing(text: string, lang: Lang): boolean {
-  const [ask] = text.toLowerCase().split(/\b(?:and )?then\b|[,.?!]\s*(?:그리고|그 다음)/);
-  if (lang === 'ko') return !/않아도|말고|하지 ?마|안 ?보여|어떻게|왜|무엇|뭐|어디|언제/.test(ask) && /(?:그림.{0,6}|그려서 ?)보여|그려 ?(줘|줄래|줄 수|주세요|볼래|봐)/.test(ask);
-  return !/\b(don['’]?t|do not|no need|not now|how|why|what|where|when)\b/.test(ask)
-    && (/\b(show me|can i see|could i see|let me see|may i see)\b.{0,20}\b(drawing|picture|diagram|sketch)\b/.test(ask) || /\bdraw (it|that|this|one|me)\b/.test(ask));
+  const ko = lang === 'ko', t = text.toLowerCase();
+  // ko 의 그리고·그 다음은 문장부호 뒤에서만 자른다("그림 그리고 보여 줘"는 한 요청).
+  const clauses = ko ? t.split(/[.?!]\s*(?:그리고|그 다음)?|,\s*(?:그리고|그 다음)/) : t.split(/[,.;?!]|\b(?:then|and)\b/);
+  return clauses.some(c => ko
+    ? !/않아도|말고|하지 ?마|보여 ?주지 ?마|안 ?보여|어떻게|왜|무엇|뭐|어디|언제/.test(c) && /(?:그림.{0,6}|그려서 ?)보여|그려 ?(줘|줄래|줄 수|주세요|볼래|봐)/.test(c)
+    : !/\b(don['’]?t|do not|no need|not now|how|why|what|where|when)\b/.test(c)
+      && /\b(show (me )?((your|the|my|a) )?|(can|could|may) i see ((your|the|my|a) )?|let me see ((your|the|my|a) )?)(drawing|picture|diagram|sketch)\b|\bdraw (it|that|this|one|me)\b/.test(c));
 }
 
 export function stdLeverage(text: string, lang: Lang, name: string): string { return (lang === 'en' ? detectEn : detectKo)(text, name).leverage; }
