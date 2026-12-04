@@ -79,6 +79,7 @@ describe('G generateDrawing', () => {
       [named('1Error'), { reason: 'error' }],
       ['sk-ant-secretKEY', { reason: 'error' }],
       [undefined, { reason: 'error' }],
+      [{ get name() { throw new Error('sk-ant-secretKEY'); } }, { reason: 'error' }],
     ];
     for (const [thrown, failure] of cases) {
       const r = await run(scripted([thrown]).bot);

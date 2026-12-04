@@ -13,10 +13,11 @@ export type DrawingFailure =
   | { reason: 'provider'; provider: ProviderId; code: string; status?: number; kind?: string }
   | { reason: 'error'; name?: string };
 
-/** 던져진 객체의 name(없으면 생성자 이름). 식별자 모양이 아니면 undefined: 이름 자리에 비밀이 들어 있을 수 있다. */
+/** 던져진 객체의 name(없으면 생성자 이름). 식별자 모양이 아니면 undefined: 이름 자리에 비밀이 들어 있을 수 있다. 읽다가 던지면 undefined. */
 export function safeErrorName(err: unknown): string | undefined {
   if (typeof err !== 'object' || err === null) return undefined;
-  const n: unknown = 'name' in err ? err.name : err.constructor?.name;
+  let n: unknown;
+  try { n = 'name' in err ? err.name : err.constructor?.name; } catch { return undefined; }
   return typeof n === 'string' && /^[A-Za-z][A-Za-z0-9_]{0,39}$/.test(n) ? n : undefined;
 }
 
