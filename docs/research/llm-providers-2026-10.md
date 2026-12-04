@@ -89,7 +89,7 @@
 
 | 공급자 | 모델 ID | 판정 | effort 지원값 | 기본값 | 목록 | 출처 | 확인 날짜 |
 |---|---|---|---|---|---|---|---|
-| OpenAI | `gpt-6.2-astra` | 존재 (Latest) | low, medium, high, xhigh, max. `none`은 400으로 거절, `minimal`은 지원값에 없음 | **미확인** (모델별 기본값 문서 없음. API 레퍼런스의 파라미터 기본값은 `medium`) | 추가 · 권장 | [models][oa-models-page], [page][oa-m-62astra], [reasoning][oa-reasoning], [GPT-6.2 guide][oa-latest], [responses/create][oa-create] | 2026-12-04 |
+| OpenAI | `gpt-6.2-astra` | 존재 (Latest) | low, medium, high, xhigh, max. `none`은 거절, `minimal`은 지원값에 없음 | **미확인** (모델별 기본값 문서 없음. API 레퍼런스의 파라미터 기본값은 `medium`) | 추가 · 권장 | [models][oa-models-page], [page][oa-m-62astra], [reasoning][oa-reasoning], [GPT-6.2 guide][oa-latest], [responses/create][oa-create] | 2026-12-04 |
 | OpenAI | `gpt-6.2-sol` | 존재 (Latest) | 위와 같음 | **미확인** (위와 같음) | 추가 | [models][oa-models-page], [page][oa-m-62sol], [reasoning][oa-reasoning] | 2026-12-04 |
 | OpenAI | `gpt-6.1-terra` | 존재 (Latest) | none, low, medium, high, xhigh, max | medium | 추가 | [page][oa-m-61terra] | 2026-12-04 |
 | OpenAI | `gpt-6-astra` | 존재 | low, medium, high, xhigh, max (`none` 불가) | 미기재 | 유지 (권장 표시 제거) | [page][oa-m-astra] | 2026-12-04 |
@@ -105,7 +105,7 @@
 | Anthropic | `claude-sonnet-5-5` | 존재 (Active) | low, medium, high, xhigh, max | high | 유지 | [overview][an-models], [effort][an-effort] | 2026-12-04 |
 | Anthropic | `claude-haiku-5-5` | 존재 (Active) | low, medium, high, xhigh, max | medium | 유지 | [overview][an-models], [effort][an-effort] | 2026-12-04 |
 | Gemini | `gemini-4-carbon` | 존재 (2026-11-10 출시, 유료 티어 전용) | low, medium, high | medium | 추가 · 권장 | [models][gg-models], [thinking][gg-thinking], [deprecations][gg-deprec] | 2026-12-04 |
-| Gemini | `gemini-4-neon` | 존재 (2026-11-18 출시, 유료 티어 전용) | low, medium, high, xhigh | high | 추가 | [thinking][gg-thinking], [whats-new][gg-neon] | 2026-12-04 |
+| Gemini | `gemini-4-neon` | 존재 (2026-11-18 출시, 유료 티어 전용) | low, medium, high, xhigh | high | 추가 | [thinking][gg-thinking], [whats-new][gg-neon], [deprecations][gg-deprec] | 2026-12-04 |
 | Gemini | `gemini-4-hydrogen` | 존재 (2026-11-12 출시, 무료·유료 티어) | low, medium, high, xhigh (`minimal`은 오류로 거절) | high | 추가 | [thinking][gg-thinking], [deprecations][gg-deprec], [whats-new][gg-hydrogen] | 2026-12-04 |
 | Gemini | `gemini-4-argon` | **deprecated** (2026-12-15부터 API 요청이 `gemini-4-carbon`으로, Carbon 요금으로 전달) | low, medium, high | medium | **제거** | [deprecations][gg-deprec], [models][gg-models] | 2026-12-04 |
 | Gemini | `gemini-3.8-flash` | 존재 (Stable) | low, medium, high | medium | 유지 | [thinking][gg-thinking], [deprecations][gg-deprec] | 2026-12-04 |
