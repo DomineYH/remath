@@ -5,7 +5,8 @@ import * as S from '@remath/shared';
 import { describe, expect, it, vi } from 'vitest';
 import type { z } from 'zod';
 import { sse } from '../../client/src/api/http.ts';
-import { AdapterError, mockProvider } from '@remath/shared/engine';
+import { AdapterError, mockProvider, type CompleteRequest } from '@remath/shared/engine';
+import { SEED_DRAWINGS } from '../../shared/src/drawing/fixtures.ts';
 import { buildApp } from './app.ts';
 import { loadConfig } from './config.ts';
 import type { Db } from './db.ts';
@@ -26,6 +27,7 @@ const report: z.infer<typeof S.SessionReport> = { total: 1, reached: true, verdi
 const teacherEvents: AdminSseEvent[] = [
   { type: 'classification', leverage: 'Eliciting', object: null },
   { type: 'student', text: '음…\n잘 모르겠어요.', final: true },
+  { type: 'drawing', spec: SEED_DRAWINGS.gabriel },
   { type: 'trigger', trigger: 3 },
   { type: 'mentor', text: 'event: fake\ndata: {}\n\n', final: true },
   { type: 'done', ended: false, turns: [{ seq: 2, speaker: 'teacher', text: 'hi', leverage: 'Eliciting', object: null, trigger: null, drawing: null, created_at: T0 }] },
@@ -48,7 +50,7 @@ describe('TurnEvent → SSE frame round-trips through client sse() (T-1 d)', () 
     expect(await collect(sse(Promise.resolve(response(teacherEvents)), S.SseEvent))).toEqual(teacherEvents);
   });
   it('admin schema: state comes back too', async () => {
-    const events = [...teacherEvents.slice(0, 4), stateEvent, teacherEvents[4]];
+    const events = [...teacherEvents.slice(0, 5), stateEvent, teacherEvents[5]];
     expect(await collect(sse(Promise.resolve(response(events)), S.AdminSseEvent))).toEqual(events);
   });
   it('a frame is exactly `event: <type>\\ndata: <json>\\n\\n`', () => {
@@ -93,7 +95,7 @@ function fakeDb(o: FakeOpts = {}) {
   const row = {
     id: SID, user_id: UID, scenario_id: SC, started_at: T0, ended_at: null, report: null, lang: 'ko', goal_reached: false, counts: {},
     progress: { mis: gabriel.internal.misconceptions.map(() => 0) }, turn_started_at: T0, turn_claim: null as string | null,
-    user: { role: 'teacher', nickname: 'kim' }, turns, scenario: { ...gabriel, compiled_prompt: null, scenario_translations: translations },
+    user: { role: 'teacher', nickname: 'kim' }, turns, scenario: { ...gabriel, slug: 'gabriel', compiled_prompt: null, scenario_translations: translations },
   };
   const auth = { realm: 'teacher', expires_at: '2999-01-01T00:00:00Z', user: { id: UID, nickname: 'kim', role: 'teacher', pw_updated_at: T0, password_hash: 'h' } };
   const lost = { data: null, error: { message: 'fetch failed' } };
@@ -615,5 +617,114 @@ describe('POST …/turns with MOCK_LLM=0 takes the injected providersFor and the
       expect(r.json().error.code).toBe(code);
       expect(labels(f.calls)).not.toContain('record_turn');
     }
+  });
+});
+
+// ---- #118 S1–S8: a request to see the drawing, inside the turn -------------------------------------------
+type Rec = { p_turns: Record<string, unknown>[] };
+const recorded = (calls: Call[]) => (calls.find(c => c[0] === 'record_turn')![1] as Rec).p_turns;
+const ASK = '그림으로 보여 줄래?';
+
+describe('withTurn drawing on request, mock mode (#118)', () => {
+  it('S1 request: classification, student, drawing, done; the spec is recorded on the student row and returned in done', async () => {
+    const { db, calls } = fakeDb();
+    const events = await run(db, ASK) as AdminSseEvent[];
+    expect(events.map(e => e.type)).toEqual(['classification', 'student', 'student', 'drawing', 'done']);
+    expect(events[3]).toEqual({ type: 'drawing', spec: SEED_DRAWINGS.gabriel });
+    const rows = recorded(calls);
+    expect(rows.map(t => [t.speaker, t.drawing])).toEqual([['teacher', null], ['student', SEED_DRAWINGS.gabriel]]);
+    expect(rows[0]).not.toHaveProperty('show_drawing');
+    expect((events[4] as { turns: { drawing: unknown }[] }).turns.map(t => t.drawing)).toEqual([null, SEED_DRAWINGS.gabriel]);
+  });
+  it('S2 a question about the drawing: no drawing event, every row has drawing null', async () => {
+    const { db, calls } = fakeDb();
+    const events = await run(db, '그림은 어떻게 그렸어?') as AdminSseEvent[];
+    expect(events.map(e => e.type)).not.toContain('drawing');
+    expect(recorded(calls).map(t => t.drawing)).toEqual([null, null]);
+  });
+  it('S8 record response lost: done carries the stored rows, spec included', async () => {
+    const { db } = fakeDb({ record: 'after' });
+    const done = (await run(db, ASK)).at(-1) as { type: string; turns: { speaker: string; drawing: unknown; created_at: string }[] };
+    expect(done.type).toBe('done');
+    expect(done.turns.map(t => [t.speaker, t.drawing, t.created_at])).toEqual([['teacher', null, T1], ['student', SEED_DRAWINGS.gabriel, T1]]);
+  });
+});
+
+describe('withTurn drawing on request, live mode (#118)', () => {
+  const DRAW = own('drawing', 'gemini', 'sk-draw-3', 'gem-d');
+  /** 그림 역할만 draw 로 답하고 나머지는 MOCK. 그림 요청을 남긴다. */
+  function drawProviders(draw: (req: CompleteRequest) => AsyncIterable<never> | Promise<never>, o: { student?: (req: CompleteRequest) => Promise<never> } = {}) {
+    const called: string[] = [], drawReqs: CompleteRequest[] = [];
+    const providersFor: ProvidersFor = (provider, _key, { role }) => ({
+      id: provider, listModels: async () => [],
+      async *complete(req) {
+        called.push(role!);
+        if (role === 'drawing') { drawReqs.push(req); const r = draw(req); if (Symbol.asyncIterator in r) yield* r; else await r; return; }
+        if (role === 'student' && o.student) await o.student(req);
+        yield* mockProvider.complete(req);
+      },
+    });
+    return { called, drawReqs, providersFor };
+  }
+  const go = (ai: AiRow[], p: { providersFor: ProvidersFor }, timeoutMs = 120_000) => {
+    const f = fakeDb({ ai });
+    return { f, run: withTurn({ ...opts(f.db), timeoutMs, log: liveLog, live: { providersFor: p.providersFor, secret: SECRET } }, session, ASK, collect) as Promise<AdminSseEvent[]> };
+  };
+  const warned = () => lines.filter(a => a[1] === 'turn drawing failed' || a[1] === 'turn drawing skipped');
+  const doneWithoutDrawing = (evs: AdminSseEvent[], f: ReturnType<typeof fakeDb>) => {
+    expect(evs.map(e => e.type)).not.toContain('drawing');
+    expect(evs.at(-1)).toMatchObject({ type: 'done', ended: false });
+    expect(recorded(f.calls).map(t => [t.speaker, t.drawing])).toEqual([['teacher', null], ['student', null]]);
+  };
+
+  it('S3 drawing role not configured: the turn is done and recorded without a drawing; one warn with the fixed code, no drawing call', async () => {
+    lines.length = 0;
+    const p = drawProviders(() => { throw new Error('not called'); });
+    const { f, run } = go(AI, p);
+    doneWithoutDrawing(await run, f);
+    expect(p.called).not.toContain('drawing');
+    expect(warned()).toEqual([[{ role: 'drawing', code: 'ai_not_configured' }, 'turn drawing skipped']]);
+  });
+  it('S3b not configured and no request: nothing is logged about the drawing', async () => {
+    lines.length = 0;
+    const f = fakeDb({ ai: AI });
+    const p = drawProviders(() => { throw new Error('not called'); });
+    await withTurn({ ...opts(f.db), log: liveLog, live: { providersFor: p.providersFor, secret: SECRET } }, session, '그림은 어떻게 그렸어?', collect);
+    expect(warned()).toEqual([]);
+  });
+  it('S4 the drawing provider fails (500): done, recorded without a drawing; the warn has provider, code, status and kind only', async () => {
+    lines.length = 0;
+    const p = drawProviders(async () => { throw new AdapterError('gemini', 'provider_unavailable', `500 upstream said ${ASK} sk-draw-3`, { status: 500, retryable: true, kind: 'INTERNAL' }); });
+    const { f, run } = go([...AI.slice(0, 3), DRAW], p);
+    doneWithoutDrawing(await run, f);
+    expect(p.drawReqs[0].model).toBe('gem-d');
+    expect(warned()).toEqual([[{ role: 'drawing', provider: 'gemini', code: 'provider_unavailable', status: 500, kind: 'INTERNAL' }, 'turn drawing failed']]);
+    const logged = JSON.stringify(lines);
+    expect(logged).not.toContain(ASK);
+    expect(logged).not.toContain(gabriel.internal.drawing.slice(0, 20));
+    expect(logged).not.toMatch(/upstream|sk-/);
+  });
+  it('S5 no valid spec twice: done without a drawing, code invalid_spec', async () => {
+    lines.length = 0;
+    const p = drawProviders(async function* () { yield* mockProvider.complete({ system: '', messages: [], model: 'm', context: { role: 'mentor', lang: 'ko', trigger: 1, lines: { t1: 'not a drawing', t2: '', t3: '' } } }) as AsyncIterable<never>; });
+    const { f, run } = go([...AI.slice(0, 3), DRAW], p);
+    doneWithoutDrawing(await run, f);
+    expect(p.drawReqs).toHaveLength(2);
+    expect(warned()).toEqual([[{ role: 'drawing', code: 'invalid_spec' }, 'turn drawing failed']]);
+  });
+  it('S6 a drawing that outlives its budget (TURN_TIMEOUT_MS − 30 s) is cut: done without a drawing, code timeout', async () => {
+    lines.length = 0;
+    const p = drawProviders(req => new Promise((_, rej) => req.signal!.addEventListener('abort', () => rej(new AdapterError('gemini', 'provider_unavailable', 'aborted')))));
+    const { f, run } = go([...AI.slice(0, 3), DRAW], p, 30_050);
+    doneWithoutDrawing(await run, f);
+    expect(warned()).toEqual([[{ role: 'drawing', code: 'timeout' }, 'turn drawing failed']]);
+  });
+  it('S7 the student call fails while the drawing is in flight: the turn error as before, and the drawing request is aborted', async () => {
+    const p = drawProviders(req => new Promise((_, rej) => req.signal!.addEventListener('abort', () => rej(new AdapterError('gemini', 'provider_unavailable', 'aborted')))),
+      { student: async () => { await new Promise(r => setTimeout(r, 5)); throw new AdapterError('openai', 'provider_unavailable', '503', { status: 503, retryable: true }); } });
+    const { f, run } = go([...AI.slice(0, 3), DRAW], p);
+    expect(await run).toEqual([{ type: 'classification', leverage: 'Eliciting', object: 'Diagram' }, { type: 'error', code: 'provider_unavailable', message: 'turn failed', retryable: true }]);
+    expect(p.drawReqs[0].signal?.aborted).toBe(true);
+    expect(labels(f.calls)).not.toContain('record_turn');
   });
 });
