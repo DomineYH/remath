@@ -59,14 +59,14 @@ const pieces = (x: number, part: number, n: number, color: DrawingColor) =>
 const jiwoo: DrawingSpec = {
   v: 1, w: 480, h: 300,
   shapes: [
-    ...pieces(30, 50, 3, 'red'),
-    { kind: 'rect', x: 30, y: 40, w: 200, h: 80, stroke: 'red' },
-    ...splits(30, 40, 200, 80, 4, 'red'),
-    text(130, 150, '3/4'),
-    ...pieces(250, 35, 3, 'blue'),
-    { kind: 'rect', x: 250, y: 40, w: 210, h: 80, stroke: 'blue' },
-    ...splits(250, 40, 210, 80, 6, 'blue'),
-    text(355, 150, '3/6'),
+    ...pieces(30, 48, 3, 'red'),
+    { kind: 'rect', x: 30, y: 40, w: 192, h: 80, stroke: 'red' },
+    ...splits(30, 40, 192, 80, 4, 'red'),
+    text(126, 150, '3/4'),
+    ...pieces(258, 32, 3, 'blue'),
+    { kind: 'rect', x: 258, y: 40, w: 192, h: 80, stroke: 'blue' },
+    ...splits(258, 40, 192, 80, 6, 'blue'),
+    text(354, 150, '3/6'),
     text(240, 200, '4+6=10', 18),
     text(240, 235, '3+3=6', 18),
     text(240, 275, '6/10', 22),
@@ -85,10 +85,10 @@ const noah: DrawingSpec = {
   shapes: [
     text(30, 40, 'A', 24),
     ...[70, 150, 230].flatMap(cx => face(cx, 90)),
-    ...[150, 220].flatMap(y => bar(40, y, 210, 40, 3)),
+    ...[150, 220].flatMap(y => bar(40, y, 240, 36, 3)),
     text(350, 40, 'B', 24),
     ...[370, 420, 470, 520, 570, 620].map((cx): DrawingShape => ({ kind: 'circle', cx, cy: 90, r: 18 })),
-    ...[140, 190, 240, 290].flatMap(y => bar(350, y, 270, 32, 6)),
+    ...[140, 190, 240, 290].flatMap(y => bar(350, y, 240, 36, 6)),
   ],
 };
 
@@ -98,8 +98,8 @@ const seoyeon: DrawingSpec = {
   shapes: [
     { kind: 'rect', x: 40, y: 60, w: 400, h: 40 },
     ...Array.from({ length: 11 }, (_, k) => line(40 + 40 * k, 60, 40 + 40 * k, k % 5 === 0 ? 90 : 78)),
-    text(320, 125, '7'),
-    text(290, 125, '65'),
+    text(120, 125, '7'),
+    text(360, 125, '65'),
     text(240, 175, '65 > 7', 20),
   ],
 };

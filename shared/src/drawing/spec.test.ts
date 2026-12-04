@@ -171,6 +171,8 @@ describe('DrawingSpec contract (#116)', () => {
       expect(of('jiwoo', 'line').filter(l => l.stroke === color)).toHaveLength(parts - 1);
     }
     expect(labels('jiwoo')).toEqual(['3+3=6', '3/4', '3/6', '4+6=10', '6/10']);
+    const wholes = of('jiwoo', 'rect').filter(r => !r.fill);
+    expect(new Set(wholes.map(r => `${r.w}x${r.h}`)).size).toBe(1);
   });
 
   it('S13 noah: table A has 3 faces and 2 bars in 3, table B has 6 circles and 4 bars in 6, both shaded', () => {
@@ -184,12 +186,16 @@ describe('DrawingSpec contract (#116)', () => {
       expect(of('noah', 'line').filter(l => l.x1 === l.x2 && side(l.x1, a))).toHaveLength(dividers);
     }
     expect(of('noah', 'mark').filter(m => m.mark === 'dot' && side(m.x, true))).toHaveLength(3 * 2);
+    const wholes = of('noah', 'rect').filter(r => !r.fill);
+    expect(new Set(wholes.map(r => `${r.w}x${r.h}`)).size).toBe(1);
   });
 
   it('S13 seoyeon: one ruler with ticks, only 7 and 65 written on it, and 65 > 7 beside it', () => {
     expect(of('seoyeon', 'rect')).toHaveLength(1);
     expect(of('seoyeon', 'line')).toHaveLength(11);
     expect(labels('seoyeon')).toEqual(['65', '65 > 7', '7']);
+    const x = (t: string) => of('seoyeon', 'text').find(s => s.text === t)!.x;
+    expect(x('7')).toBeLessThan(x('65'));
   });
 
   it('S14 fixture labels are language-neutral', () => {
