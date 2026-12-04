@@ -63,6 +63,7 @@ export interface Api {
   getAiSettings(): Promise<T<typeof S.AiSettings>>;
   updateAiRole(role: T<typeof S.AiRole>, body: T<typeof S.AiRoleInput>): Promise<T<typeof S.AiRoleSetting>>;
   getProviders(): Promise<T<typeof S.ProvidersFile>>;   // providers.json 그대로(티켓 18)
+  previewDrawing(body: T<typeof S.DrawingPreviewBody>): Promise<T<typeof S.DrawingPreview>>;   // 저장 없음(#117)
 }
 
 /** 관리자 실 인스턴스(`createApi('admin')`)의 좁힌 타입: 턴 스트림에 `state` 이벤트, 세션 상세에 내부 상태(티켓 15). 예비교사 화면에는 `state` 분기가 타입에서부터 없다. */
@@ -83,4 +84,5 @@ export const API_ROUTES: Record<keyof Api, `${'GET' | 'POST' | 'PUT' | 'DELETE'}
   listGroups: 'GET /api/admin/groups', createGroup: 'POST /api/admin/groups', updateGroup: 'PUT /api/admin/groups/:id', deleteGroup: 'DELETE /api/admin/groups/:id',
   listAdminSessions: 'GET /api/admin/sessions', getAdminSession: 'GET /api/admin/sessions/:id', downloadSessionsCsv: 'GET /api/admin/sessions.csv',
   getAiSettings: 'GET /api/admin/ai', updateAiRole: 'PUT /api/admin/ai/:role', getProviders: 'GET /api/admin/ai/providers',
+  previewDrawing: 'POST /api/admin/drawing/preview',
 };

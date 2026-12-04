@@ -1,6 +1,8 @@
-// 관리자 — 사용자·그룹·AI 설정. AI 키 원문은 저장소에 남기지 않는다: 마스킹·등록일만(D-20·G-37).
+// 관리자 — 사용자·그룹·AI 설정·그림 미리보기. AI 키 원문은 저장소에 남기지 않는다: 마스킹·등록일만(D-20·G-37).
+import { drawingPrompt } from '@remath/prompts';
 import providers from '@remath/shared/providers.json';
 import * as S from '@remath/shared';
+import { generateDrawing, mockProvider } from '@remath/shared/engine';
 import type { z } from 'zod';
 import type { Api } from '../types.ts';
 import { audit } from './audit.ts';
@@ -84,5 +86,8 @@ export function admin(c: Ctx, p: Projection, { addTeacher, setPassword }: Pick<R
     },
     getAiSettings: async () => structuredClone(db.ai),
     updateAiRole: async (role, b) => updateAi(role, b), getProviders: async () => providersFile,
+    // 서버 MOCK_LLM=1 과 같은 경로: 목 공급자가 시드 픽스처(또는 MOCK_DRAWING)를 JSON 으로 내고 같은 파서·검증을 지난다.
+    previewDrawing: async b => ({ drawing: await generateDrawing({ bot: { provider: mockProvider, model: 'mock', effort: null }, system: drawingPrompt(b.lang, c.templates),
+      description: b.description, slug: b.slug ?? null }) }),
   } satisfies Partial<Api>;
 }
