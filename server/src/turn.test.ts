@@ -471,9 +471,13 @@ interface AiRow { role: string; key_source: string; provider: string | null; key
 const SECRET = Buffer.alloc(32, 7).toString('base64');
 const own = (role: string, provider: string, key: string, model: string, effort: string | null = null): AiRow =>
   ({ role, key_source: 'own', provider, key_ciphertext: seal(key, SECRET), model, effort });
-/** 학생 openai 자기 키, 분석 anthropic 자기 키, 멘토는 학생 키를 쓴다(행에는 provider·암호문이 없다: 출처 행에서 읽어야 한다). */
+/**
+ * 학생 openai 자기 키, 분석 anthropic 자기 키, 멘토는 학생 키를 쓴다(행에는 provider·암호문이 없다: 출처 행에서 읽어야 한다).
+ * 그림(drawing) 행은 시드 직후처럼 미설정이다: 턴은 세 역할만 풀어야 하므로 이 행이 있어도 턴은 실패하지 않는다(#117).
+ */
 const AI: AiRow[] = [own('student', 'openai', 'sk-student-1', 'gpt-s', 'low'), own('analysis', 'anthropic', 'sk-ant-2', 'claude-a'),
-  { role: 'mentor', key_source: 'student', provider: null, key_ciphertext: null, model: 'gpt-m', effort: 'high' }];
+  { role: 'mentor', key_source: 'student', provider: null, key_ciphertext: null, model: 'gpt-m', effort: 'high' },
+  { role: 'drawing', key_source: 'own', provider: null, key_ciphertext: null, model: null, effort: null }];
 /** 가짜 providersFor: 호출마다 (역할·공급자·키·모델·effort)를 남기고, fail 이 있으면 던지고, 없으면 mockProvider 로 답한다. */
 function fakeProviders(fail?: (provider: string, signal?: AbortSignal) => Promise<never>) {
   const called: { role?: string; provider: string; key: string; model: string; effort: string | null }[] = [];
