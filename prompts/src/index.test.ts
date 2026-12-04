@@ -46,9 +46,11 @@ describe('compileScenario ignores the public texts (#110)', () => {
   for (const [slug, s] of Object.entries({ gabriel, hajun, jiwoo, noah, seoyeon })) {
     for (const lang of ['ko', 'en'] as const) {
       it(`${slug} ${lang}: the same prompts with the seed texts, with markers and with both blank`, () => {
-        const tr = s.translations[lang], blank = compileScenario(s, { ...tr, situation: '', student_solution: '' }, lang, TEMPLATES);
+        const tr = s.translations[lang], none = { ...tr, situation: '', student_solution: '' };
+        const marked = { ...tr, situation: 'SITUATION-MARKER', student_solution: 'SOLUTION-MARKER' };
+        const blank = compileScenario(s, none, lang, TEMPLATES);
         expect(compileScenario(s, tr, lang, TEMPLATES)).toEqual(blank);
-        expect(compileScenario(s, { ...tr, situation: 'SITUATION-MARKER', student_solution: 'SOLUTION-MARKER' }, lang, TEMPLATES)).toEqual(blank);
+        expect(compileScenario(s, marked, lang, TEMPLATES)).toEqual(blank);
       });
     }
   }
