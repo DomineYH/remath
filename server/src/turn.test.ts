@@ -736,6 +736,62 @@ describe('withTurn drawing on request, live mode (#118)', () => {
     doneWithoutDrawing(await run, f);
     expect(warned()).toEqual([[{ role: 'drawing', code: 'timeout' }, 'turn drawing failed']]);
   });
+  /**
+   * 문맥 읽기가 setupMs 걸리는 턴을 가짜 시계로 돌린다(AbortSignal.timeout 도 가짜 setTimeout 으로, R1-F2 재현).
+   * checkAt(턴 시작부터 ms)에 끝났는지 보고, 턴 기한을 넘겨 마저 돌린다.
+   */
+  async function slowSetup(setupMs: number, p: { providersFor: ProvidersFor }, o: { text?: string; live?: boolean; checkAt?: number } = {}) {
+    vi.useFakeTimers();
+    const timeout = vi.spyOn(AbortSignal, 'timeout').mockImplementation(ms => {
+      const c = new AbortController();
+      setTimeout(() => c.abort(new DOMException('timeout', 'TimeoutError')), ms);
+      return c.signal;
+    });
+    try {
+      const f = fakeDb({ ai: [...AI.slice(0, 3), DRAW],
+        before: (label, cols) => label === 'select sessions' && String(cols).startsWith('ended_at') ? new Promise(r => setTimeout(r, setupMs)) : undefined });
+      let settled = false;
+      const result = withTurn({ ...opts(f.db), log: liveLog, ...o.live === false ? {} : { live: { providersFor: p.providersFor, secret: SECRET } } },
+        session, o.text ?? ASK, collect).finally(() => { settled = true; }) as Promise<AdminSseEvent[]>;
+      await vi.advanceTimersByTimeAsync(o.checkAt ?? 0);
+      const early = settled;
+      await vi.advanceTimersByTimeAsync(125_000);
+      return { f, early, events: await result };
+    } finally {
+      timeout.mockRestore();
+      vi.useRealTimers();
+    }
+  }
+  const hang = (req: CompleteRequest) => new Promise<never>((_, rej) => req.signal!.addEventListener('abort', () => rej(new AdapterError('gemini', 'provider_unavailable', 'aborted'))));
+
+  it.each([65_000, 85_000])('S6b a context read of %i ms leaves no drawing time (cutoff = turn start + 60 s): done, claim + record only, no drawing call, one timeout warn', async setupMs => {
+    lines.length = 0;
+    const p = drawProviders(hang);
+    const { f, events } = await slowSetup(setupMs, p);
+    doneWithoutDrawing(events, f);
+    expect(labels(f.calls).filter(l => l.endsWith('_turn'))).toEqual(['claim_turn', 'record_turn']);
+    expect(p.called).not.toContain('drawing');
+    expect(warned()).toEqual([[{ role: 'drawing', code: 'timeout' }, 'turn drawing skipped']]);
+  });
+  it('S6c no drawing time left on a turn that is not a request: nothing is logged about the drawing', async () => {
+    lines.length = 0;
+    const { events } = await slowSetup(85_000, drawProviders(hang), { text: '그림은 어떻게 그렸어?' });
+    expect(events.at(-1)).toMatchObject({ type: 'done', ended: false });
+    expect(warned()).toEqual([]);
+  });
+  it('S6d mock mode, no drawing time left: done without a drawing event, the student row recorded', async () => {
+    const { f, events } = await slowSetup(85_000, drawProviders(hang), { live: false });
+    doneWithoutDrawing(events, f);
+  });
+  it('S6e a drawing started after a 40 s context read is cut 60 s after the turn start, not after the stream start', async () => {
+    lines.length = 0;
+    const p = drawProviders(hang);
+    const { f, early, events } = await slowSetup(40_000, p, { checkAt: 61_000 });
+    expect(p.called).toContain('drawing');
+    expect(early).toBe(true);
+    doneWithoutDrawing(events, f);
+    expect(warned()).toEqual([[{ role: 'drawing', code: 'timeout' }, 'turn drawing failed']]);
+  });
   it('S7 the student call fails while the drawing is in flight: the turn error as before, and the drawing request is aborted', async () => {
     const p = drawProviders(req => new Promise((_, rej) => req.signal!.addEventListener('abort', () => rej(new AdapterError('gemini', 'provider_unavailable', 'aborted')))),
       { student: async () => { await new Promise(r => setTimeout(r, 5)); throw new AdapterError('openai', 'provider_unavailable', '503', { status: 503, retryable: true }); } });

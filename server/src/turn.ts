@@ -58,7 +58,7 @@ async function* nothing(): AsyncGenerator<AdminSseEvent> { yield* []; }
 export async function withTurn<T>(o: TurnOpts, s: { id: string; ended_at: string | null }, text: string, use: (events: AsyncGenerator<AdminSseEvent>) => Promise<T>): Promise<T> {
   const { db } = o, token = crypto.randomUUID();
   if (s.ended_at) throw new ApiFail('session_ended', 'session has ended');
-  const deadline = AbortSignal.timeout(o.timeoutMs);
+  const started = Date.now(), deadline = AbortSignal.timeout(o.timeoutMs);
   const signal = AbortSignal.any([deadline, ...o.signal ? [o.signal] : []]);
   const gone = () => { if (signal.aborted) throw new ApiFail('provider_unavailable', deadline.aborted ? 'turn timed out' : 'client disconnected'); };
   gone();
@@ -82,7 +82,7 @@ export async function withTurn<T>(o: TurnOpts, s: { id: string; ended_at: string
     if (c.ended_at) throw new ApiFail('session_ended', 'session has ended');
     const turn_count = c.turns.filter(t => t.speaker === 'teacher').length;
     if (!END_SESSION_RE.test(text.trim()) && turn_count >= o.maxTurns) throw new ApiFail('turn_limit_reached', 'turn limit reached', { turn_count, turn_limit: o.maxTurns });
-    return await use(stream({ ...o, signal }, s.id, token, c, text, done));
+    return await use(stream({ ...o, signal, started }, s.id, token, c, text, done));
   } finally {
     if (!done.settled) await releaseTurn(o, s.id, token);   // 실패해도 남은 잡기는 claim_turn 이 timeout_ms 뒤 고아로 본다
   }
@@ -119,7 +119,7 @@ async function liveBots(o: TurnOpts, live: Live, pass: (p: Provider) => Provider
   return { bots: { student: bot('student'), analysis: bot('analysis'), mentor: bot('mentor') }, by };
 }
 
-/** 그림 생성 몫(#118, R1): 늦어도 턴 기한 30초 전에 끊어 멘토·기록이 기한 안에 들어가게 한다. 끊긴 그림은 턴 실패가 아니다. */
+/** 그림 생성 몫(#118, R1): 턴 시작(기한과 같은 시각)부터 60초, 늦어도 턴 기한 30초 전에 끊어 멘토·기록이 기한 안에 들어가게 한다. 끊긴 그림은 턴 실패가 아니다. */
 const DRAWING_BUDGET_MS = 60_000;
 /** 그림 실패 로그(Q9): 고정 코드와 공급자·상태·종류만. 오류 객체·이름·공급자 메시지·발화·묘사·모델 응답은 넣지 않는다. */
 const drawingCodes = (f: DrawingFailure, cut: AbortSignal) => cut.aborted ? { code: 'timeout' } : f.reason === 'invalid_spec' ? { code: 'invalid_spec' }
@@ -137,13 +137,14 @@ function failure(err: unknown, signal: AbortSignal): AdminSseEvent {
   return { type: 'error', code: 'provider_unavailable', message: 'turn failed', retryable: true };
 }
 
-async function* stream(o: TurnOpts & { signal: AbortSignal }, id: string, token: string, c: TurnContext, text: string, done: { settled: boolean }): AsyncGenerator<AdminSseEvent> {
+async function* stream(o: TurnOpts & { signal: AbortSignal; started: number }, id: string, token: string, c: TurnContext, text: string, done: { settled: boolean }): AsyncGenerator<AdminSseEvent> {
   const sc = c.scenario, history = c.turns, { signal } = o;
   const tr = (lang: Lang) => sc.scenario_translations.find(t => t.lang === lang)!;
   const pass = (p: Provider): Provider => ({ ...p, complete: req => p.complete({ ...req, signal }) });   // F-24: 어댑터 호출마다 signal
   const mock = { provider: pass(mockProvider), model: 'mock', effort: null };
   // 그림은 pass 와 달리 runTurn 의 취소 signal 을 덮어쓰지 않고 몫(cut)·턴 signal 과 합친다.
-  const cut = AbortSignal.timeout(Math.max(1, Math.min(DRAWING_BUDGET_MS, o.timeoutMs - 30_000))), budget = AbortSignal.any([signal, cut]);
+  const left = o.started + Math.min(DRAWING_BUDGET_MS, o.timeoutMs - 30_000) - Date.now();
+  const cut = AbortSignal.timeout(Math.max(1, left)), budget = AbortSignal.any([signal, cut]);
   const passDraw = (p: Provider): Provider => ({ ...p, complete: req => p.complete({ ...req, signal: req.signal ? AbortSignal.any([budget, req.signal]) : budget }) });
   const description = sc.internal.drawing.trim();
   const criteria = sc.classification.leverage.length ? sc.classification : null;
@@ -152,13 +153,14 @@ async function* stream(o: TurnOpts & { signal: AbortSignal }, id: string, token:
   const pending: TurnCols[] = [{ seq: seq0, speaker: 'teacher', text, leverage: null, object: null, trigger: null, drawing: null }];
   const add = (t: Pick<TurnCols, 'speaker' | 'text'> & Partial<TurnCols>) => pending.push({ leverage: null, object: null, trigger: null, drawing: null, ...t, seq: seq0 + pending.length });
   try {
-    let bots: Bots = { student: mock, analysis: mock, mentor: mock }, drawBot: BotCfg | null = null, skip: string | null = null;
-    if (!o.live) drawBot = description ? { provider: passDraw(mockProvider), model: 'mock', effort: null } : null;
+    // 준비(잡기·문맥 읽기)가 몫을 다 썼으면 그림 없이 말로만. 그림 역할이 없거나 풀리지 않아도 같다(턴은 그대로). 로그는 요청 턴에서만 남긴다.
+    const draws = !!description && left > 0;
+    let bots: Bots = { student: mock, analysis: mock, mentor: mock }, drawBot: BotCfg | null = null, skip: string | null = description && !draws ? 'timeout' : null;
+    if (!o.live) drawBot = draws ? { provider: passDraw(mockProvider), model: 'mock', effort: null } : null;
     else {
       const l = await liveBots(o, o.live, pass);
       bots = l.bots;
-      // 그림 역할이 없거나 풀리지 않으면 그림 없이 말로만(턴은 그대로). 로그는 요청 턴에서만 남긴다.
-      if (description) try { drawBot = resolveBot(l.by, 'drawing', o.live, o.log, passDraw); } catch (err) { skip = err instanceof Unconfigured ? err.code : 'unexpected'; }
+      if (draws) try { drawBot = resolveBot(l.by, 'drawing', o.live, o.log, passDraw); } catch (err) { skip = err instanceof Unconfigured ? err.code : 'unexpected'; }
     }
     const drawing = drawBot && { bot: drawBot, system: drawingPrompt(c.lang, o.templates), description, slug: sc.slug };
     for await (const ev of runTurn({ bots, compiled: sc.compiled_prompt ?? compileScenario(sc, tr(sc.lang), sc.lang, o.templates), criteria,
