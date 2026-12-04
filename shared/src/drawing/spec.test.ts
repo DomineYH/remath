@@ -192,9 +192,9 @@ describe('DrawingSpec contract (#116)', () => {
     expect(new Set(wholes.map(r => `${r.w}x${r.h}`)).size).toBe(1);
   });
 
-  it('S13 seoyeon: one ruler with ticks, only 7 and 65 written on it, and 65 > 7 beside it', () => {
+  it('S13 seoyeon: one ruler with nothing marked between 0 and 1, only 7 and 65 written on it, and 65 > 7 beside it', () => {
     expect(of('seoyeon', 'rect')).toHaveLength(1);
-    expect(of('seoyeon', 'line')).toHaveLength(11);
+    expect(of('seoyeon', 'line')).toHaveLength(0);
     expect(labels('seoyeon')).toEqual(['65', '65 > 7', '7']);
     const x = (t: string) => of('seoyeon', 'text').find(s => s.text === t)!.x;
     expect(x('7')).toBeLessThan(x('65'));
