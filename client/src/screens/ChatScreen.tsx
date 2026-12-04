@@ -4,6 +4,7 @@
 import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from 'react';
 import { useNavigate, useParams, useSearchParams } from 'react-router';
 import * as S from '@remath/shared';
+import type { DrawingSpec } from '@remath/shared';
 import type { z } from 'zod';
 import { ApiError, type AdminApi, type Api } from '../api/index.ts';
 import { adminApi, teacherApi } from '../apis.ts';
@@ -15,6 +16,7 @@ import { ErrorLine } from '../components/ErrorLine.tsx';
 import { InternalPanel, triggerText } from '../components/InternalPanel.tsx';
 import { Notice } from '../components/Notice.tsx';
 import { SessionReport } from '../components/SessionReport.tsx';
+import { StudentDrawing } from '../components/StudentDrawing.tsx';
 import { errorText, useT, type T } from '../i18n/index.tsx';
 import { useMe } from '../session.tsx';
 
@@ -24,7 +26,7 @@ type Pub = z.infer<typeof S.ScenarioPublic>;
 /** 화면에 필요한 시나리오 열. 관리자는 내부 설정(패널용)도 받는다. */
 type View = Pick<Pub, 'name' | 'description' | 'problem' | 'student_prefix' | 'mentor_prefix' | 'classification'> & { lang: 'ko' | 'en'; internal?: z.infer<typeof S.Internal> };
 /** 지금 흐르는 한 턴(아직 기록 전): 낙관적 예비교사 말풍선 + 받은 이벤트. */
-interface Live { text: string; cls?: { leverage: string; object: string | null }; student?: string; mentor?: string }
+interface Live { text: string; cls?: { leverage: string; object: string | null }; student?: string; drawing?: DrawingSpec; mentor?: string }
 
 const narrowQuery = '(max-width:900px)';
 const useNarrow = () => useSyncExternalStore(cb => { const m = matchMedia(narrowQuery); m.addEventListener('change', cb); return () => m.removeEventListener('change', cb); }, () => matchMedia(narrowQuery).matches);
@@ -92,6 +94,7 @@ export function ChatScreen({ isAdminTest }: { isAdminTest: boolean }) {
       for await (const ev of api.sendTurn(sid, { text })) {
         if (ev.type === 'classification') setLive(l => l && { ...l, cls: { leverage: ev.leverage, object: ev.object } });
         else if (ev.type === 'student' || ev.type === 'mentor') setLive(l => l && { ...l, [ev.type]: ev.text });
+        else if (ev.type === 'drawing') setLive(l => l && { ...l, drawing: ev.spec });
         else if (ev.type === 'state') setState({ mis: ev.mis, counts: ev.counts, goal_reached: ev.goal_reached, last_trigger: ev.last_trigger });
         else if (ev.type === 'error') { failed = true; restore(text, t => t('turnFailed')); }   // 자동 재시도 없음, retryable 미사용
         else if (ev.type === 'done') done = ev;
@@ -135,9 +138,10 @@ export function ChatScreen({ isAdminTest }: { isAdminTest: boolean }) {
   const ended = !!detail.session.ended_at, atLimit = !ended && detail.session.turn_count >= detail.turn_limit, locked = busy || ended || atLimit;
   const hasCls = view.classification.leverage.length > 0;
   const who = (sp: Speaker) => sp === 'teacher' ? { avatar: '✏️', name: t('me') } : sp === 'student' ? { avatar: view.student_prefix, name: `${view.student_prefix} ${view.name}` } : { avatar: view.mentor_prefix, name: `${view.mentor_prefix} ${t('mentor')}` };
-  const msg = (key: string | number, sp: Speaker, text: string, cls?: { leverage: string | null; object: string | null }) => (
+  const msg = (key: string | number, sp: Speaker, text: string, cls?: { leverage: string | null; object: string | null }, drawing?: DrawingSpec | null) => (
     <Turn key={key} speaker={sp} text={text} {...who(sp)}>
       {cls?.leverage != null && <ClassificationBlock leverage={cls.leverage} object={cls.object} show={showCls} />}
+      {drawing && <StudentDrawing spec={drawing} label={t('studentDrawingAlt', view.name)} />}
     </Turn>
   );
   const panel = isAdminTest && state && view.internal && (
@@ -154,10 +158,10 @@ export function ChatScreen({ isAdminTest }: { isAdminTest: boolean }) {
           <ProblemBox problem={view.problem} />
           <TurnLog>
             <SystemLine>{t('sessStart')}</SystemLine>
-            {detail.turns.map(x => msg(x.seq, x.speaker, x.text, x))}
+            {detail.turns.map(x => msg(x.seq, x.speaker, x.text, x, x.drawing))}
             {live && <>
               {msg('live-t', 'teacher', live.text, live.cls)}
-              {live.student !== undefined && msg('live-s', 'student', live.student)}
+              {live.student !== undefined && msg('live-s', 'student', live.student, undefined, live.drawing)}
               {live.mentor !== undefined && msg('live-m', 'mentor', live.mentor)}
             </>}
             {ended && detail.report && <><SessionReport report={detail.report} /><SystemLine>{t('endCls')}</SystemLine></>}

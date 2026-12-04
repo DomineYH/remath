@@ -120,3 +120,36 @@ test('I-51: a stream that drops after the turn was recorded keeps it; one that d
   await expect(input).toHaveValue('왜 그렇게 생각했어?');
   await expect(log.locator('.msg.me')).toHaveCount(1);
 });
+
+test('#118: a request shows the drawing under the student bubble; a question about it does not; reload and Conversations → View keep it', async ({ page }) => {
+  await page.goto('/admin');
+  await page.getByLabel('Admin ID').fill('admin');
+  await page.getByLabel('Password', { exact: true }).fill('E2eAdmin123');
+  await page.getByRole('button', { name: 'Sign in as admin' }).click();
+  await openGabrielTest(page);
+  const log = page.getByRole('log'), input = page.getByRole('textbox', { name: 'Message' }), students = log.locator('.msg.student');
+  const drawings = log.getByRole('img', { name: '가브리엘’s drawing' });
+
+  await input.fill('그림으로 보여 줄래?');
+  await input.press('Enter');
+  await expect(students).toHaveCount(2);
+  await expect(drawings).toHaveCount(1);
+  await expect(students.nth(1).getByRole('img', { name: '가브리엘’s drawing' })).toBeVisible();
+  await expect(input).toBeEnabled();
+
+  await input.fill('그림은 어떻게 그렸어?');
+  await input.press('Enter');
+  await expect(students).toHaveCount(3);
+  await expect(drawings).toHaveCount(1);
+
+  await page.reload();
+  await expect(students).toHaveCount(3);
+  await expect(drawings).toHaveCount(1);
+  await expect(students.nth(1).getByRole('img', { name: '가브리엘’s drawing' })).toBeVisible();
+
+  await page.goto('/admin/logs');
+  await page.getByRole('table', { name: 'Conversation logs' }).getByRole('row').nth(1).getByRole('button', { name: /^View/ }).click();
+  const view = page.getByRole('dialog');
+  await expect(view.getByRole('img', { name: 'Student’s drawing' })).toHaveCount(1);
+  await expect(view.locator('.tx .ln.student').nth(1).getByRole('img')).toBeVisible();
+});

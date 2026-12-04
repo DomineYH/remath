@@ -50,7 +50,7 @@ export function MisconceptionTrack({ texts, mis, reached }: { texts: string[]; m
 export function ConnectedModels() {
   const t = useT(), [ai, setAi] = useState<z.infer<typeof S.AiSettings>>();
   useEffect(() => { adminApi.getAiSettings().then(setAi, () => {}); }, []);
-  const roles = [['student', 'roleStudent'], ['mentor', 'roleMentor'], ['analysis', 'roleAnalysis']] as const;
+  const roles = [['student', 'roleStudent'], ['mentor', 'roleMentor'], ['analysis', 'roleAnalysis'], ['drawing', 'roleDrawing']] as const;
   return (
     <Box title={t('rAI')}>
       {roles.map(([r, label]) => {
