@@ -64,7 +64,9 @@
      "h": "그림을 겹쳐요? 어… 1/4 조각 위에 1/8 조각 놓으면… 작네요?",
      "c": "1/4 조각 안에 1/8 조각이 두 개 들어가요! 그림으로 보니까 확실해요."
     }
-   ]
+   ],
+   "situation": "초등학교 4학년 하준이가 아래 문제를 혼자 풀었습니다. 하준이와 일대일로 이야기하며 어떻게 생각했는지 알아보세요.",
+   "student_solution": "피자 두 판을 4조각, 8조각으로 나눈 그림을 그렸습니다.\n답: \"동생이 더 많이 먹었어요. 8이 4보다 크니까요.\""
   },
   "en": {
    "name": "Hajun",
@@ -103,7 +105,9 @@
      "h": "Put the pictures on top of each other? Uh… if I put a 1/8 piece on a 1/4 piece… it's smaller?",
      "c": "Two 1/8 pieces fit inside one 1/4 piece! Now I can see it in the picture."
     }
-   ]
+   ],
+   "situation": "Hajun, a 4th grader, has just solved the problem below on his own. Talk with him one-on-one and find out how he was thinking.",
+   "student_solution": "Drew two pizzas, one cut into 4 pieces and one into 8.\nAnswer: \"My brother ate more, because 8 is bigger than 4.\""
   }
  }
 }

@@ -139,7 +139,9 @@
      "h": "이름이요? 음… 세 조각 중 하나니까… 3분의 1? 맞아요?",
      "c": "A 조각은 3분의 1이고 B 조각은 6분의 1이에요! 그러면 A는 3분의 2, B는 6분의 4 받는 거예요."
     }
-   ]
+   ],
+   "situation": "초등학교 3학년 노아가 아래 문제를 혼자 풀었습니다. 노아와 일대일로 이야기하며 어떻게 생각했는지 알아보세요.",
+   "student_solution": "A 식탁: 바 2개를 각각 3조각으로 잘라 한 명에게 2조각.\nB 식탁: 바 4개를 각각 6조각으로 잘라 한 명에게 4조각.\n답: \"B 식탁이 더 많이 받아요.\""
   },
   "en": {
    "name": "Noah",
@@ -183,7 +185,9 @@
      "h": "A name? Um… one of three pieces… one third? Is that right?",
      "c": "An A piece is one third and a B piece is one sixth! So A gets two thirds and B gets four sixths."
     }
-   ]
+   ],
+   "situation": "Noah, a 3rd grader, has just solved the problem below on his own. Talk with him one-on-one and find out how he was thinking.",
+   "student_solution": "Table A: cut 2 bars into 3 pieces each and gave each kid 2 pieces.\nTable B: cut 4 bars into 6 pieces each and gave each kid 4 pieces.\nAnswer: \"Table B gets more.\""
   }
  }
 }
