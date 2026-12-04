@@ -255,6 +255,11 @@ export const dict = {
   chipsAria: { ko: '빠른 질문', en: 'Quick questions' },
   logAria: { ko: '대화', en: 'Conversation' },
   mathProblem: { ko: '수학 문제', en: 'Math problem' },
+  // 시나리오 안내 패널 (#110)
+  briefShow: { ko: '시나리오 안내 펼치기', en: 'Show scenario brief' },
+  briefHide: { ko: '시나리오 안내 접기', en: 'Hide scenario brief' },
+  briefSituation: { ko: '수업 상황', en: 'Teaching situation' },
+  briefSolution: { ko: '학생의 풀이', en: 'Student’s solution' },
   me: { ko: '나', en: 'You' },
   mentor: { ko: '멘토', en: 'Mentor' },
   sessStart: { ko: '세션 시작', en: 'Session started' },
