@@ -188,8 +188,10 @@ export const AiRoleInput = z.object({
   model: z.string().min(1), effort: Effort.nullable(),
 });
 
+/** 미리보기 요청의 묘사 상한(앞뒤 공백 제외). 저장되는 묘사에는 걸지 않는다: 위자드가 넘는 묘사는 보내지 않고 안내한다. */
+export const DRAWING_DESCRIPTION_MAX = 2000;
 /** 그림 미리보기(#117): 저장하지 않는 묘사 → 스펙. slug 는 목 픽스처를 고르는 데만 쓴다. 생성 실패 = drawing null(오류 아님). */
-export const DrawingPreviewBody = z.object({ description: z.string().trim().min(1).max(2000), lang: Lang, slug: z.string().max(100).optional() });
+export const DrawingPreviewBody = z.object({ description: z.string().trim().min(1).max(DRAWING_DESCRIPTION_MAX), lang: Lang, slug: z.string().max(100).optional() });
 export const DrawingPreview = z.object({ drawing: DrawingSpec.nullable() });
 
 /** 키 접두어 → 공급자(D-20·G-37): sk-ant- 를 sk- 보다 먼저 본다. Gemini 는 AQ.(인증 키, 2026-05-28~, #64)·AIza. 인식 불가 = null(저장은 400). 화면의 KeyDetect 와 목이 같은 규칙을 쓴다. */

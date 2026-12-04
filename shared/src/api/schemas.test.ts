@@ -177,3 +177,11 @@ describe('route table', () => {
     expect(find('POST', '/api/sessions/:id/turns')?.errors).toContain('turn_limit_reached');
   });
 });
+
+describe('drawing preview body (#117)', () => {
+  it('caps the trimmed description at DRAWING_DESCRIPTION_MAX = 2000', () => {
+    expect(S.DRAWING_DESCRIPTION_MAX).toBe(2000);
+    expect(S.DrawingPreviewBody.safeParse({ description: ` ${'x'.repeat(2000)} `, lang: 'ko' }).success).toBe(true);
+    expect(S.DrawingPreviewBody.safeParse({ description: 'x'.repeat(2001), lang: 'ko' }).success).toBe(false);
+  });
+});

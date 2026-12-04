@@ -1,6 +1,7 @@
 // @vitest-environment jsdom
-// #117 W1–W5: the wizard's "Preview drawing" sends the description to the admin preview route and draws the answer; nothing is saved.
+// #117 W1–W6: the wizard's "Preview drawing" sends the description to the admin preview route and draws the answer; nothing is saved.
 import { act, cleanup, fireEvent, render, screen } from '@testing-library/react';
+import { DRAWING_DESCRIPTION_MAX } from '@remath/shared';
 import { SEED_DRAWINGS } from '@remath/shared/drawing-fixtures';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { ApiError } from '../api/index.ts';
@@ -71,5 +72,21 @@ describe('DrawingPreview (#117)', () => {
     rerender(<DrawingPreview description={DESC} lang="ko" />);
     await second.resolve({ drawing: SEED_DRAWINGS.noah });
     expect(screen.queryByRole('img')).toBeNull();
+  });
+  it('W6 a trimmed description over the preview cap disables the button and shows the cap instead of sending', () => {
+    const over = 'x'.repeat(DRAWING_DESCRIPTION_MAX + 1), atCap = `  ${'x'.repeat(DRAWING_DESCRIPTION_MAX)}  `;
+    const { rerender } = render(<DrawingPreview description={atCap} lang="en" />);
+    expect(button().disabled).toBe(false);
+    expect(screen.queryByText('Preview works up to 2000 characters.')).toBeNull();
+    rerender(<DrawingPreview description={over} lang="en" />);
+    expect(button().disabled).toBe(true);
+    expect(screen.getByText('Preview works up to 2000 characters.')).toBeTruthy();
+    fireEvent.click(button());
+    expect(api.previewDrawing).not.toHaveBeenCalled();
+    cleanup();
+    localStorage.setItem('remath.ui.lang', 'ko');
+    render(<LangProvider><DrawingPreview description={over} lang="en" /></LangProvider>);
+    expect(button().disabled).toBe(true);
+    expect(screen.getByText('미리보기는 2000자까지 됩니다.')).toBeTruthy();
   });
 });
