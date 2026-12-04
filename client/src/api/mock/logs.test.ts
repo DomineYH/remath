@@ -2,6 +2,7 @@
 // A-7 and A-10 run on any target (seam.ts); [mock] groups read the store (stored keys, A-8 audit rows).
 import * as S from '@remath/shared';
 import { describe, expect, it } from 'vitest';
+import type { z } from 'zod';
 import { ApiError, type Api } from '../types.ts';
 import { ADMIN_PW, describeMock, mockTarget, T0, target, type Target } from '../seam.ts';
 import { memoryStorage, seedDb, Store, STORAGE_KEY } from './store.ts';
@@ -119,11 +120,34 @@ describe('A-10 AI settings', () => {
     await admin.updateAiRole('analysis', { key_source: 'own', api_key: OAI, model: 'gpt-6-astra', effort: 'low' });
     await rejects(admin.updateAiRole('analysis', { key_source: 'own', model: 'gpt-5.5', effort: 'max' }), 400, 'invalid_effort');        // gpt-5.5 has no max
     await rejects(admin.updateAiRole('analysis', { key_source: 'own', model: 'gpt-6-astra', effort: 'none' }), 400, 'invalid_effort');
-    expect((await admin.updateAiRole('analysis', { key_source: 'own', model: 'gpt-6.1-terra', effort: 'minimal' })).model).toBe('gpt-6.1-terra'); // custom: OpenAI set
+    expect((await admin.updateAiRole('analysis', { key_source: 'own', model: 'gpt-9-custom', effort: 'minimal' })).model).toBe('gpt-9-custom'); // custom: OpenAI set
     await admin.updateAiRole('student', { key_source: 'own', api_key: GEM, model: 'gemini-4-argon', effort: 'low' });
-    await rejects(admin.updateAiRole('student', { key_source: 'own', model: 'gemini-9-custom', effort: 'xhigh' }), 400, 'invalid_effort'); // not in the Gemini set
+    await rejects(admin.updateAiRole('student', { key_source: 'own', model: 'gemini-9-custom', effort: 'max' }), 400, 'invalid_effort'); // not in the Gemini set
     for (const model of ['gemini-4-argon', 'gemini-9-custom']) expect((await admin.updateAiRole('student', { key_source: 'own', model, effort: null })).effort).toBeNull();
     await rejects(admin.updateAiRole('student', { key_source: 'own', model: 'gemini-4-argon', effort: 'turbo' as never }), 400, 'validation_failed');
+  });
+  it('the 2026-12 list (#115): new listed models take their own effort set; a de-listed model saves as a custom one', async () => {
+    const { admin } = await setup();
+    const allowed = async (p: Promise<unknown>) => (await rejects(p, 400, 'invalid_effort')).body.error.details;
+    const save = (role: 'student' | 'analysis', model: string, effort: z.infer<typeof S.Effort> | null) => admin.updateAiRole(role, { key_source: 'own', model, effort });
+    await admin.updateAiRole('student', { key_source: 'own', api_key: GEM, model: 'gemini-4-carbon', effort: 'medium' });
+    expect(await save('student', 'gemini-4-neon', 'xhigh')).toMatchObject({ provider: 'gemini', model: 'gemini-4-neon', effort: 'xhigh' });
+    expect(await save('student', 'gemini-4-hydrogen', 'xhigh')).toMatchObject({ model: 'gemini-4-hydrogen', effort: 'xhigh' });
+    expect(await allowed(save('student', 'gemini-4-carbon', 'xhigh'))).toEqual({ allowed: ['low', 'medium', 'high'] });
+    expect(await allowed(save('student', 'gemini-4-neon', 'minimal'))).toEqual({ allowed: ['low', 'medium', 'high', 'xhigh'] });
+    expect(await save('student', 'gemini-9-custom', 'xhigh')).toMatchObject({ model: 'gemini-9-custom', effort: 'xhigh' });   // custom: the Gemini set now has xhigh
+    expect(await allowed(save('student', 'gemini-9-custom', 'max'))).toEqual({ allowed: ['minimal', 'low', 'medium', 'high', 'xhigh'] });
+    // gemini-4-argon left the list (deprecated): it still saves and reads back, checked as a custom model (the provider set)
+    expect(await save('student', 'gemini-4-argon', 'minimal')).toMatchObject({ provider: 'gemini', model: 'gemini-4-argon', effort: 'minimal' });
+    expect((await admin.getAiSettings()).student).toMatchObject({ model: 'gemini-4-argon', effort: 'minimal' });
+
+    await admin.updateAiRole('analysis', { key_source: 'own', api_key: OAI, model: 'gpt-6.2-astra', effort: 'medium' });
+    for (const model of ['gpt-6.2-astra', 'gpt-6.2-sol']) {
+      for (const effort of ['none', 'minimal'] as const) expect(await allowed(save('analysis', model, effort))).toEqual({ allowed: ['low', 'medium', 'high', 'xhigh', 'max'] });
+      for (const effort of ['xhigh', 'max'] as const) expect(await save('analysis', model, effort)).toMatchObject({ provider: 'openai', model, effort });
+    }
+    expect(await save('analysis', 'gpt-6.1-terra', 'none')).toMatchObject({ model: 'gpt-6.1-terra', effort: 'none' });
+    expect(await allowed(save('analysis', 'gpt-6.1-terra', 'minimal'))).toEqual({ allowed: ['none', 'low', 'medium', 'high', 'xhigh', 'max'] });
   });
 });
 

@@ -216,11 +216,15 @@ const SCRIPT: Step[] = [
   ['analysis', { key_source: 'own', api_key: OAI, model: 'gpt-6-astra', effort: 'low' }],
   ['analysis', { key_source: 'own', model: 'gpt-5.5', effort: 'max' }],                                   // invalid_effort: 목록 모델
   ['analysis', { key_source: 'own', model: 'gpt-6-astra', effort: 'none' }],
-  ['analysis', { key_source: 'own', model: 'gpt-6.1-terra', effort: 'minimal' }],                         // 직접 입력: 공급자 집합
-  ['analysis', { key_source: 'own', model: 'gpt-6.1-terra', effort: 'turbo' }],                           // enum 밖 = 400 validation
+  ['analysis', { key_source: 'own', model: 'gpt-6.2-astra', effort: 'none' }],                            // #115: 새 목록 모델도 none 거절
+  ['analysis', { key_source: 'own', model: 'gpt-6.2-astra', effort: 'xhigh' }],                           // #115: xhigh 는 지원
+  ['analysis', { key_source: 'own', model: 'gpt-9-custom', effort: 'minimal' }],                          // 직접 입력: 공급자 집합
+  ['analysis', { key_source: 'own', model: 'gpt-9-custom', effort: 'turbo' }],                            // enum 밖 = 400 validation
   ['analysis', { key_source: 'own', api_key: 'short', model: 'gpt-5.5', effort: null }],
   ['student', { key_source: 'own', api_key: GEM, model: 'gemini-4-argon', effort: 'low' }],               // 공유하던 mentor 의 공급자도 바뀐다
-  ['student', { key_source: 'own', model: 'gemini-9-custom', effort: 'xhigh' }],
+  ['student', { key_source: 'own', model: 'gemini-4-neon', effort: 'xhigh' }],                            // #115: Neon 은 xhigh 지원
+  ['student', { key_source: 'own', model: 'gemini-4-carbon', effort: 'xhigh' }],                          // #115: Carbon 은 low·medium·high 만
+  ['student', { key_source: 'own', model: 'gemini-9-custom', effort: 'max' }],                            // 직접 입력: Gemini 집합에 max 없음
   ['student', { key_source: 'own', model: 'gemini-9-custom', effort: null }],                             // null 은 늘 통과
   ['student', { key_source: 'analysis', model: 'gpt-5.5', effort: 'high' }],                              // student 가 공유로: mentor 공급자 null
   ['mentor', { key_source: 'own', api_key: 'sk-plainopenai0000LAST', model: 'gpt-5.5', effort: null }],
@@ -252,7 +256,7 @@ describe('AI settings = mock updateAi (G-28, O-7)', () => {
     const s = await setup();
     let saved = 0;
     for (const [role, body] of SCRIPT) saved += Number((await s.req('PUT', `/api/admin/ai/${role}`, body)).statusCode === 200);
-    expect(saved).toBe(13);
+    expect(saved).toBe(15);
     expect(s.calls.filter(c => c.startsWith('upsert'))).toHaveLength(saved);
     for (const role of ['constructor', '__proto__']) expect((await s.req('PUT', `/api/admin/ai/${role}`, SCRIPT[0][1])).statusCode).toBe(404);
     const json = JSON.stringify(s.t);
@@ -273,6 +277,20 @@ describe('AI settings = mock updateAi (G-28, O-7)', () => {
     expect(r.statusCode).toBe(200);
     expect(s.t.ai_settings.find(x => x.role === 'drawing')).toMatchObject({ key_source: 'own', provider: 'anthropic', key_masked: S.maskKey(ANT), model: 'claude-fable-5-1' });
     expect((await s.req('GET', '/api/admin/ai')).json().drawing).toEqual(r.json());
+  });
+
+  it('the 2026-12 list (#115): the server checks a new listed model against its own effort set', async () => {
+    const s = await setup();
+    const put = async (role: string, body: Record<string, unknown>) => {
+      const r = await s.req('PUT', `/api/admin/ai/${role}`, { key_source: 'own', ...body }), j = r.json();
+      return r.statusCode === 200 ? [200, j.model, j.effort] : [r.statusCode, j.error.code, j.error.details];
+    };
+    expect(await put('student', { api_key: GEM, model: 'gemini-4-neon', effort: 'xhigh' })).toEqual([200, 'gemini-4-neon', 'xhigh']);
+    expect(await put('student', { model: 'gemini-4-carbon', effort: 'xhigh' })).toEqual([400, 'invalid_effort', { allowed: ['low', 'medium', 'high'] }]);
+    expect(await put('student', { model: 'gemini-9-custom', effort: 'max' })).toEqual([400, 'invalid_effort', { allowed: ['minimal', 'low', 'medium', 'high', 'xhigh'] }]);
+    expect(await put('analysis', { api_key: OAI, model: 'gpt-6.2-astra', effort: 'none' })).toEqual([400, 'invalid_effort', { allowed: ['low', 'medium', 'high', 'xhigh', 'max'] }]);
+    expect(await put('analysis', { api_key: OAI, model: 'gpt-6.2-astra', effort: 'xhigh' })).toEqual([200, 'gpt-6.2-astra', 'xhigh']);
+    expect(config.providers.gemini.models.map(m => m.id)).not.toContain('gemini-4-argon');
   });
 
   it('GET /api/admin/ai/providers is the ProvidersFile parsed at startup', async () => {
