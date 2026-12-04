@@ -146,6 +146,7 @@ test('B-2/B-3: create account → chat → goal → end → report; reload keeps
   await expect(summary).toHaveText('Hide scenario brief');
   await summary.click();
   await expect(brief).not.toHaveAttribute('open');
+  await expect(summary).toHaveText('Show scenario brief');
   await expect(brief.getByRole('region', { name: 'Teaching situation' })).toBeHidden();
   await page.reload();
   await expect(students.first()).toContainText('안녕하세요… 저는 가브리엘이에요.');
@@ -153,6 +154,7 @@ test('B-2/B-3: create account → chat → goal → end → report; reload keeps
   await expect(summary).toHaveText('Show scenario brief');
   await summary.click();
   await expect(brief).toHaveAttribute('open');
+  await expect(summary).toHaveText('Hide scenario brief');   // the label changes in the toggle handler that stores the state
   await page.reload();
   await expect(students.first()).toContainText('안녕하세요… 저는 가브리엘이에요.');
   await expect(brief).toHaveAttribute('open');
