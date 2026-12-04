@@ -57,7 +57,7 @@ const EN_AND_OR_NEG = new RegExp(String.raw`\band\b|${EN_NEG}`, 'g');
 const EN_NOT_REQUEST = new RegExp(String.raw`${EN_NEG}|\b(?:how|why|what|where|when)\b`);
 // 수식어는 정해 둔 한 단어뿐이다. 아무 단어나 받으면 "show me that each diagram matches …"의 절 주어를 그림 요청으로 읽는다.
 const EN_MODIFIER = 'quick|rough|little|small|big|simple|first|second|third|last|new|old|original|own|whole|final|finished|earlier|latest|best|favorite|favourite';
-const EN_REQUEST = new RegExp(String.raw`\b(show (me )?|(can|could|may) i see |let me see )((your|the|my|a|this|that) ((${EN_MODIFIER}) )?)?(drawing|picture|diagram|sketch)\b(?!-\w)|\bdraw (it|that|this|one|me)\b`);
+const EN_REQUEST = new RegExp(String.raw`(?<!\w-)\b(show (me )?|(can|could|may) i see |let me see )((your|the|my|a|this|that) ((${EN_MODIFIER}) )?)?(drawing|picture|diagram|sketch)\b(?!-\w)|\bdraw (it|that|this|one|me)\b`);
 /** en 의 절: 문장부호·then 으로 나눈 구간을 다시 and 로 나누되, 구간 안에서 부정이 나온 뒤로는 자르지 않는다("Don't go ahead and show me"는 거절). */
 function enClauses(t: string): string[] {
   return t.split(/[,.;?!]|\bthen\b/).flatMap(segment => {
