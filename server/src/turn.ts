@@ -149,7 +149,7 @@ async function* stream(o: TurnOpts & { signal: AbortSignal }, id: string, token:
       else if (ev.type === 'student') { if (ev.final) add({ speaker: 'student', text: ev.text }); yield ev; }
       else if (ev.type === 'trigger') { add({ speaker: 'mentor', text: '', trigger: ev.trigger }); yield ev; }
       else if (ev.type === 'mentor') { if (ev.final) pending[pending.length - 1].text = ev.text; yield ev; }
-      else {
+      else if (ev.type === 'done') {
         signal.throwIfAborted();   // 기한(잡은 순간부터)·끊김 뒤에는 기록하지 않는다
         const at = o.now().toISOString(), turns = ev.ended ? [] : pending;
         const report = ev.ended ? sessionReport(sc.classification.leverage, history, c.goal_reached, ev.summary ?? null) : null;

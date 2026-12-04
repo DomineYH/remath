@@ -54,7 +54,7 @@ export function sessions(c: Ctx, p: Projection) {
         else if (ev.type === 'student') { if (ev.final) pending.push({ speaker: 'student', text: ev.text }); yield ev; }
         else if (ev.type === 'trigger') { pending.push({ speaker: 'mentor', text: '', trigger: ev.trigger }); yield ev; }
         else if (ev.type === 'mentor') { pending[pending.length - 1].text = ev.text; yield ev; }
-        else {
+        else if (ev.type === 'done') {
           const at = now();
           s.updated_at = at;
           if (ev.ended) { s.ended_at = at; s.report = sessionReport(sc.classification.leverage, history, s.goal_reached, ev.summary ?? null); }
