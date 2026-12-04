@@ -23,8 +23,10 @@ const Text = z.strictObject({
 });
 const Mark = z.strictObject({ kind: z.literal('mark'), mark: z.enum(['x', 'dot']), x: Coord, y: Coord, size: z.number().min(L.mark[0]).max(L.mark[1]).optional(), stroke: Color.optional() });
 /** 부채꼴. 각도는 도(°), 0 = 12시 방향, 시계 방향. 1° 이상 한 바퀴 미만이고, 한 바퀴 전체는 circle 이다. */
+// 최소 1° 는 부동소수 뺄셈 오차(1.4 - 0.4 = 0.9999999999999999)만큼 봐준다. 0.9999° 같은 실제로 작은 부채꼴은 그대로 거절한다.
+const SWEEP_ROUNDOFF = 1e-9;
 const Wedge = z.strictObject({ kind: z.literal('wedge'), cx: Coord, cy: Coord, r: Radius, from: Angle, to: Angle, fill: Color, stroke: Color.optional(), sw: Sw.optional() })
-  .refine(s => s.to - s.from >= 1 && s.to - s.from < 360, { path: ['to'], message: 'a sweep of at least 1° and less than a full turn' });
+  .refine(s => s.to - s.from >= 1 - SWEEP_ROUNDOFF && s.to - s.from < 360, { path: ['to'], message: 'a sweep of at least 1° and less than a full turn' });
 
 const Shape = z.discriminatedUnion('kind', [Rect, Circle, Line, Text, Mark, Wedge]);
 
