@@ -52,15 +52,19 @@ export function mockClassify(text: string, lang: Lang, criteria: Criteria, name:
   return { leverage: pickCat(criteria.leverage, d.leverage, text), object: criteria.object.length ? pickCat(criteria.object, d.object, text) : null };
 }
 
-const EN_NEG = String.raw`\b(?:don['’]?t|do not|no need|not now)\b`;
-const EN_AND_OR_NEG = new RegExp(String.raw`\band\b|${EN_NEG}`, 'g');
-const EN_NOT_REQUEST = new RegExp(String.raw`${EN_NEG}|\b(?:how|why|what|where|when)\b`);
-// 수식어는 한 단어(하이픈 연결 포함). 한정사·주어 대명사는 수식어가 아니다("show me that your diagram matches …"는 그림 요청이 아니다).
-const EN_MODIFIER = String.raw`(?!(?:a|an|the|this|that|these|those|my|your|his|her|its|our|their|i|you|he|she|it|we|they) )\w+(?:-\w+)* `;
-const EN_REQUEST = new RegExp(String.raw`\b(show (me )?|(can|could|may) i see |let me see )((your|the|my|a|this|that) (${EN_MODIFIER})?)?(drawing|picture|diagram|sketch)\b|\bdraw (it|that|this|one|me)\b`);
+// en 키워드는 하이픈으로 이어진 단어 속에서는 단어가 아니다("black-and-white", "if-then", "how-to").
+const enWord = (words: string) => String.raw`(?<![\w-])(?:${words})(?![\w-])`;
+const EN_NEG = enWord("don['’]?t|do not|no need|not now");
+const EN_AND_OR_NEG = new RegExp(`${enWord('and')}|${EN_NEG}`, 'g');
+const EN_SEGMENT = new RegExp(`[,.;?!]|${enWord('then')}`);
+const EN_NOT_REQUEST = new RegExp(`${EN_NEG}|${enWord('how|why|what|where|when')}`);
+// 수식어는 한 단어(하이픈 연결 포함). 한정사·수량사·대명사는 수식어가 아니다("show me that each diagram matches …"는 그림 요청이 아니다).
+const EN_NOT_MODIFIER = 'a|an|the|this|that|these|those|my|your|his|her|its|our|their|each|every|another|other|no|any|some|all|both|either|neither|such|what|which|whose|much|many|more|most|few|several|one|i|you|he|she|it|we|they|me|him|us|them';
+const EN_MODIFIER = String.raw`(?!(?:${EN_NOT_MODIFIER}) )\w+(?:-\w+)* `;
+const EN_REQUEST = new RegExp(String.raw`\b(show (me )?|(can|could|may) i see |let me see )((your|the|my|a|this|that) (${EN_MODIFIER})?)?(drawing|picture|diagram|sketch)(?![\w-])|\bdraw (it|that|this|one|me)\b`);
 /** en 의 절: 문장부호·then 으로 나눈 구간을 다시 and 로 나누되, 구간 안에서 부정이 나온 뒤로는 자르지 않는다("Don't go ahead and show me"는 거절). */
 function enClauses(t: string): string[] {
-  return t.split(/[,.;?!]|\bthen\b/).flatMap(segment => {
+  return t.split(EN_SEGMENT).flatMap(segment => {
     const clauses: string[] = [];
     let from = 0;
     for (const m of segment.matchAll(EN_AND_OR_NEG)) {
