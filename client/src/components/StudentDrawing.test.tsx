@@ -33,9 +33,9 @@ describe('StudentDrawing (#116)', () => {
     expect(draw(SEED_DRAWINGS[slug]).children).toHaveLength(SEED_DRAWINGS[slug].shapes.length);
   });
 
-  it('R3 a label enters only as a text node', () => {
-    const markup = '<script>alert(1)</script><a href="javascript:x">y</a>';
-    const svg = draw({ v: 1, w: 200, h: 200, shapes: [{ kind: 'text', x: 10, y: 10, text: markup }] });
+  it('R3 a parsed label enters only as a text node', () => {
+    const markup = '<script>alert(1)</script><a href=#>y</a>';   // 40 characters: the label limit
+    const svg = draw(DrawingSpec.parse({ v: 1, w: 200, h: 200, shapes: [{ kind: 'text', x: 10, y: 10, text: markup }] }));
     expect(svg.querySelector('script, a')).toBeNull();
     const t = svg.querySelector('text')!;
     expect(t.textContent).toBe(markup);
