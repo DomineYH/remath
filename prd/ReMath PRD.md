@@ -140,7 +140,7 @@ ReMath는 가상 학생(챗봇)의 오개념을 예비교사가 **설명 대신 
 | `scenario_translations` | `scenario_id`, `lang`, `name`, `desc`, `problem`, `chars`, `greet`, `aha`, `t1`, `t2`, `t3`, `confused jsonb`, `elicit jsonb`, `misconceptions jsonb` (kw/h/c) | (scenario\_id, lang) unique |
 | `group_scenarios` | `group_id`, `scenario_id` | 접근 제어의 유일한 근거 |
 | `sessions` | `user_id`, `scenario_id`, `lang`, `started_at`, `ended_at`, `goal_reached bool`, `summary text`, `counts jsonb` | 관리자 테스트는 `user_id` = 관리자 |
-| `turns` | `session_id`, `seq int`, `speaker` (teacher/student/mentor), `text`, `leverage`, `object`, `trigger` | CSV의 1행 |
+| `turns` | `session_id`, `seq int`, `speaker` (teacher/student/mentor), `text`, `leverage`, `object`, `trigger`, `drawing jsonb` (학생 발화와 함께 보여 준 그림, 없으면 null) | CSV의 1행 |
 | `ai_settings` | `role` (student/mentor/analysis) PK, `key_source` (own/student/mentor/analysis), `provider`, `key_ciphertext`, `key_masked`, `model`, `effort`, `key_added_at` | `key_ciphertext`는 서버만 복호 |
 | `audit_log` | `actor_id`, `action`, `target`, `meta jsonb` | 사용자 삭제, 키 변경, 게시 등 |
 
