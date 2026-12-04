@@ -177,14 +177,20 @@ describe('DrawingSpec contract (#116)', () => {
     expect(new Set(wholes.map(r => `${r.w}x${r.h}`)).size).toBe(1);
   });
 
-  it('S13 noah: table A has 3 faces and 2 bars in 3, table B has 6 circles and 4 bars in 6, both shaded', () => {
+  it('S13 noah: table A has 3 faces and 2 bars in 3, table B has 6 circles and 4 bars in 6, one part of every bar shaded', () => {
     const side = (x: number, a: boolean) => (x < 320) === a;
     expect(labels('noah')).toEqual(['A', 'B']);
-    for (const [a, people, bars, dividers] of [[true, 3, 2, 4], [false, 6, 4, 20]] as const) {
+    for (const [a, people, bars, dividers, n] of [[true, 3, 2, 4, 3], [false, 6, 4, 20, 6]] as const) {
       expect(of('noah', 'circle').filter(c => side(c.cx, a))).toHaveLength(people);
       const rects = of('noah', 'rect').filter(r => side(r.x, a));
-      expect(rects.filter(r => !r.fill)).toHaveLength(bars);
-      expect(rects.filter(r => r.fill).length).toBeGreaterThan(0);
+      const wholes = rects.filter(r => !r.fill);
+      expect(wholes).toHaveLength(bars);
+      for (const r of wholes) {
+        const shaded = rects.filter(s => s.fill && s.x >= r.x && s.x + s.w <= r.x + r.w && s.y >= r.y && s.y + s.h <= r.y + r.h);
+        expect(shaded.map(s => s.w)).toEqual([r.w / n]);
+        expect(of('noah', 'line').filter(l => l.x1 === l.x2 && l.x1 > r.x && l.x1 < r.x + r.w
+          && Math.min(l.y1, l.y2) >= r.y && Math.max(l.y1, l.y2) <= r.y + r.h)).toHaveLength(n - 1);
+      }
       expect(of('noah', 'line').filter(l => l.x1 === l.x2 && side(l.x1, a))).toHaveLength(dividers);
     }
     expect(of('noah', 'mark').filter(m => m.mark === 'dot' && side(m.x, true))).toHaveLength(3 * 2);
