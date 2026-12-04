@@ -159,7 +159,7 @@ describe('DrawingSpec contract (#116)', () => {
   it('S13 hajun: two circles in 4 and in 8, one slice shaded in each, labels 1/4, 1/8 and 8>4', () => {
     expect(of('hajun', 'circle')).toHaveLength(2);
     expect(of('hajun', 'line')).toHaveLength(2 + 4);
-    expect(of('hajun', 'wedge').map(w => w.to - w.from).sort()).toEqual([45, 90]);
+    expect(of('hajun', 'wedge').map(w => w.to - w.from).sort((a, b) => a - b)).toEqual([45, 90]);
     expect(labels('hajun')).toEqual(['1/4', '1/8', '8>4']);
   });
 
