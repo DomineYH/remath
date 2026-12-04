@@ -7,7 +7,7 @@ import { ADMIN_PW, describeMock, mockTarget, T0, target, type Target } from '../
 import { memoryStorage, seedDb, Store, STORAGE_KEY } from './store.ts';
 
 const PW = 'abcd1234';
-const HEADER = 'session_id,started_at,nickname,scenario,lang,seq,speaker,text,leverage,object,trigger';
+const HEADER = 'session_id,started_at,nickname,scenario,lang,seq,speaker,text,leverage,object,trigger,drawing';
 
 /** The mock clock: every call is one second later, so "newest first" is observable. */
 const ticking = () => { let tick = 0; return () => new Date(Date.parse(T0) + 1000 * tick++).toISOString(); };
@@ -60,7 +60,7 @@ describe('A-7 sessions CSV', () => {
     expect(rows).toHaveLength(1 + t1.length + t2.length + t3.length);
     expect(rows.slice(1).map(r => r.split(',')[0].replace(/"/g, ''))).toEqual([...t3.map(() => s3.session.id), ...t2.map(() => s2.session.id), ...t1.map(() => s1.session.id)]);
     const teacherRow = rows.find(r => r.includes('"정말"'.replace(/"/g, '""')));
-    expect(teacherRow).toBe([s1.session.id, s1.session.started_at, 'Haneul', '가브리엘', 'ko', 2, 'teacher', '왜 그렇게 생각했어, ""정말""?', t1[1].leverage ?? '', t1[1].object ?? '', ''].map(v => `"${v}"`).join(','));
+    expect(teacherRow).toBe([s1.session.id, s1.session.started_at, 'Haneul', '가브리엘', 'ko', 2, 'teacher', '왜 그렇게 생각했어, ""정말""?', t1[1].leverage ?? '', t1[1].object ?? '', '', ''].map(v => `"${v}"`).join(','));
 
     expect(await lines(await admin.downloadSessionsCsv({ user_id: a.me.id }))).toHaveLength(1 + t1.length + t2.length);
     expect(await lines(await admin.downloadSessionsCsv({ scenario_id: ids.gabriel }))).toHaveLength(1 + t1.length + t3.length);

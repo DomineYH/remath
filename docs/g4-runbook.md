@@ -165,7 +165,7 @@ logs -q 'level:error' | grep -c '"level":50'                                    
 TID=$(curl -s -b "$W/a.jar" "$B/api/admin/users" | json "d.find(u=>u.nickname===\"$T\").id")
 curl -s -b "$W/a.jar" "$B/api/admin/sessions.csv?user_id=$TID" -o "$W/g4.csv"
 head -c 3 "$W/g4.csv" | od -An -tx1                                   # ef bb bf (UTF-8 BOM)
-head -1 "$W/g4.csv" | tail -c +4                                      # session_id,started_at,nickname,scenario,lang,seq,speaker,text,leverage,object,trigger
+head -1 "$W/g4.csv" | tail -c +4                                      # session_id,started_at,nickname,scenario,lang,seq,speaker,text,leverage,object,trigger,drawing
 tr -cd '\r' < "$W/g4.csv" | wc -c                                     # = N (1행 = 1발화, 줄 구분 CRLF, 끝 줄바꿈 없음)
 cmp "$W/g4.csv" ~/Downloads/<내려받은 파일> && echo same-csv          # 브라우저 파일과 바이트 동일
 ```

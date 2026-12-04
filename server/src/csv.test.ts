@@ -56,16 +56,14 @@ describe('CSV generator = mock csv() byte for byte (T-1 c, G-26)', () => {
   it('the last column is drawing: "Y" on the row that showed a drawing, empty otherwise; no spec JSON (#118)', async () => {
     const { m } = await mockWithSessions();
     const rows = asDbRows(m.store.db), text = Buffer.from(await bytes(csv(pages(rows, 100)))).toString('utf8');
-    const [header, ...lines] = text.replace(/^\uFEFF/, '').split('\r\n');
-    expect(header).toBe('session_id,started_at,nickname,scenario,lang,seq,speaker,text,leverage,object,trigger,drawing');
-    const shown = rows.flatMap(r => r.turns.filter(t => t.drawing).map(t => `"${r.id}",`));
-    expect(shown).toHaveLength(1);
-    const withY = lines.filter(l => l.endsWith(',"Y"'));
-    expect(withY).toHaveLength(1);
-    expect(withY[0].startsWith(shown[0])).toBe(true);
-    expect(withY[0]).toContain(',"student",');
-    expect(lines.filter(l => l.startsWith('"')).every(l => l.endsWith(',"Y"') || l.endsWith(',""'))).toBe(true);
-    expect(text).not.toContain('"shapes"');
+    expect(text.replace(/^\uFEFF/, '').split('\r\n')[0]).toBe('session_id,started_at,nickname,scenario,lang,seq,speaker,text,leverage,object,trigger,drawing');
+    const turns = rows.flatMap(r => r.turns), shown = turns.filter(t => t.drawing);
+    expect(shown.map(t => t.speaker)).toEqual(['student']);
+    // 한 행(발화)은 drawing 칸으로 끝난다. 칸 안의 줄바꿈은 따옴표 안이라 ,"Y" / ,"" 로 끝나지 않는다.
+    expect(text.match(/,"Y"(?=\r\n|$)/g)).toHaveLength(1);
+    expect(text.match(/,""(?=\r\n|$)/g)).toHaveLength(turns.length - 1);
+    expect(text).toMatch(new RegExp(`,"${shown[0].seq}","student",[^\r]*,"Y"(\r\n|$)`));
+    expect(text).not.toContain('shapes');
   });
   it('no sessions → BOM + header only, like the mock', async () => {
     const m = mockTarget(), admin = m.api('admin');

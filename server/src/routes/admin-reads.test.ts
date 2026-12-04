@@ -177,7 +177,7 @@ describe('GET /api/admin/sessions.csv (G-26)', () => {
     expect(r.headers['content-disposition']).toBe('attachment; filename="sessions.csv"');
     expect([...r.rawPayload.subarray(0, 3)]).toEqual([0xef, 0xbb, 0xbf]);
     const body = r.rawPayload.toString('utf8').slice(1);
-    expect(body.startsWith('session_id,started_at,nickname,scenario,lang,seq,speaker,text,leverage,object,trigger\r\n"')).toBe(true);
+    expect(body.startsWith('session_id,started_at,nickname,scenario,lang,seq,speaker,text,leverage,object,trigger,drawing\r\n"')).toBe(true);
     expect(body.endsWith('\r\n')).toBe(false);
     const ids = body.split('\r\n').slice(1).filter(l => l.startsWith('"')).map(l => l.slice(1, 37));
     expect(ids).toEqual(s.newest().flatMap(x => [x.id, x.id, x.id]));
@@ -189,7 +189,7 @@ describe('GET /api/admin/sessions.csv (G-26)', () => {
     expect(lee.split('\r\n').filter(l => /^"[0-9a-f-]{36}"/.test(l)).map(l => l.slice(1, 37)))
       .toEqual(s.newest().filter(x => x.user_id === LEE && x.scenario_id === NOAH).flatMap(x => [x.id, x.id, x.id]));
     expect((await s.req('GET', `/api/admin/sessions.csv?scenario_id=${crypto.randomUUID()}`)).rawPayload.toString('utf8'))
-      .toBe('﻿session_id,started_at,nickname,scenario,lang,seq,speaker,text,leverage,object,trigger');
+      .toBe('﻿session_id,started_at,nickname,scenario,lang,seq,speaker,text,leverage,object,trigger,drawing');
     expect((await s.req('GET', '/api/admin/sessions.csv?user_id=nope')).statusCode).toBe(400);
   });
   it('a failing first page is a normal 500 error body, not a broken CSV', async () => {

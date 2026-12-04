@@ -88,9 +88,9 @@ export function sessions(c: Ctx, p: Projection) {
     const q = (v: unknown) => `"${String(v ?? '').replace(/"/g, '""')}"`;
     const body = rows.flatMap(s => {
       const r = sessionRow(s);
-      return turnsOf(s.id).map(t => [s.id, s.started_at, r.nickname, r.scenario_name, s.lang, t.seq, t.speaker, t.text, t.leverage, t.object, t.trigger].map(q).join(','));
+      return turnsOf(s.id).map(t => [s.id, s.started_at, r.nickname, r.scenario_name, s.lang, t.seq, t.speaker, t.text, t.leverage, t.object, t.trigger, t.drawing ? 'Y' : ''].map(q).join(','));
     });
-    return '﻿' + ['session_id,started_at,nickname,scenario,lang,seq,speaker,text,leverage,object,trigger', ...body].join('\r\n');
+    return '﻿' + ['session_id,started_at,nickname,scenario,lang,seq,speaker,text,leverage,object,trigger,drawing', ...body].join('\r\n');
   };
 
   return {
