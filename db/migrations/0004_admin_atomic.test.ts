@@ -1,6 +1,7 @@
 // T-3: 0004_admin_atomic.sql on PGlite after 0001 + 0002 (#43 rev 2). Independent of 0003 (#42).
 // PGlite is one connection: the row-lock wait between publish_scenario and save_scenario is reasoned (SQL comments);
 // what runs here is each function's all-or-nothing effect and the updated_at guard.
+// PGlite's clock moves in 1 ms steps, so a write right after another can keep the same updated_at: clockPast waits it out (#114).
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { PGlite } from '@electric-sql/pglite';
@@ -35,6 +36,11 @@ const linksOf = async (gid: string) => ({
   members: (await rows<{ id: string }>(`select user_id as id from group_members where group_id = $1 order by user_id`, [gid])).map(r => r.id),
   scenarios: (await rows<{ id: string }>(`select scenario_id as id from group_scenarios where group_id = $1 order by scenario_id`, [gid])).map(r => r.id),
 });
+const clockPast = async (at: string) => {
+  const start = Date.now();
+  while (!(await one<{ past: boolean }>(`select clock_timestamp() > $1::timestamptz as past`, [at])).past)
+    if (Date.now() - start > 100) throw new Error(`DB clock still not past ${at} after 100 ms`);
+};
 const uuid = () => crypto.randomUUID();
 const sorted = (xs: string[]) => [...xs].sort();
 
@@ -112,6 +118,7 @@ describe('save_scenario: the row and both translations in one call', () => {
     expect(await publish(id, before.at, { student: 's', analysis: null, mentor: 'm' })).toBe(true);
     const published = await state(id);
     expect(published.status).toBe('published');
+    await clockPast(published.at);
     expect(await save(id, null, input('노아2', 'Noah2', '4'))).toBe(true);
     const after = await state(id);
     expect(after).toMatchObject({ status: 'draft', compiled: null, grade: '4' });
@@ -139,6 +146,7 @@ describe('publish_scenario: only the content that was reviewed', () => {
     const id = uuid();
     await save(id, 'scenario-race', input('a', 'b'));
     const read = (await state(id)).at;                       // publish handler reads and reviews here
+    await clockPast(read);
     await save(id, null, input('unreviewed', 'unreviewed'));  // a draft save lands in between (translations only change)
     expect(await publish(id, read, { student: 'old', analysis: null, mentor: 'old' })).toBe(false);
     expect(await state(id)).toMatchObject({ status: 'draft', compiled: null });
