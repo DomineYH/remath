@@ -227,6 +227,7 @@ describe('drawing on request inside the turn (#118)', () => {
     const s = setup();
     const evs = await events(turn(s.b, s.drawing, { text: '힌트 좀 줄래? 그림으로 보여 줘' }));
     expect(final(evs, 'student')?.text).toBe('음… 저 아직 생각 중이에요.');
+    expect(pick(evs, 'classification')).toMatchObject({ showDrawing: false });
     expect(s.seen.drawing).toEqual([]);
     expect(evs.map(e => e.type)).not.toContain('drawing');
   });

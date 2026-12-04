@@ -692,6 +692,14 @@ describe('withTurn drawing on request, live mode (#118)', () => {
     await withTurn({ ...opts(f.db), log: liveLog, live: { providersFor: p.providersFor, secret: SECRET } }, session, '그림은 어떻게 그렸어?', collect);
     expect(warned()).toEqual([]);
   });
+  it('S3c not configured and a help turn analysis flags as a request: no drawing is made, so nothing is logged about it', async () => {
+    lines.length = 0;
+    const f = fakeDb({ ai: AI });
+    const p = drawProviders(() => { throw new Error('not called'); });
+    const evs = await withTurn({ ...opts(f.db), log: liveLog, live: { providersFor: p.providersFor, secret: SECRET } }, session, '힌트 좀 줄래? 그림으로 보여 줘', collect) as AdminSseEvent[];
+    expect(evs.map(e => e.type)).toContain('trigger');
+    expect(warned()).toEqual([]);
+  });
   it('S4 the drawing provider fails (500): done, recorded without a drawing; the warn has provider, code, status and kind only', async () => {
     lines.length = 0;
     const p = drawProviders(async () => { throw new AdapterError('gemini', 'provider_unavailable', `500 upstream said ${ASK} sk-draw-3`, { status: 500, retryable: true, kind: 'INTERNAL' }); });

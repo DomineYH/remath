@@ -79,7 +79,7 @@ export async function* runTurn(p: { bots: Bots; compiled: Compiled; criteria: Cr
     }
     yield { type: 'done', state: p.state, ended: true, summary }; return;
   }
-  yield { type: 'classification', cls, showDrawing };
+  yield { type: 'classification', cls, showDrawing: j.kind !== 'help' && showDrawing };   // 도움 요청 턴에는 그림이 없다
   // 2) 학생: 도움 요청이면 LLM 을 부르지 않고 고정 문구(그림도 없다).
   if (j.kind === 'help') yield { type: 'student', text: HELP_LINE[lang], final: true };
   else {
