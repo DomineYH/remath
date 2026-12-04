@@ -48,8 +48,10 @@ describe('C4 MOCK analysis: show_drawing only on a request to see the drawing', 
   // The quoted true/false examples of prompts/templates/analysis.{lang}.md, so the mock cannot drift from the prompt.
   const examples = (lang: Lang, value: boolean) => [...readFileSync(new URL(`../../../prompts/templates/analysis.${lang}.md`, import.meta.url), 'utf8')
     .match(new RegExp(`^- ${value}[^:]*:(.*)$`, 'm'))![1].matchAll(/"([^"]+)"/g)].map(m => m[1]);
-  const requests = { ko: [...examples('ko', true), '그림 그려 줄래?'], en: examples('en', true) };
-  const others = { ko: [...examples('ko', false), '그림을 어떻게 그렸어?', '어떻게 풀었는지 말해 줄래?', '통분하면 돼.'], en: [...examples('en', false), 'Can you tell me how you solved it?'] };
+  // R1-F3: 부정, 요청이 아닌 see, 요청 뒤에 이어지는 질문.
+  const requests = { ko: [...examples('ko', true), '그림 그려 줄래?'], en: [...examples('en', true), 'Please show me your picture, then tell me why you drew it.'] };
+  const others = { ko: [...examples('ko', false), '그림을 어떻게 그렸어?', '어떻게 풀었는지 말해 줄래?', '통분하면 돼.', '그림 보여주지 않아도 돼.'],
+    en: [...examples('en', false), 'Can you tell me how you solved it?', 'Do you see your picture?', 'Don’t show me the picture.'] };
   it('reads three true and three false examples per template', () => { for (const lang of ['ko', 'en'] as const) expect([examples(lang, true).length, examples(lang, false).length]).toEqual([3, 3]); });
   for (const lang of ['ko', 'en'] as const) {
     it(`${lang}: requests → true`, () => { for (const t of requests[lang]) expect(flag(t, lang), t).toBe(true); });
