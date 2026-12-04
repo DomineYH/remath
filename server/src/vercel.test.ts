@@ -12,7 +12,7 @@ describe('bundledRead: loadConfig reads bundled text, not disk (V5)', () => {
     const read = bundledRead(), paths: string[] = [];
     const c = loadConfig(ENV, p => { paths.push(p); return read(p); });
     expect(paths).toContain('shared/providers.json');
-    expect(paths.filter(p => p.startsWith('prompts/templates/'))).toHaveLength(6);
+    expect(paths.filter(p => p.startsWith('prompts/templates/'))).toHaveLength(8);
     for (const p of paths) expect(read(p)).toBe(readFileSync(new URL(p, ROOT), 'utf8'));
     expect(Object.keys(c.providers)).toEqual(['openai', 'anthropic', 'gemini']);
   });

@@ -35,7 +35,7 @@ export function loadConfig(env: Record<string, string | undefined>, read: (path:
   catch (err) { throw new Error(`shared/providers.json is invalid: ${err instanceof Error ? err.message : err}`); }
 
   const file = (name: string, lang: string) => read(`prompts/templates/${name}.${lang}.md`);
-  const templates = Object.fromEntries((['master', 'analysis', 'mentor'] as const)
+  const templates = Object.fromEntries((['master', 'analysis', 'mentor', 'drawing'] as const)
     .map(n => [n, { ko: file(n, 'ko'), en: file(n, 'en') }])) as Templates;
   const bad = checkTemplates(templates).filter(t => !t.ok).map(t => t.name);
   if (bad.length) throw new Error(`prompts/templates ko/en structure differs (checkTemplates FAIL): ${bad.join(', ')}`);
