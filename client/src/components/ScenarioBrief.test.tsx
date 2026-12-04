@@ -70,6 +70,26 @@ describe('ScenarioBrief collapse state (#110)', () => {
     expect(localStorage.getItem('remath.ui.brief')).toBeNull();
   });
 
+  it('a click on the summary closes and stores at once, without waiting for the toggle event; a second click opens and clears', () => {
+    mount(SITUATION, SOLUTION);
+    const summary = details().querySelector('summary')!;
+    fireEvent.click(summary);
+    expect(details().open).toBe(false);
+    expect(localStorage.getItem('remath.ui.brief')).toBe('closed');
+    expect(summary.textContent).toBe('Show scenario brief');
+    fireEvent.click(summary);
+    expect(details().open).toBe(true);
+    expect(localStorage.getItem('remath.ui.brief')).toBeNull();
+    expect(summary.textContent).toBe('Hide scenario brief');
+  });
+
+  it('a toggle event that matches the state writes nothing (no double write after a click or on mount)', () => {
+    localStorage.setItem('remath.ui.brief', 'sentinel');
+    mount(SITUATION, SOLUTION);
+    fireEvent(details(), new Event('toggle'));
+    expect(localStorage.getItem('remath.ui.brief')).toBe('sentinel');
+  });
+
   it('a stored closed state mounts closed', () => {
     localStorage.setItem('remath.ui.brief', 'closed');
     mount(SITUATION, SOLUTION);

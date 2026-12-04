@@ -6,9 +6,11 @@ import { useT } from '../i18n/index.tsx';
 
 export function ScenarioBrief({ situation, problem, student_solution }: { situation: string; problem: string; student_solution: string }) {
   const t = useT(), [open, setOpen] = useState(getBriefOpen), sitId = useId(), solId = useId();
+  const toggle = (next: boolean) => { setOpen(next); setBriefOpen(next); };
+  // 클릭(Enter·Space 포함)은 그 자리에서 상태와 저장값을 바꾼다. toggle 이벤트는 한 태스크 뒤에 오므로 브라우저가 연 경우(페이지 내 찾기 등)만 따라간다.
   return (
-    <details className="brief" open={open} onToggle={e => { const o = e.currentTarget.open; setOpen(o); setBriefOpen(o); }}>
-      <summary>{t(open ? 'briefHide' : 'briefShow')}</summary>
+    <details className="brief" open={open} onToggle={e => { if (e.currentTarget.open !== open) toggle(e.currentTarget.open); }}>
+      <summary onClick={e => { e.preventDefault(); toggle(!open); }}>{t(open ? 'briefHide' : 'briefShow')}</summary>
       <section aria-labelledby={sitId}>
         <h3 id={sitId}>{t('briefSituation')}</h3>
         {situation.trim() && <p className="brief-text">{situation}</p>}
