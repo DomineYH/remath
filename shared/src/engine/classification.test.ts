@@ -1,5 +1,7 @@
+/// <reference types="node" />   // 템플릿 예시를 디스크에서 읽는다(shared tsc 에는 node 타입이 없다)
 // #118 C1–C4: the analysis reply's show_drawing flag. Read only as boolean true; it never changes the classification or causes a retry.
 // The MOCK analysis bot sets it only when the teacher asks to see the drawing, not for a question about the drawing.
+import { readFileSync } from 'node:fs';
 import gabriel from '@remath/seed/scenarios/gabriel.json';
 import { describe, expect, it } from 'vitest';
 import { mockText, parseClassification, parseShowDrawing, renderClassification, type Criteria, type Lang } from './index.ts';
@@ -43,9 +45,12 @@ describe('C3 renderClassification', () => {
 describe('C4 MOCK analysis: show_drawing only on a request to see the drawing', () => {
   const flag = (teacherText: string, lang: Lang) => parseShowDrawing(mockText({ system: '', messages: [], model: 'mock',
     context: { role: 'analysis', purpose: 'turn', lang, teacherText, criteria, name: gabriel.translations[lang].name } }));
-  const requests = { ko: ['그림으로 보여 줄래?', '네가 그린 그림 좀 보여 줘', '그림 그려 줄래?'], en: ['Can you show me your drawing?', 'Can I see your picture?', 'Could you draw it for me?'] };
-  const others = { ko: ['그림은 어떻게 그렸어?', '그림을 어떻게 그렸어?', '왜 원을 네 조각으로 나눴어?', '어떻게 풀었는지 말해 줄래?', '통분하면 돼.'],
-    en: ['How did you draw your picture?', 'Why did you cut the circle into four pieces?', 'What is the shaded part in your picture?', 'Can you tell me how you solved it?'] };
+  // The quoted true/false examples of prompts/templates/analysis.{lang}.md, so the mock cannot drift from the prompt.
+  const examples = (lang: Lang, value: boolean) => [...readFileSync(new URL(`../../../prompts/templates/analysis.${lang}.md`, import.meta.url), 'utf8')
+    .match(new RegExp(`^- ${value}[^:]*:(.*)$`, 'm'))![1].matchAll(/"([^"]+)"/g)].map(m => m[1]);
+  const requests = { ko: [...examples('ko', true), '그림 그려 줄래?'], en: examples('en', true) };
+  const others = { ko: [...examples('ko', false), '그림을 어떻게 그렸어?', '어떻게 풀었는지 말해 줄래?', '통분하면 돼.'], en: [...examples('en', false), 'Can you tell me how you solved it?'] };
+  it('reads three true and three false examples per template', () => { for (const lang of ['ko', 'en'] as const) expect([examples(lang, true).length, examples(lang, false).length]).toEqual([3, 3]); });
   for (const lang of ['ko', 'en'] as const) {
     it(`${lang}: requests → true`, () => { for (const t of requests[lang]) expect(flag(t, lang), t).toBe(true); });
     it(`${lang}: questions about the drawing and other turns → false`, () => { for (const t of others[lang]) expect(flag(t, lang), t).toBe(false); });
