@@ -96,9 +96,9 @@ async function setup(o: { sessions?: number; fail?: (table: string, n: number) =
     const id = crypto.randomUUID(), started_at = new Date(Date.parse(T0) + 1000 * Math.floor(i / 2)).toISOString().replace('Z', '+00:00');
     t.sessions.push({ id, user_id: i % 3 ? KIM : LEE, scenario_id: i % 2 ? GAB : NOAH, lang: i % 4 < 2 ? 'ko' : 'en', started_at, ended_at: null,
       goal_reached: i % 5 === 0, report: null, progress: { mis: [i % 3, 0] }, counts: { Eliciting: i }, turn_started_at: null });
-    t.turns.push({ session_id: id, seq: 2, speaker: 'teacher', text: `t${i} "q"\r\nx`, leverage: 'Eliciting', object: null, trigger: null, created_at: started_at },
-      { session_id: id, seq: 1, speaker: 'student', text: 'hi', leverage: null, object: null, trigger: null, created_at: started_at },
-      { session_id: id, seq: 3, speaker: 'mentor', text: 'm', leverage: null, object: null, trigger: i % 3 === 0 ? 2 : null, created_at: started_at });
+    t.turns.push({ session_id: id, seq: 2, speaker: 'teacher', text: `t${i} "q"\r\nx`, leverage: 'Eliciting', object: null, trigger: null, drawing: null, created_at: started_at },
+      { session_id: id, seq: 1, speaker: 'student', text: 'hi', leverage: null, object: null, trigger: null, drawing: null, created_at: started_at },
+      { session_id: id, seq: 3, speaker: 'mentor', text: 'm', leverage: null, object: null, trigger: i % 3 === 0 ? 2 : null, drawing: null, created_at: started_at });
   }
   const app = await buildApp({ db: fakeDb(t, calls, o.fail, o.maxRows), config: o.config ?? config, now: () => new Date(T0), ...o.providersFor && { providersFor: o.providersFor } });
   const req = (method: string, url: string, payload?: unknown, cookies: Record<string, string> = { remath_admin: 'adm' }) =>

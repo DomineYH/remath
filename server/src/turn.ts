@@ -24,7 +24,7 @@ type Lang = z.infer<typeof S.Lang>;
 type TurnCols = Omit<z.infer<typeof S.Turn>, 'created_at'>;
 interface TurnContext {
   ended_at: string | null; lang: Lang; goal_reached: boolean; counts: Record<string, number>; progress: { mis: number[] };
-  user: { role: 'teacher' | 'admin' }; turns: TurnCols[];
+  user: { role: 'teacher' | 'admin' }; turns: Omit<TurnCols, 'drawing'>[];
   scenario: Pick<z.infer<typeof S.ScenarioInput>, 'lang' | 'student_prefix' | 'internal' | 'classification'> & {
     compiled_prompt: z.infer<typeof S.Compiled> | null; scenario_translations: (z.infer<typeof S.Translation> & { lang: Lang })[];
   };
@@ -106,7 +106,7 @@ async function record(o: TurnOpts, id: string, token: string, args: Record<strin
   if (released === null) return { ok: 'unknown' };
   if (released) return { ok: false, message: 'turn failed' };
   const c = await settle<{ ended_at: string | null; report: z.infer<typeof S.SessionReport> | null; turns: z.infer<typeof S.Turn>[] }>(
-    o.db.from('sessions').select('ended_at, report, turns(seq, speaker, text, leverage, object, trigger, created_at)').eq('id', id).order('seq', { referencedTable: 'turns' }).single());
+    o.db.from('sessions').select('ended_at, report, turns(seq, speaker, text, leverage, object, trigger, drawing, created_at)').eq('id', id).order('seq', { referencedTable: 'turns' }).single());
   if (c.error || !c.data) { o.log.error({ err: c.error }, 'turn outcome read failed'); return { ok: 'unknown' }; }
   if (ended) return c.data.ended_at ? { ok: true, report: c.data.report } : { ok: false, message: 'turn failed' };
   const mine = c.data.turns.filter(t => t.seq >= seq0 && t.seq < seq0 + n);
@@ -139,8 +139,8 @@ async function* stream(o: TurnOpts & { signal: AbortSignal }, id: string, token:
   const criteria = sc.classification.leverage.length ? sc.classification : null;
   const state = { mis: c.progress.mis, counts: c.counts, goalReached: c.goal_reached, takeOverCount: history.filter(t => t.trigger === S.TRIGGER.takingOver).length };
   const seq0 = (history.at(-1)?.seq ?? 0) + 1;
-  const pending: TurnCols[] = [{ seq: seq0, speaker: 'teacher', text, leverage: null, object: null, trigger: null }];
-  const add = (t: Pick<TurnCols, 'speaker' | 'text'> & Partial<TurnCols>) => pending.push({ leverage: null, object: null, trigger: null, ...t, seq: seq0 + pending.length });
+  const pending: TurnCols[] = [{ seq: seq0, speaker: 'teacher', text, leverage: null, object: null, trigger: null, drawing: null }];
+  const add = (t: Pick<TurnCols, 'speaker' | 'text'> & Partial<TurnCols>) => pending.push({ leverage: null, object: null, trigger: null, drawing: null, ...t, seq: seq0 + pending.length });
   try {
     const bots = o.live ? await liveBots(o, o.live, pass) : { student: mock, analysis: mock, mentor: mock };
     for await (const ev of runTurn({ bots, compiled: sc.compiled_prompt ?? compileScenario(sc, tr(sc.lang), sc.lang, o.templates), criteria,

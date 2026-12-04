@@ -78,7 +78,7 @@ export const groupOut = (g: GroupDbRow): z.infer<typeof S.Group> => ({
 
 // scenario_name 은 세션 lang 스냅샷 판(M-9): 두 판 이름을 받아 고른다. 예비교사 기록·관리자 기록·CSV 가 같이 쓴다.
 export const SESSION_SELECT = 'id, user_id, scenario_id, lang, started_at, ended_at, goal_reached, report, user:users!inner(nickname), scenario:scenarios!inner(scenario_translations(lang, name))';
-export const SESSION_DETAIL_SELECT = `${SESSION_SELECT}, turns(seq, speaker, text, leverage, object, trigger, created_at)`;
+export const SESSION_DETAIL_SELECT = `${SESSION_SELECT}, turns(seq, speaker, text, leverage, object, trigger, drawing, created_at)`;
 export interface SessionDbRow {
   id: string; user_id: string; scenario_id: string; lang: Lang; started_at: string; ended_at: string | null; goal_reached: boolean;
   report: z.infer<typeof S.SessionReport> | null; user: { nickname: string };

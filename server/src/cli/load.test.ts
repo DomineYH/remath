@@ -4,7 +4,7 @@ import type { Api } from '../../../client/src/api/types.ts';
 import { checkSession, loadFetch, runLoad, type LoadEnv } from './load.ts';
 
 const t = (seq: number, speaker: 'teacher' | 'student' | 'mentor', text: string) =>
-  ({ seq, speaker, text, leverage: null, object: null, trigger: null, created_at: '2026-10-29T00:00:00.000Z' });
+  ({ seq, speaker, text, leverage: null, object: null, trigger: null, drawing: null, created_at: '2026-10-29T00:00:00.000Z' });
 
 describe('checkSession', () => {
   const sent = ['a', 'b'];

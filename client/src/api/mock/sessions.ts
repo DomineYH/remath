@@ -14,9 +14,9 @@ export function sessions(c: Ctx, p: Projection) {
   /** 남의 세션은 있는지도 알리지 않는다(404). */
   const sessionOf = (id: string) => { const u = who(o.realm); return db.sessions.find(s => s.id === id && s.user_id === u.id) ?? fail('not_found'); };
   const current = (u: UserRow) => db.sessions.find(s => s.user_id === u.id && !s.ended_at);
-  const addTurn = (s: SessionRow, t: Pick<TurnRow, 'speaker' | 'text'> & Partial<Pick<TurnRow, 'leverage' | 'object' | 'trigger'>>) => {
+  const addTurn = (s: SessionRow, t: Pick<TurnRow, 'speaker' | 'text'> & Partial<Pick<TurnRow, 'leverage' | 'object' | 'trigger' | 'drawing'>>) => {
     const row: TurnRow = { session_id: s.id, seq: turnsOf(s.id).length + 1, speaker: t.speaker, text: t.text,
-      leverage: t.leverage ?? null, object: t.object ?? null, trigger: t.trigger ?? null, created_at: now() };
+      leverage: t.leverage ?? null, object: t.object ?? null, trigger: t.trigger ?? null, drawing: t.drawing ?? null, created_at: now() };
     db.turns.push(row); const { session_id: _, ...out } = row; return out;
   };
   const start = (scenario_id: string) => {

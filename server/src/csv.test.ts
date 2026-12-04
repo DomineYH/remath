@@ -63,8 +63,8 @@ describe('admin projections = mock (E-19, D-16)', () => {
   it('sessionRow and the AdminSessionDetail state match the mock for the same rows', async () => {
     const { m, admin: a, sids } = await mockWithSessions(), admin = a as unknown as AdminApi;   // createApi('admin') 이 좁히는 타입
     // 마지막 트리거가 중간 행에 있다(목 발화에는 멘토 행이 없어 직접 넣는다)
-    m.store.db.turns.push({ session_id: sids[0], seq: 99, speaker: 'mentor', text: 'm', leverage: null, object: null, trigger: 2, created_at: tick() },
-      { session_id: sids[0], seq: 100, speaker: 'student', text: 's', leverage: null, object: null, trigger: null, created_at: tick() });
+    m.store.db.turns.push({ session_id: sids[0], seq: 99, speaker: 'mentor', text: 'm', leverage: null, object: null, trigger: 2, drawing: null, created_at: tick() },
+      { session_id: sids[0], seq: 100, speaker: 'student', text: 's', leverage: null, object: null, trigger: null, drawing: null, created_at: tick() });
     const rows = asDbRows(m.store.db);
     expect(rows.map(sessionRow)).toEqual(await admin.listAdminSessions({}));
     for (const sid of sids) {

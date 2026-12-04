@@ -102,6 +102,7 @@ export const PracticeHome = z.object({
 export const Turn = z.object({
   seq: z.number().int().positive(), speaker: z.enum(['teacher', 'student', 'mentor']), text: z.string(),
   leverage: z.string().nullable(), object: z.string().nullable(), trigger: TriggerNo.nullable(),
+  drawing: DrawingSpec.nullable(),   // 학생 발화와 함께 보여 준 그림(#118). 요청이 없었거나 생성에 실패했으면 null
   created_at: Iso,
 });
 export const Verdict = z.enum(['none', 'clean', 'mixed', 'heavy', 'dist']);
@@ -126,6 +127,7 @@ export const TurnBody = z.object({ text: z.string().trim().min(1).max(2000) });
 export const SseEvent = z.union([   // done 이 ended 로 두 갈래라 discriminatedUnion 대신 union
   z.object({ type: z.literal('classification'), leverage: z.string(), object: z.string().nullable() }),  // 분류 기준 없으면 이벤트 자체가 없음
   z.object({ type: z.literal('student'), text: z.string(), final: z.boolean() }),
+  z.object({ type: z.literal('drawing'), spec: DrawingSpec }),                                           // 학생 final 뒤·trigger 앞, 생성에 성공했을 때만(#118)
   z.object({ type: z.literal('trigger'), trigger: TriggerNo }),
   z.object({ type: z.literal('mentor'), text: z.string(), final: z.boolean() }),
   z.object({ type: z.literal('done'), ended: z.literal(false), turns: z.array(Turn) }),                 // 이번 한 턴에 기록된 발화(예비교사·학생·멘토)

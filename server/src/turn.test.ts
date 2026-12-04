@@ -28,7 +28,7 @@ const teacherEvents: AdminSseEvent[] = [
   { type: 'student', text: '음…\n잘 모르겠어요.', final: true },
   { type: 'trigger', trigger: 3 },
   { type: 'mentor', text: 'event: fake\ndata: {}\n\n', final: true },
-  { type: 'done', ended: false, turns: [{ seq: 2, speaker: 'teacher', text: 'hi', leverage: 'Eliciting', object: null, trigger: null, created_at: T0 }] },
+  { type: 'done', ended: false, turns: [{ seq: 2, speaker: 'teacher', text: 'hi', leverage: 'Eliciting', object: null, trigger: null, drawing: null, created_at: T0 }] },
   { type: 'done', ended: true, report },
   { type: 'done', ended: true, report: null },
   { type: 'error', code: 'provider_unavailable', message: 'turn failed', retryable: true },
@@ -87,8 +87,8 @@ interface FakeOpts {
 function fakeDb(o: FakeOpts = {}) {
   const calls: Call[] = [];
   let started = o.started ?? true;
-  const turns: Record<string, unknown>[] = [{ seq: 1, speaker: 'student', text: gabriel.translations.ko.greet, leverage: null, object: null, trigger: null, created_at: T0 }];
-  for (let i = 0; i < (o.teacherTurns ?? 0); i++) turns.push({ seq: turns.length + 1, speaker: 'teacher', text: 'hm', leverage: 'Other', object: null, trigger: null, created_at: T0 });
+  const turns: Record<string, unknown>[] = [{ seq: 1, speaker: 'student', text: gabriel.translations.ko.greet, leverage: null, object: null, trigger: null, drawing: null, created_at: T0 }];
+  for (let i = 0; i < (o.teacherTurns ?? 0); i++) turns.push({ seq: turns.length + 1, speaker: 'teacher', text: 'hm', leverage: 'Other', object: null, trigger: null, drawing: null, created_at: T0 });
   const translations = (['ko', 'en'] as const).map(lang => ({ lang, ...gabriel.translations[lang] }));
   const row = {
     id: SID, user_id: UID, scenario_id: SC, started_at: T0, ended_at: null, report: null, lang: 'ko', goal_reached: false, counts: {},
