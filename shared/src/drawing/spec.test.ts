@@ -109,6 +109,8 @@ describe('DrawingSpec contract (#116)', () => {
     expect(shape({ ...w, from: -1 })).toBe(false);
     expect(shape({ ...w, from: 0, to: 360 })).toBe(false);
     expect(shape({ ...w, from: 1, to: 360 })).toBe(true);
+    expect(shape({ ...w, from: 0, to: 0.5 })).toBe(false);   // sweep under 1°
+    expect(shape({ ...w, from: 0, to: 1 })).toBe(true);
     const { fill: _fill, ...noFill } = w;
     expect(shape(noFill)).toBe(false);
   });

@@ -2,7 +2,7 @@
 // #116: StudentDrawing draws a validated DrawingSpec as SVG elements; spec strings reach the DOM only as text nodes.
 import { cleanup, render } from '@testing-library/react';
 import { afterEach, describe, expect, it } from 'vitest';
-import type { DrawingShape, DrawingSpec } from '@remath/shared';
+import { DrawingSpec, type DrawingShape } from '@remath/shared';
 import { SEED_DRAWINGS } from '@remath/shared/drawing-fixtures';
 import { StudentDrawing } from './StudentDrawing.tsx';
 
@@ -13,6 +13,13 @@ afterEach(cleanup);
 
 const draw = (spec: DrawingSpec) => render(<StudentDrawing spec={spec} label={LABEL} />).container.querySelector('svg')!;
 const one = (shape: DrawingShape) => draw({ v: 1, w: 200, h: 200, shapes: [shape] }).firstElementChild!;
+/** 파싱한 부채꼴의 호 목록: 큰 호 플래그와 각 호의 시작점·끝점. */
+const arcs = (from: number, to: number, r: number) => {
+  const d = draw(DrawingSpec.parse({ v: 1, w: 200, h: 200, shapes: [{ kind: 'wedge', cx: 100, cy: 100, r, from, to, fill: 'blue' }] }))
+    .firstElementChild!.getAttribute('d')!;
+  const pts = [...d.matchAll(/(?:L|A [\d.]+ [\d.]+ 0 (\d) 1) ([\d.-]+ [\d.-]+)/g)];
+  return pts.slice(1).map((m, i) => ({ large: m[1], start: pts[i][2], end: m[2] }));
+};
 
 describe('StudentDrawing (#116)', () => {
   it('R1 the root svg declares the canvas as its viewBox and is an image with the given label', () => {
@@ -68,7 +75,7 @@ describe('StudentDrawing (#116)', () => {
     expect(quarter.tagName).toBe('path');
     expect(quarter.getAttribute('d')).toBe('M 100 100 L 100 60 A 40 40 0 0 1 140 100 Z');
     expect(one({ kind: 'wedge', cx: 100, cy: 100, r: 40, from: 0, to: 270, fill: 'orange' }).getAttribute('d'))
-      .toBe('M 100 100 L 100 60 A 40 40 0 1 1 60 100 Z');
+      .toBe('M 100 100 L 100 60 A 40 40 0 0 1 128.28 128.28 A 40 40 0 0 1 60 100 Z');
     for (const w of [{ from: 45, to: 90 }, { from: 0.1, to: 359.9 }]) {
       const d = one({ kind: 'wedge', cx: 0, cy: 0, r: 40, ...w, fill: 'red' }).getAttribute('d');
       expect(d).toMatch(/^[MLAZ0-9. -]+$/);
@@ -83,5 +90,17 @@ describe('StudentDrawing (#116)', () => {
     expect(dot.tagName).toBe('circle');
     expect(dot.getAttribute('r')).toBe('6');
     expect(dot.getAttribute('fill')).toBe('#0F8C7E');
+  });
+
+  it('R9 a wedge over 180° is two arcs split at the mid angle, so a near-full wedge keeps distinct arc ends', () => {
+    const full = arcs(0, 359.9999, 40);
+    expect(full).toHaveLength(2);
+    for (const a of full) {
+      expect(a.large).toBe('0');
+      expect(a.start).not.toBe(a.end);
+    }
+    const thin = arcs(0, 1, 1);   // the smallest sweep at the smallest radius still has two distinct ends
+    expect(thin).toHaveLength(1);
+    expect(thin[0].start).not.toBe(thin[0].end);
   });
 });

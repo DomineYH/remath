@@ -18,7 +18,9 @@ function Shape({ s }: { s: DrawingShape }) {
     case 'line': return <line x1={s.x1} y1={s.y1} x2={s.x2} y2={s.y2} {...line(s)} />;
     case 'text': return <text x={s.x} y={s.y} fontSize={s.size ?? 16} textAnchor={s.anchor ?? 'start'} fill={COLOR[s.fill ?? 'black']}>{s.text}</text>;
     case 'wedge': {
-      const d = `M ${s.cx} ${s.cy} L ${at(s.cx, s.cy, s.r, s.from)} A ${s.r} ${s.r} 0 ${s.to - s.from > 180 ? 1 : 0} 1 ${at(s.cx, s.cy, s.r, s.to)} Z`;
+      // 180° 를 넘으면 가운데 각에서 두 호로 나눈다: 각 호가 180° 이하라 큰 호 플래그가 0 이고, 거의 한 바퀴여도 호의 양 끝이 겹치지 않는다.
+      const ends = s.to - s.from > 180 ? [(s.from + s.to) / 2, s.to] : [s.to];
+      const d = `M ${s.cx} ${s.cy} L ${at(s.cx, s.cy, s.r, s.from)} ${ends.map(deg => `A ${s.r} ${s.r} 0 0 1 ${at(s.cx, s.cy, s.r, deg)}`).join(' ')} Z`;
       return <path d={d} {...line(s)} {...paint(s.fill)} />;
     }
     case 'mark': {

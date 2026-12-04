@@ -22,9 +22,9 @@ const Text = z.strictObject({
   size: z.number().min(L.size[0]).max(L.size[1]).optional(), fill: Color.optional(), anchor: z.enum(['start', 'middle', 'end']).optional(),
 });
 const Mark = z.strictObject({ kind: z.literal('mark'), mark: z.enum(['x', 'dot']), x: Coord, y: Coord, size: z.number().min(L.mark[0]).max(L.mark[1]).optional(), stroke: Color.optional() });
-/** 부채꼴. 각도는 도(°), 0 = 12시 방향, 시계 방향. 한 바퀴 전체는 circle 이다. */
+/** 부채꼴. 각도는 도(°), 0 = 12시 방향, 시계 방향. 1° 이상 한 바퀴 미만이고, 한 바퀴 전체는 circle 이다. */
 const Wedge = z.strictObject({ kind: z.literal('wedge'), cx: Coord, cy: Coord, r: Radius, from: Angle, to: Angle, fill: Color, stroke: Color.optional(), sw: Sw.optional() })
-  .refine(s => s.from < s.to && s.to - s.from < 360, { path: ['to'], message: 'from < to and less than a full turn' });
+  .refine(s => s.to - s.from >= 1 && s.to - s.from < 360, { path: ['to'], message: 'a sweep of at least 1° and less than a full turn' });
 
 const Shape = z.discriminatedUnion('kind', [Rect, Circle, Line, Text, Mark, Wedge]);
 
