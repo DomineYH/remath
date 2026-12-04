@@ -222,7 +222,7 @@ test('B-4: 400px smoke over every screen, menus by keyboard, dark mode, EN↔한
   const students = page.getByRole('log').locator('.msg.student');
   await expect(students.first()).toContainText(GREET);
   await fits(page, 'teacher chat');
-  // #110: the brief panel is a <details> above the chat (open, as the admin left it: one key for both screens); closed by keyboard it still fits
+  // #110: the brief panel is a <details> above the chat (open, as the admin left it: one key for both screens); closed by keyboard (Enter) it still fits; Space opens it again
   await expect(brief).toHaveAttribute('open');
   await expect(brief.getByRole('region', { name: 'Teaching situation' })).toBeVisible();
   await expect(brief.getByRole('region', { name: 'Student’s solution' })).toBeVisible();
@@ -232,6 +232,9 @@ test('B-4: 400px smoke over every screen, menus by keyboard, dark mode, EN↔한
   await expect(brief).not.toHaveAttribute('open');
   await above(brief, page.locator('.chat'));
   await fits(page, 'teacher chat, brief closed');
+  await page.keyboard.press(' ');
+  await expect(brief).toHaveAttribute('open');
+  await expect(brief.locator('summary')).toHaveText('Hide scenario brief');
   await menuByKeyboard(page, page.getByRole('button', { name: 'Chat tools' }));
   await page.getByRole('button', { name: '안녕, 네 이름이 뭐야?' }).click();
   await page.getByRole('button', { name: 'Send' }).click();
