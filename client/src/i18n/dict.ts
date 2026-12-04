@@ -234,7 +234,7 @@ export const dict = {
   keyAdded: { ko: d => `등록 ${d}`, en: d => `Added ${d}` },
   model: { ko: '모델', en: 'Model' },
   customModel: { ko: '직접 입력', en: 'Custom' },
-  customPh: { ko: '모델 ID 입력 (예: gpt-6.1-terra)', en: 'Enter model ID (e.g., gpt-6.1-terra)' },
+  customPh: { ko: '모델 ID 입력 (예: gpt-5.5-2026-04-23)', en: 'Enter model ID (e.g., gpt-5.5-2026-04-23)' },
   effort: { ko: 'Effort', en: 'Effort' },
   paramHint: { ko: p => `API 파라미터 ${p}`, en: p => `API parameter ${p}` },
   defaultTag: { ko: '기본값', en: 'default' },

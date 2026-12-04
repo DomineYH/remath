@@ -114,6 +114,7 @@ test('AI settings: Gemini 4 list; a saved model that is not listed shows as Cust
   await model.selectOption('gemini-4-neon');
   await expect(effort.getByRole('radio')).toHaveText(['low', 'medium', 'highdefault', 'xhigh']);
   await model.selectOption({ label: 'Custom' });
+  await expect(student.getByLabel('Custom')).toHaveAttribute('placeholder', 'Enter model ID (e.g., gpt-5.5-2026-04-23)');
   await student.getByLabel('Custom').fill('gemini-4-argon');
   await expect(effort.getByRole('radio')).toHaveText(['minimal', 'low', 'medium', 'high', 'xhigh']);
   await effort.getByRole('radio', { name: 'low' }).click();
