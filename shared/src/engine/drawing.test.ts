@@ -6,13 +6,13 @@ import { DrawingSpec } from '../drawing/spec.ts';
 import { AdapterError, DRAWING_MAX_OUTPUT_TOKENS, generateDrawing, mockProvider, type BotCfg, type CompleteRequest, type Effort } from './index.ts';
 
 const DESC = '원을 십자로 4등분하고 한 조각을 칠함.';
-/** A provider that answers the n-th call with replies[n] (an Error is thrown instead), recording every request. */
-function scripted(replies: (string | Error)[], effort: Effort | null = 'low') {
+/** A provider that answers the n-th call with replies[n] (anything but a string is thrown instead), recording every request. */
+function scripted(replies: unknown[], effort: Effort | null = 'low') {
   const reqs: CompleteRequest[] = [];
   const bot: BotCfg = { model: 'claude-x', effort, provider: { id: 'anthropic', listModels: async () => [], async *complete(req) {
     reqs.push(req);
     const r = replies[reqs.length - 1];
-    if (r instanceof Error) throw r;
+    if (typeof r !== 'string') throw r;
     yield { type: 'delta', text: r };
     yield { type: 'done', model: req.model, stopReason: 'end' };
   } } };
@@ -67,9 +67,24 @@ describe('G generateDrawing', () => {
     expect(s.reqs).toHaveLength(1);
     expect(JSON.stringify(r)).not.toContain('sk-ant');
   });
-  it('G6 any other throw → null (never throws), reported as error', async () => {
-    const boom = new TypeError('fetch failed');
-    expect(await run(scripted([boom]).bot)).toEqual({ drawing: null, failure: { reason: 'error', err: boom } });
+  it('G6 any other throw → null (never throws), reported as error with only a well-formed name and never the thrown value', async () => {
+    const named = (name: string) => Object.assign(new Error('sk-ant-secretKEY'), { name });
+    const cases: [unknown, object][] = [
+      [new TypeError('fetch failed sk-ant-secretKEY'), { reason: 'error', name: 'TypeError' }],
+      [new DOMException('sk-ant-secretKEY', 'TimeoutError'), { reason: 'error', name: 'TimeoutError' }],
+      [new (class Weird_1 {})(), { reason: 'error', name: 'Weird_1' }],
+      [named('A' + 'b'.repeat(39)), { reason: 'error', name: 'A' + 'b'.repeat(39) }],
+      [named('A' + 'b'.repeat(40)), { reason: 'error' }],
+      [named('Error: sk-ant-secretKEY'), { reason: 'error' }],
+      [named('1Error'), { reason: 'error' }],
+      ['sk-ant-secretKEY', { reason: 'error' }],
+      [undefined, { reason: 'error' }],
+    ];
+    for (const [thrown, failure] of cases) {
+      const r = await run(scripted([thrown]).bot);
+      expect(r, String(thrown)).toStrictEqual({ drawing: null, failure });
+      expect(JSON.stringify(r)).not.toContain('sk-ant');
+    }
   });
   it('G7 MOCK_LLM: the mock provider answers a seed slug with its fixture and anything else with MOCK_DRAWING', async () => {
     const mock = { provider: mockProvider, model: 'mock', effort: null };

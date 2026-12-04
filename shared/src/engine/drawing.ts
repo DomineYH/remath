@@ -7,11 +7,18 @@ import type { BotCfg } from './pipeline.ts';
 /** 출력 토큰 상한. 시드에서 가장 큰 gabriel(도형 85개)이 들여쓴 JSON 으로 약 3천 토큰, 도형 200개 스펙이 약 4천 토큰이라(추정) 두 배쯤 둔다. */
 export const DRAWING_MAX_OUTPUT_TOKENS = 8192;
 
-/** provider = 어댑터 오류에서 로그에 넣어도 되는 값만(Q9·#89). 공급자 메시지는 싣지 않는다. */
+/** 로그에 넣어도 되는 값만(Q9·#89): 공급자 메시지도, 던져진 값 자체도 싣지 않는다. error 는 형식이 맞는 오류 이름만. */
 export type DrawingFailure =
   | { reason: 'invalid_spec' }
   | { reason: 'provider'; provider: ProviderId; code: string; status?: number; kind?: string }
-  | { reason: 'error'; err: unknown };
+  | { reason: 'error'; name?: string };
+
+/** 던져진 객체의 name(없으면 생성자 이름). 식별자 모양이 아니면 undefined: 이름 자리에 비밀이 들어 있을 수 있다. */
+export function safeErrorName(err: unknown): string | undefined {
+  if (typeof err !== 'object' || err === null) return undefined;
+  const n: unknown = 'name' in err ? err.name : err.constructor?.name;
+  return typeof n === 'string' && /^[A-Za-z][A-Za-z0-9_]{0,39}$/.test(n) ? n : undefined;
+}
 
 /** 첫 `{` 부터 마지막 `}` 까지를 읽는다(코드 펜스·앞뒤 문장 허용). 스펙, 또는 재요청에 붙일 이유. */
 function parseDrawing(text: string): DrawingSpec | string {
@@ -43,8 +50,9 @@ export async function generateDrawing(p: {
     const again = parseDrawing(await ask(retry));
     if (typeof again !== 'string') return { drawing: again, failure: null };
   } catch (err) {
-    return { drawing: null, failure: err instanceof AdapterError
-      ? { reason: 'provider', provider: err.provider, code: err.code, status: err.status, kind: err.kind } : { reason: 'error', err } };
+    const name = safeErrorName(err);
+    return { drawing: null, failure: err instanceof AdapterError ? { reason: 'provider', provider: err.provider, code: err.code, status: err.status, kind: err.kind }
+      : name ? { reason: 'error', name } : { reason: 'error' } };
   }
   return { drawing: null, failure: { reason: 'invalid_spec' } };
 }

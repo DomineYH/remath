@@ -1,6 +1,6 @@
-// 그림 미리보기 (#117) D1–D7: POST /api/admin/drawing/preview → { drawing: DrawingSpec | null }. 관리자만, 저장·감사 없음.
+// 그림 미리보기 (#117) D1–D10: POST /api/admin/drawing/preview → { drawing: DrawingSpec | null }. 관리자만, 저장·감사 없음.
 // MOCK_LLM=1 은 ai_settings 를 읽지 않고 시드 픽스처(또는 MOCK_DRAWING), MOCK_LLM=0 은 drawing 역할의 키·모델로 생성한다.
-// 실패(미설정·공급자 오류·스펙 무효)는 200 { drawing: null } 이고, 로그에는 역할·공급자·코드·상태·종류만 남는다.
+// 실패(미설정·공급자 오류·스펙 무효·예상 밖 오류)는 200 { drawing: null } 이고, 로그에는 역할·공급자·코드·상태·종류·오류 이름만 남는다.
 import { readFileSync } from 'node:fs';
 import { Writable } from 'node:stream';
 import { drawingPrompt } from '@remath/prompts';
@@ -28,14 +28,14 @@ const own = (role: string, provider: string, key: string, model: string | null, 
   ({ role, key_source: 'own', provider, key_ciphertext: seal(key, SECRET), model, effort });
 
 /** auth_sessions 읽기와 ai_settings 읽기만 답하는 가짜 DB. 쓰기(insert·upsert·update·delete·rpc)는 calls 에 남는다. */
-function fakeDb(ai: AiRow[]) {
+function fakeDb(ai: AiRow[], aiError = false) {
   const calls: string[] = [], later = new Date(Date.now() + 3600_000).toISOString();
   const users = { adm: { id: 'a', nickname: 'admin', role: 'admin' }, kim: { id: 'k', nickname: 'kim', role: 'teacher' } } as const;
   const from = (table: string) => {
     let op = 'select', hash = '';
     const run = async () => {
       calls.push(`${op} ${table}`);
-      if (table === 'ai_settings') return { data: structuredClone(ai), error: null };
+      if (table === 'ai_settings') return aiError ? { data: null, error: { message: 'db down' } } : { data: structuredClone(ai), error: null };
       const who = Object.entries(users).find(([t]) => sha256(t) === hash);
       return { data: table === 'auth_sessions' && who ? { realm: who[1].role, expires_at: later, user: { ...who[1], pw_updated_at: later, password_hash: 'x' } } : null, error: null };
     };
@@ -64,13 +64,14 @@ function fakeProviders(replies: (string | Error)[]) {
   return { made, reqs, providersFor };
 }
 
-async function setup(o: { live?: boolean; ai?: AiRow[]; providersFor?: ProvidersFor } = {}) {
+async function setup(o: { live?: boolean; ai?: AiRow[]; providersFor?: ProvidersFor; aiError?: boolean } = {}) {
   let logs = '';
   const stream = new Writable({ write(chunk, _e, cb) { logs += chunk; cb(); } });
-  const f = fakeDb(o.ai ?? []);
+  const f = fakeDb(o.ai ?? [], o.aiError);
   const app = await buildApp({ db: f.db, config: o.live ? liveConfig : mockConfig, ...o.providersFor && { providersFor: o.providersFor } }, { logger: { level: 'info', stream } });
   const post = (payload: unknown, cookies: Record<string, string> = { remath_admin: 'adm' }) => app.inject({ method: 'POST', url: URL_, payload: payload as object, cookies });
-  return { post, calls: f.calls, logs: () => logs, warns: () => logs.split('\n').filter(Boolean).map(l => JSON.parse(l)).filter(l => l.msg === 'drawing preview failed') };
+  return { post, calls: f.calls, logs: () => logs, warns: () => logs.split('\n').filter(Boolean).map(l => JSON.parse(l)).filter(l => l.msg === 'drawing preview failed')
+    .map(({ level: _l, time: _t, pid: _p, hostname: _h, reqId: _r, msg: _m, ...fields }) => fields) };
 }
 const ok = async (r: Awaited<ReturnType<Awaited<ReturnType<typeof setup>>['post']>>) => { expect(r.statusCode).toBe(200); return r.json().drawing; };
 const writes = (calls: string[]) => calls.filter(c => !c.startsWith('select'));
@@ -101,7 +102,7 @@ describe('D3 MOCK_LLM=1', () => {
   });
 });
 
-describe('D4–D7 MOCK_LLM=0', () => {
+describe('D4–D10 MOCK_LLM=0', () => {
   it('D4 no drawing row, no model or a ciphertext the vault cannot open → { drawing: null }, no provider call, one warn with the code', async () => {
     const bad = seal(ANT, Buffer.alloc(32, 9).toString('base64'));
     for (const [ai, code] of [
@@ -112,7 +113,7 @@ describe('D4–D7 MOCK_LLM=0', () => {
       const p = fakeProviders([]), s = await setup({ live: true, ai: [...ai], providersFor: p.providersFor });
       expect(await ok(await s.post({ description: DESC, lang: 'ko' }))).toBeNull();
       expect(p.made).toEqual([]);
-      expect(s.warns()).toEqual([expect.objectContaining({ level: 40, role: 'drawing', code })]);
+      expect(s.warns()).toEqual([{ role: 'drawing', code }]);
       expect(writes(s.calls)).toEqual([]);
       expect(s.logs()).not.toContain(ANT);
     }
@@ -134,7 +135,7 @@ describe('D4–D7 MOCK_LLM=0', () => {
     const err = new AdapterError('anthropic', 'provider_rejected', `401 invalid x-api-key ${ANT} provider-said-this`, { status: 401, kind: 'authentication_error' });
     const p = fakeProviders([err]), s = await setup({ live: true, ai: [own('drawing', 'anthropic', ANT, 'claude-d')], providersFor: p.providersFor });
     expect(await ok(await s.post({ description: DESC, lang: 'ko' }))).toBeNull();
-    expect(s.warns()).toEqual([expect.objectContaining({ role: 'drawing', provider: 'anthropic', code: 'provider_rejected', status: 401, kind: 'authentication_error' })]);
+    expect(s.warns()).toEqual([{ role: 'drawing', provider: 'anthropic', code: 'provider_rejected', status: 401, kind: 'authentication_error' }]);
     for (const secret of [ANT, 'provider-said-this', DESC, '1/4']) expect(s.logs()).not.toContain(secret);
   });
   it('D7 an invalid spec twice → { drawing: null } after two calls, warn invalid_spec without the reply', async () => {
@@ -142,7 +143,33 @@ describe('D4–D7 MOCK_LLM=0', () => {
     const p = fakeProviders([bad, bad]), s = await setup({ live: true, ai: [own('drawing', 'anthropic', ANT, 'claude-d')], providersFor: p.providersFor });
     expect(await ok(await s.post({ description: DESC, lang: 'ko' }))).toBeNull();
     expect(p.reqs).toHaveLength(2);
-    expect(s.warns()).toEqual([expect.objectContaining({ role: 'drawing', code: 'invalid_spec' })]);
+    expect(s.warns()).toEqual([{ role: 'drawing', code: 'invalid_spec' }]);
     expect(s.logs()).not.toContain('secret-colour');
+  });
+  it('D8 a provider that throws a plain Error carrying the key, description, reply and provider text → { drawing: null }; the log has only the fixed code and the error name', async () => {
+    const DESC_ = 'SENTINEL_DESCRIPTION', REPLY = 'SENTINEL_REPLY', TEXT = 'SENTINEL_PROVIDER_TEXT';
+    const providersFor: ProvidersFor = (provider, key) => ({ id: provider, listModels: async () => [], async *complete(req) {
+      yield { type: 'delta', text: REPLY };
+      throw new Error([key, req.messages[0].content, REPLY, TEXT].join(' '));
+    } });
+    const s = await setup({ live: true, ai: [own('drawing', 'anthropic', ANT, 'claude-d')], providersFor });
+    const r = await s.post({ description: DESC_, lang: 'en' });
+    expect([r.statusCode, r.json()]).toEqual([200, { drawing: null }]);
+    expect(s.warns()).toEqual([{ role: 'drawing', code: 'unexpected', name: 'Error' }]);
+    for (const secret of [ANT, DESC_, REPLY, TEXT]) expect(s.logs() + r.body, secret).not.toContain(secret);
+  });
+  it('D9 a providersFor that throws while building the bot → { drawing: null }, one unexpected warn, no key or message in the log', async () => {
+    const providersFor: ProvidersFor = (_provider, key) => { throw new RangeError(`bad key ${key} SENTINEL_BUILD_TEXT`); };
+    const s = await setup({ live: true, ai: [own('drawing', 'anthropic', ANT, 'claude-d')], providersFor });
+    const r = await s.post({ description: DESC, lang: 'ko' });
+    expect([r.statusCode, r.json()]).toEqual([200, { drawing: null }]);
+    expect(s.warns()).toEqual([{ role: 'drawing', code: 'unexpected', name: 'RangeError' }]);
+    for (const secret of [ANT, 'SENTINEL_BUILD_TEXT', DESC]) expect(s.logs() + r.body, secret).not.toContain(secret);
+  });
+  it('D10 an ai_settings read error is still a 500, with no provider built', async () => {
+    const p = fakeProviders([]), s = await setup({ live: true, ai: [own('drawing', 'anthropic', ANT, 'claude-d')], providersFor: p.providersFor, aiError: true });
+    expect((await s.post({ description: DESC, lang: 'ko' })).statusCode).toBe(500);
+    expect(p.made).toEqual([]);
+    expect(s.warns()).toEqual([]);
   });
 });
