@@ -144,6 +144,8 @@ describe('drawing on request inside the turn (#118)', () => {
   const ask = renderClassification({ leverage: 'Taking Over', object: 'Other' }, true);
   /** 분석은 정해진 답, 학생·멘토는 MOCK. 호출 순서를 order 에 남긴다. */
   const fixed = (reply: string, seen: CompleteRequest[]): Provider => ({ ...mockProvider, async *complete(req) { seen.push(req); yield { type: 'delta', text: reply }; yield { type: 'done', model: req.model, stopReason: 'end' }; } });
+  /** fail 이 거부되면 그대로 던지는 공급자(거부하지 않으면 MOCK 으로 답한다). */
+  const failing = (fail: (req: CompleteRequest) => Promise<unknown>): Provider => ({ ...mockProvider, async *complete(req) { await fail(req); yield* mockProvider.complete(req); } });
   const setup = (o: { analysis?: string; drawing?: Provider; student?: Provider } = {}) => {
     const seen = { analysis: [] as CompleteRequest[], drawing: [] as CompleteRequest[] };
     const b: Bots = { ...bots, analysis: { ...mock, provider: fixed(o.analysis ?? ask, seen.analysis) }, ...o.student ? { student: { ...mock, provider: o.student } } : {} };
@@ -172,7 +174,7 @@ describe('drawing on request inside the turn (#118)', () => {
   });
   it('P3 a failed drawing (provider error, or no valid spec twice) is drawing_failed with codes only; the turn still ends with done and the same state', async () => {
     const plain = await events(turn(setup().b, null));
-    const thrower: Provider = { ...mockProvider, async *complete() { throw new AdapterError('anthropic', 'provider_unavailable', '503 secret message sk-x', { status: 503, kind: 'overloaded_error' }); } };
+    const thrower = failing(async () => { throw new AdapterError('anthropic', 'provider_unavailable', '503 secret message sk-x', { status: 503, kind: 'overloaded_error' }); });
     const garbage: Provider = { ...mockProvider, async *complete(req) { yield { type: 'delta', text: 'no drawing here' }; yield { type: 'done', model: req.model, stopReason: 'end' }; } };
     for (const [provider, failure] of [[thrower, { reason: 'provider', provider: 'anthropic', code: 'provider_unavailable', status: 503, kind: 'overloaded_error' }], [garbage, { reason: 'invalid_spec' }]] as const) {
       const s = setup({ drawing: provider });
@@ -230,8 +232,8 @@ describe('drawing on request inside the turn (#118)', () => {
   });
   it('P9 the student stream fails while the drawing is in flight: runTurn rejects with that error and the drawing request is aborted', async () => {
     const boom = new AdapterError('openai', 'provider_unavailable', 'down');
-    const student: Provider = { ...mockProvider, async *complete() { await new Promise(r => setTimeout(r, 5)); throw boom; } };
-    const hang: Provider = { ...mockProvider, async *complete(req) { await new Promise((_, rej) => req.signal!.addEventListener('abort', () => rej(req.signal!.reason))); } };
+    const student = failing(async () => { await new Promise(r => setTimeout(r, 5)); throw boom; });
+    const hang = failing(req => new Promise((_, rej) => req.signal!.addEventListener('abort', () => rej(req.signal!.reason))));
     const s = setup({ student, drawing: hang });
     await expect(events(turn(s.b, s.drawing))).rejects.toBe(boom);
     expect(s.seen.drawing[0].signal?.aborted).toBe(true);
