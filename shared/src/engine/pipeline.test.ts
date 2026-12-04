@@ -2,7 +2,8 @@
 // and the mockup L1·L2 replays through runTurn (the base of A-3; sendTurn replays land in #24).
 import gabriel from '@remath/seed/scenarios/gabriel.json';
 import { describe, expect, it } from 'vitest';
-import { AdapterError, collect, judgeTurn, mockProvider, renderClassification, runTurn, TXT, type Bots, type CompleteRequest, type Criteria, type Provider, type SessionState, type Turn, type TurnEvent } from './index.ts';
+import { SEED_DRAWINGS } from '../drawing/fixtures.ts';
+import { AdapterError, collect, judgeTurn, mockProvider, renderClassification, runtimeBlock, runTurn, TXT, type Bots, type CompleteRequest, type Criteria, type DrawingInput, type Provider, type SessionState, type Turn, type TurnEvent } from './index.ts';
 
 const criteria: Criteria = gabriel.classification;
 const mock = { provider: mockProvider, model: 'mock', effort: null };
@@ -76,7 +77,7 @@ describe('cumulative streaming and per-role bots (ADR-0004, Q2·Q20·Q21)', () =
   it('student and mentor stream the text so far (final:false per delta) then the whole text once (final:true); analysis is one classification', async () => {
     const { evs } = await turn();
     expect(evs.filter(e => e.type !== 'done')).toEqual([
-      { type: 'classification', cls: { leverage: 'Taking Over', object: 'Other' } },
+      { type: 'classification', cls: { leverage: 'Taking Over', object: 'Other' }, showDrawing: false },
       { type: 'student', text: 'a', final: false }, { type: 'student', text: 'ab', final: false }, { type: 'student', text: 'abc', final: false }, { type: 'student', text: 'abc', final: true },
       { type: 'trigger', trigger: 1 },
       { type: 'mentor', text: 'x', final: false }, { type: 'mentor', text: 'xy', final: false }, { type: 'mentor', text: 'xyz', final: false }, { type: 'mentor', text: 'xyz', final: true },
@@ -134,5 +135,112 @@ describe('mockup replays through runTurn', () => {
     const st: SessionState = { mis: [2, 2, 2], counts: {}, goalReached: true, takeOverCount: 0 };
     expect(judgeTurn('Just add them, the answer is 5/8.', 'en', { leverage: 'Taking Over', object: null }, gabriel.translations.en, st))
       .toEqual({ kind: 'turn', directive: null, trigger: null, state: { ...st, counts: { 'Taking Over': 1 } } });
+  });
+});
+
+// #118 P1–P10: a request to see the drawing (show_drawing in the analysis reply) starts the drawing call with the student call.
+// drawing / drawing_failed come after the student final and before the trigger; a drawing failure never fails the turn.
+describe('drawing on request inside the turn (#118)', () => {
+  const ask = renderClassification({ leverage: 'Taking Over', object: 'Other' }, true);
+  /** 분석은 정해진 답, 학생·멘토는 MOCK. 호출 순서를 order 에 남긴다. */
+  const fixed = (reply: string, seen: CompleteRequest[]): Provider => ({ ...mockProvider, async *complete(req) { seen.push(req); yield { type: 'delta', text: reply }; yield { type: 'done', model: req.model, stopReason: 'end' }; } });
+  const setup = (o: { analysis?: string; drawing?: Provider; student?: Provider } = {}) => {
+    const seen = { analysis: [] as CompleteRequest[], drawing: [] as CompleteRequest[] };
+    const b: Bots = { ...bots, analysis: { ...mock, provider: fixed(o.analysis ?? ask, seen.analysis) }, ...o.student ? { student: { ...mock, provider: o.student } } : {} };
+    const recording: Provider = { ...mockProvider, async *complete(req) { seen.drawing.push(req); yield* (o.drawing ?? mockProvider).complete(req); } };
+    const drawing: DrawingInput = { bot: { ...mock, provider: recording }, system: 'SYS', description: gabriel.internal.drawing, slug: 'gabriel' };
+    return { seen, b, drawing };
+  };
+  const turn = (b: Bots, drawing: DrawingInput | null | undefined, o: { text?: string; history?: Turn[]; criteria?: Criteria | null; lang?: 'ko' | 'en' } = {}) =>
+    runTurn({ bots: b, compiled, criteria: o.criteria === undefined ? criteria : o.criteria, tr: gabriel.translations[o.lang ?? 'ko'], lang: o.lang ?? 'ko', state: fresh(), history: o.history ?? [], text: o.text ?? '그림으로 보여 줄래?', ...drawing === undefined ? {} : { drawing } });
+
+  it('P1 request turn: classification(showDrawing) → student final → drawing → trigger → mentor → done', async () => {
+    const { b, drawing } = setup();
+    const evs = await events(turn(b, drawing));
+    expect(evs.map(e => e.type)).toEqual(['classification', 'student', 'student', 'drawing', 'trigger', 'mentor', 'mentor', 'done']);
+    expect(evs[0]).toEqual({ type: 'classification', cls: { leverage: 'Taking Over', object: 'Other' }, showDrawing: true });
+    expect(evs[2]).toMatchObject({ type: 'student', final: true });
+    expect(evs[3]).toEqual({ type: 'drawing', spec: SEED_DRAWINGS.gabriel });
+  });
+  it('P2 the drawing call starts before the student stream gives its first delta', async () => {
+    const order: string[] = [];
+    const student: Provider = { ...mockProvider, async *complete(req) { await Promise.resolve(); order.push('student delta'); yield { type: 'delta', text: 'a' }; yield { type: 'done', model: req.model, stopReason: 'end' }; } };
+    const drawing: Provider = { ...mockProvider, async *complete(req) { order.push('drawing call'); yield* mockProvider.complete(req); } };
+    const s = setup({ student, drawing });
+    await events(turn(s.b, s.drawing));
+    expect(order).toEqual(['drawing call', 'student delta']);
+  });
+  it('P3 a failed drawing (provider error, or no valid spec twice) is drawing_failed with codes only; the turn still ends with done and the same state', async () => {
+    const plain = await events(turn(setup().b, null));
+    const thrower: Provider = { ...mockProvider, async *complete() { throw new AdapterError('anthropic', 'provider_unavailable', '503 secret message sk-x', { status: 503, kind: 'overloaded_error' }); } };
+    const garbage: Provider = { ...mockProvider, async *complete(req) { yield { type: 'delta', text: 'no drawing here' }; yield { type: 'done', model: req.model, stopReason: 'end' }; } };
+    for (const [provider, failure] of [[thrower, { reason: 'provider', provider: 'anthropic', code: 'provider_unavailable', status: 503, kind: 'overloaded_error' }], [garbage, { reason: 'invalid_spec' }]] as const) {
+      const s = setup({ drawing: provider });
+      const evs = await events(turn(s.b, s.drawing));
+      expect(evs.map(e => e.type)).toEqual(['classification', 'student', 'student', 'drawing_failed', 'trigger', 'mentor', 'mentor', 'done']);
+      expect(evs[3]).toEqual({ type: 'drawing_failed', failure });
+      expect(pick(evs, 'done')).toEqual(pick(plain, 'done'));
+    }
+  });
+  it('P4 a turn that is not a request makes no drawing call', async () => {
+    const s = setup({ analysis: renderClassification({ leverage: 'Eliciting', object: 'Diagram' }, false) });
+    const evs = await events(turn(s.b, s.drawing, { text: '그림은 어떻게 그렸어?' }));
+    expect(s.seen.drawing).toEqual([]);
+    expect(evs.map(e => e.type)).toEqual(['classification', 'student', 'student', 'done']);
+    expect(pick(evs, 'classification')?.showDrawing).toBe(false);
+  });
+  it('P5 no criteria: no analysis call and no drawing call, even for a request', async () => {
+    const s = setup();
+    const evs = await events(turn(s.b, s.drawing, { criteria: null }));
+    expect(s.seen.analysis).toEqual([]);
+    expect(s.seen.drawing).toEqual([]);
+    expect(evs.map(e => e.type)).not.toContain('drawing');
+  });
+  /** runtimeBlock(…, true) 가 덧붙이는 그림 지시 한 줄(줄바꿈 포함). */
+  const drawLine = runtimeBlock(fresh(), null, 'ko', true).slice(runtimeBlock(fresh(), null, 'ko').length);
+  const studentSystemFor = async (input: 'given' | null | undefined, history: Turn[] = []) => {
+    const seen: CompleteRequest[] = [], s = setup();
+    const evs = await events(turn({ ...s.b, student: { ...mock, provider: fixed('음…', seen) } }, input && s.drawing, { history }));
+    return { system: seen[0].system, evs, drawingReqs: s.seen.drawing };
+  };
+  it('P6 no drawing input (role not configured): no call, and the student gets no drawing line', async () => {
+    for (const input of [null, undefined]) {
+      const r = await studentSystemFor(input);
+      expect(r.evs.map(e => e.type)).toEqual(['classification', 'student', 'student', 'trigger', 'mentor', 'mentor', 'done']);
+      expect(r.drawingReqs).toEqual([]);
+      expect(r.system).not.toContain(drawLine.trim());
+    }
+  });
+  it('P7 request: the student system gains the drawing line; the drawing gets the description and the recent talk (no mentor, ≤ 6 lines, this teacher line last)', async () => {
+    const history: Turn[] = [{ speaker: 'student', text: 's0' }, { speaker: 'teacher', text: 't1' }, { speaker: 'student', text: 's1' }, { speaker: 'teacher', text: 't2' }, { speaker: 'mentor', text: 'm2' },
+      { speaker: 'student', text: 's2' }, { speaker: 'teacher', text: 't3' }, { speaker: 'student', text: 's3' }];
+    const without = await studentSystemFor(null, history), r = await studentSystemFor('given', history);
+    expect(drawLine).toMatch(/^그림: [^\n]+\n$/);
+    expect(r.system).toBe(without.system + drawLine);
+    expect(r.drawingReqs[0].messages).toEqual([{ role: 'user',
+      content: `[DRAWING]\n${gabriel.internal.drawing}\n\n[CONVERSATION]\n학생: s1\n예비교사: t2\n학생: s2\n예비교사: t3\n학생: s3\n예비교사: 그림으로 보여 줄래?` }]);
+    expect(r.drawingReqs[0].context).toEqual({ role: 'drawing', slug: 'gabriel' });
+  });
+  it('P8 a help request flagged show_drawing: the fixed line, no drawing call', async () => {
+    const s = setup();
+    const evs = await events(turn(s.b, s.drawing, { text: '힌트 좀 줄래? 그림으로 보여 줘' }));
+    expect(final(evs, 'student')?.text).toBe('음… 저 아직 생각 중이에요.');
+    expect(s.seen.drawing).toEqual([]);
+    expect(evs.map(e => e.type)).not.toContain('drawing');
+  });
+  it('P9 the student stream fails while the drawing is in flight: runTurn rejects with that error and the drawing request is aborted', async () => {
+    const boom = new AdapterError('openai', 'provider_unavailable', 'down');
+    const student: Provider = { ...mockProvider, async *complete() { await new Promise(r => setTimeout(r, 5)); throw boom; } };
+    const hang: Provider = { ...mockProvider, async *complete(req) { await new Promise((_, rej) => req.signal!.addEventListener('abort', () => rej(req.signal!.reason))); } };
+    const s = setup({ student, drawing: hang });
+    await expect(events(turn(s.b, s.drawing))).rejects.toBe(boom);
+    expect(s.seen.drawing[0].signal?.aborted).toBe(true);
+  });
+  it('P10 a non-boolean show_drawing is false and is not re-requested', async () => {
+    const s = setup({ analysis: ask.replace('"show_drawing": true', '"show_drawing": "yes"') });
+    const evs = await events(turn(s.b, s.drawing));
+    expect(s.seen.analysis).toHaveLength(1);
+    expect(pick(evs, 'classification')).toEqual({ type: 'classification', cls: { leverage: 'Taking Over', object: 'Other' }, showDrawing: false });
+    expect(s.seen.drawing).toEqual([]);
   });
 });
