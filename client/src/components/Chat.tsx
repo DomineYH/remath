@@ -1,4 +1,4 @@
-// 대화 화면 부품(I-50): 머리글·문제·대화 로그·말풍선·분류 블록·시스템 줄·빠른 질문·입력란. 상태는 ChatScreen 이 가진다.
+// 대화 화면 부품(I-50): 머리글·대화 로그·말풍선·분류 블록·시스템 줄·빠른 질문·입력란. 상태는 ChatScreen 이 가진다.
 import { useCallback, useEffect, useRef, useState, type ReactNode, type RefObject } from 'react';
 import { useT } from '../i18n/index.tsx';
 import { Button } from './Button.tsx';
@@ -45,11 +45,6 @@ export function ChatHeader({ avatar, name, description, showCls, onShowCls, onEn
       </div>
     </div>
   );
-}
-
-export function ProblemBox({ problem }: { problem: string }) {
-  const t = useT();
-  return <div className="problem"><p className="eyebrow">{t('mathProblem')}</p><p>{problem}</p></div>;
 }
 
 /** 처음부터, 그리고 로그 내용이 바뀔 때마다(발화 추가·스트리밍 문장·분류 블록 표시 등) 맨 아래로 스크롤한다(#102). */
