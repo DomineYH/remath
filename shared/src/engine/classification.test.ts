@@ -52,18 +52,21 @@ describe('C4 MOCK analysis: show_drawing only on a request to see the drawing', 
   // R2-F3: 요청은 어느 절에 있어도 된다(앞뒤에 다른 절), 받는 사람(me) 없는 show, 바로 부정하는 "보여주지 마".
   // #122: 지시어(this/that)나 수식어 한 단어가 붙은 그림 명사, 쉼표 없이 and 로 이어진 요청에 걸리는 부정. 쉼표나 then 뒤의 요청은 따로 본다.
   // #122 R1: then 뒤에서는 앞의 부정이 풀린다. 수식어는 하이픈으로 이은 한 단어까지; "show me that" 뒤의 절(that your diagram …)은 그림 요청이 아니다.
+  // #122 R2: 한정사·수량사·대명사는 수식어가 아니다. 하이픈으로 이어진 단어 속 and/then 은 구분자가 아니고, 그림 명사는 하이픈 단어의 끝이어야 한다.
   const requests = { ko: [...examples('ko', true), '그림 그려 줄래?', '먼저 네가 쓴 분수를 읽어 줘. 그리고 그림으로 보여 줄래?', '그림 그리고 보여 줘.'],
     en: [...examples('en', true), 'Please show me your picture, then tell me why you drew it.', 'Can you show your drawing?', 'Then can you show me your drawing?',
       'First explain, then show me your drawing.', 'First tell me how you drew it, then show me your drawing.', 'Show me your picture, and tell me why you drew it.',
       'Could I see that drawing?', 'Can you show me a quick sketch?', 'Can I see this picture?', 'Show me your first drawing.',
       'Don’t explain, and then show me your drawing.', 'Explain it and show me your drawing.',
       "Don't erase it then show me your picture and don't explain it.", "Don't erase it then tell me what you did and show me your drawing.",
-      'Show me that first diagram.', 'Can you show me a hand-drawn sketch?'] };
+      'Show me that first diagram.', 'Can you show me a hand-drawn sketch?',
+      'Can you show me a black-and-white sketch?', 'Show me your if-then diagram.', 'Can you show me a step-by-step diagram?'] };
   const others = { ko: [...examples('ko', false), '그림을 어떻게 그렸어?', '어떻게 풀었는지 말해 줄래?', '통분하면 돼.', '그림 보여주지 않아도 돼.', '그림 보여주지 마.'],
     en: [...examples('en', false), 'Can you tell me how you solved it?', 'Do you see your picture?', 'Don’t show me the picture.',
       "Don't go ahead and show me the picture", 'Don’t go ahead and show me the picture', 'Don’t explain and show me the picture.',
       'Show me that your diagram matches the fraction by writing an equation.', 'Show me that the diagram is to scale by comparing the side lengths.',
-      'Show me your very first drawing.'] };
+      'Show me your very first drawing.', 'Show me that each diagram represents the same fraction.', 'Show me that every sketch uses the same scale.',
+      'Show me that another diagram gives the same answer.', 'Can you show me a step-by-step diagram-free solution?'] };
   it('reads three true and three false examples per template', () => { for (const lang of ['ko', 'en'] as const) expect([examples(lang, true).length, examples(lang, false).length]).toEqual([3, 3]); });
   for (const lang of ['ko', 'en'] as const) {
     it(`${lang}: requests → true`, () => { for (const t of requests[lang]) expect(flag(t, lang), t).toBe(true); });
