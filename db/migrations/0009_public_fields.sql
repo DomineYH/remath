@@ -2,7 +2,7 @@
 --
 -- 적용 전제는 0001~0008과 같다: `psql --single-transaction -v ON_ERROR_STOP=1 -f`, 맨 앞 가드, 맨 끝 schema_migrations 기록.
 --
--- scenario_translations.situation(수업 상황), student_solution(학생의 초기 풀이): 관리자가 위저드에서 쓰는 공개 문구.
+-- scenario_translations.situation(수업 상황), student_solution(학생 풀이): 관리자가 위저드에서 쓰는 공개 문구.
 -- 기본값 '' 이라 기존 행은 빈 문자열이다. internal.baseline 에서 채우지 않는다(내부 설정은 예비교사 응답에 없다, ADR-0003).
 -- 이제 예비교사에게 보이는 언어판 공개 문구는 name/description/problem/chars/greet/elicit/situation/student_solution 이다.
 --
