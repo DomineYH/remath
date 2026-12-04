@@ -34,7 +34,8 @@ const DATA: Record<string, Row[]> = {
   ],
   turns: [
     { id: u(50), session_id: u(40), seq: 0, speaker: 'teacher', text: TRICKY, leverage: 'a', object: null, trigger: null, created_at: T1, updated_at: T1 },
-    { id: u(51), session_id: u(40), seq: 1, speaker: 'mentor', text: '', leverage: null, object: 'b', trigger: 2, created_at: T2, updated_at: T3 },
+    { id: u(51), session_id: u(40), seq: 1, speaker: 'mentor', text: '', leverage: null, object: 'b', trigger: 2, created_at: T2, updated_at: T3, drawing: null },
+    { id: u(52), session_id: u(40), seq: 2, speaker: 'student', text: 's', leverage: null, object: null, trigger: null, created_at: T2, updated_at: T2, drawing: '{"v":1,"w":200,"h":100,"shapes":[{"kind":"rect","x":1,"y":2,"w":3,"h":4,"fill":"gray"}]}' },
   ],
   ai_settings: [
     { role: 'student', key_source: 'own', provider: 'openai', key_masked: 'sk-…abcd', model: 'm', effort: null, key_added_at: T1, created_at: T1, updated_at: T1 },
@@ -80,7 +81,7 @@ describe('restore order (T-1 e)', () => {
 describe('COPY text', () => {
   it('escapes backslash, tab, newline and CR; null is \\N; booleans are t/f', () => {
     expect(copyText('turns', [DATA.turns[0]])).toBe(
-      `${u(50)}\t${u(40)}\t0\tteacher\ttab\\there\\nnew line\\r\\nback\\\\slash \\\\. \\\\N 'single' "double" 한글 🎉\\n\\\\.\ta\t\\N\t\\N\t${T1}\t${T1}\n`);
+      `${u(50)}\t${u(40)}\t0\tteacher\ttab\\there\\nnew line\\r\\nback\\\\slash \\\\. \\\\N 'single' "double" 한글 🎉\\n\\\\.\ta\t\\N\t\\N\t${T1}\t${T1}\t\\N\n`);
     expect(copyText('sessions', [DATA.sessions[1]]).split('\t')[6]).toBe('f');
     expect(copyText('sessions', [DATA.sessions[0]]).split('\t')[6]).toBe('t');
   });
@@ -97,6 +98,9 @@ describe('backup file checks (before any project is created)', () => {
     expect(() => backupCounts(join(dir, 'junk.sqlite'))).toThrow(/not a readable SQLite backup/);
     expect(() => backupCounts(sqliteFile(DATA, { table: 'turns' }))).toThrow(/table turns is missing/);
     expect(() => backupCounts(sqliteFile(DATA, { table: 'sessions', col: 'turn_claim' }))).toThrow(/sessions\.turn_claim is missing/);
+  });
+  it('accepts a backup made before 0008 (no turns.drawing, #118)', () => {
+    expect(backupCounts(sqliteFile(DATA, { table: 'turns', col: 'drawing' })).turns).toBe(3);
   });
 });
 
@@ -135,7 +139,12 @@ describe('restore into a migrated database (PGlite, 0001~)', () => {
   it('refuses a target that already has rows, and changes nothing', async () => {
     await apply(restoreSteps(sqliteFile(DATA)));
     await expect(apply(restoreSteps(sqliteFile(DATA)))).rejects.toThrow(/restore target is not empty: users/);
-    expect(await all('turns')).toHaveLength(2);
+    expect(await all('turns')).toHaveLength(3);
+  });
+
+  it('a backup made before 0008 (no turns.drawing) restores every turn with drawing NULL (#118)', async () => {
+    await apply(restoreSteps(sqliteFile(DATA, { table: 'turns', col: 'drawing' })));
+    expect(sortRows(await all('turns'))).toEqual(sortRows(expected('turns').map(r => ({ ...r, drawing: null }))));
   });
 
   it('there are no sequences or identity columns to move forward', async () => {
@@ -148,7 +157,7 @@ describe('psql transport', () => {
   it('sends one script on stdin: terse errors (no row values), stop on error, single transaction, \\copy per table in order', () => {
     const calls: { args: string[]; input: string }[] = [];
     const counts = restore(sqliteFile(DATA), (args, input) => { calls.push({ args, input }); });
-    expect(counts.turns).toBe(2);
+    expect(counts.turns).toBe(3);
     expect(calls).toHaveLength(1);
     expect(calls[0].args).toEqual(['-X', '-q', '--single-transaction', '-v', 'ON_ERROR_STOP=1', '-v', 'VERBOSITY=terse', '-f', '-']);
     const s = calls[0].input;

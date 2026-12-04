@@ -32,7 +32,9 @@ function fakeDb(data: Record<string, Row[]>, o: { maxRows?: number; fail?: strin
   return { db, requests };
 }
 
-const turns = (n: number) => Array.from({ length: n }, (_, i) => ({ id: `t${String(i).padStart(2, '0')}`, session_id: 's1', seq: i, speaker: 'teacher', text: `발화 ${i}`, trigger: null }));
+const SPEC = { v: 1, w: 200, h: 100, shapes: [{ kind: 'rect', x: 1, y: 2, w: 3, h: 4, fill: 'gray' }] };
+/** 홀수 seq 는 학생 발화, seq 1 에 그림(#118). */
+const turns = (n: number) => Array.from({ length: n }, (_, i) => ({ id: `t${String(i).padStart(2, '0')}`, session_id: 's1', seq: i, speaker: i % 2 ? 'student' : 'teacher', text: `발화 ${i}`, trigger: null, drawing: i === 1 ? SPEC : null }));
 const DATA: Record<string, Row[]> = {
   users: [{ id: 'u1', nickname: 'admin', password_hash: '$argon2id$x', role: 'admin' }],
   scenarios: [{ id: 'c1', slug: 's', internal: { a: [1, '둘'] }, classification: { leverage: [], object: [] }, compiled_prompt: null }],
@@ -98,6 +100,8 @@ describe('backup file (H-30, T-1 e)', () => {
     expect(s.prepare(`select name from pragma_table_info('ai_settings')`).pluck().all()).not.toContain('key_ciphertext');
     expect(s.prepare('select count(*) from turns').pluck().get()).toBe(7);
     expect(s.prepare('select text from turns order by seq desc limit 1').pluck().get()).toBe('발화 6');
+    expect(s.prepare('select seq, drawing, typeof(drawing) ty from turns where seq < 3 order by seq').all()).toEqual([
+      { seq: 0, drawing: null, ty: 'null' }, { seq: 1, drawing: JSON.stringify(SPEC), ty: 'text' }, { seq: 2, drawing: null, ty: 'null' }]);
     const sc = s.prepare('select internal, classification, compiled_prompt, typeof(internal) ty from scenarios').get() as Row;
     expect(sc).toEqual({ internal: '{"a":[1,"둘"]}', classification: '{"leverage":[],"object":[]}', compiled_prompt: null, ty: 'text' });
     expect(JSON.parse(sc.internal as string)).toEqual(DATA.scenarios[0].internal);
