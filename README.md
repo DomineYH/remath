@@ -29,7 +29,7 @@ npm run check:bundle  # production build has no mock storage key, mock marker or
 `npm test` also runs the stage 2 server and DB suites; neither needs a server or Supabase:
 
 - Server unit (T-1, `server/**/*.test.ts`): realm resolution, the login failure counter, the CSV generator byte-identical to the mock `csv()`, `TurnEvent` → SSE frame → `sse()` round trip, the backup column set (no `key_ciphertext`) and the restore FK order, plus the CLIs (migrate, seed, smoke, new project, deploy.sh/restore.sh with a fake Vercel CLI) against fakes.
-- DB (T-3, PGlite, `db/migrations/*.test.ts`): applies 0001–0007 in an in-process Postgres, refuses a second apply, `teacher_scenarios`, anon/authenticated denied, service_role bypass, the one-active-session index, and the atomicity of the SQL functions (`claim_turn`, `record_turn` incl. its turn deadline, password change, session start, admin writes).
+- DB (T-3, PGlite, `db/migrations/*.test.ts`): applies 0001–0009 in an in-process Postgres, refuses a second apply, `teacher_scenarios`, anon/authenticated denied, service_role bypass, the one-active-session index, and the atomicity of the SQL functions (`claim_turn`, `record_turn` incl. its turn deadline, password change, session start, admin writes).
 
 `npm run test:http -w server` (T-2) needs a running server and a Supabase project, so it is not in `npm test` or CI (O-11); see "HTTP run" below.
 
@@ -129,7 +129,7 @@ ENV_FILE=$HOME/.config/remath/dev.env SERVER_URL=http://127.0.0.1:3946 npm run t
 **`scripts/deploy.sh --new [--with-samples]`** — 새 서버(H-29, 사용자 스토리 19·21·22·25, V10).
 0. 사전 점검(아무것도 만들기 전): 도구(`node npm psql curl git vercel`), `vercel whoami`, `.vercel/project.json`, 깨끗한 git 트리(`git status`가 실패해도 멈춘다), 셸 변수, 런타임 env 파일(`MOCK_LLM` 0/1, `MOCK_LLM=0`이면 `KEY_VAULT_SECRET` 32바이트, `CRON_SECRET` 있음, `MAX_TURNS`·`TURN_TIMEOUT_MS`·`BACKUP_KEEP`은 있으면 양의 정수, `COOKIE_SECURE=false` 아님, 빈 값 줄 없음).
 1. Management API로 새 Supabase 프로젝트 생성 → `ACTIVE_HEALTHY` 대기 → 키·pooler 연결 문자열을 임시 env 파일(600, 종료 시 삭제)로 받고, 같은 4개를 `DEPLOY_ENV_FILE`(600)에 남긴다(`deploy.sh: new project's SUPABASE_* saved to <파일> (600)`).
-2. 미적용 마이그레이션 적용(새 프로젝트면 0001–0007 전부).
+2. 미적용 마이그레이션 적용(새 프로젝트면 0001–0009 전부).
 3. 시드: 관리자 `admin` 1(해시만), `ai_settings` 4(학생·멘토·분석·그림, 빠진 역할만 넣는다), `--with-samples`면 샘플 시나리오 5(게시·컴파일본, 번역 10). 데모 계정·그룹·기록은 어떤 옵션에도 없다.
 4. 스모크: service key로 관리자 1·`ai_settings` 4(샘플 5·번역 10), anon 키로 `scenarios?select=internal` 거부(42501).
 5. 전환: Vercel Production env에 `SUPABASE_URL`·`SUPABASE_SERVICE_KEY` + 런타임 env 파일의 변수를 `vercel env add <NAME> --environment production --sensitive --force`로 쓴다(값은 stdin으로만: 명령줄 인자·출력·파일에 남지 않는다) → HEAD의 `git archive` 사본에서 `vercel deploy --prod`(커밋 SHA와 배포 URL을 출력, 사본은 지운다) → 그 URL의 `/healthz` 200(최대 60초) + 모르는 쿠키로 `/api/auth/me` 401(새 DB 응답) 확인(`the new deployment serves …`). 이 확인은 새 배포 URL만 본다.
