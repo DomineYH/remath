@@ -307,3 +307,4 @@ fieldset.checks{border:0;padding:0;margin:10px 0 0;min-width:0}
 .clsrow textarea{min-height:68px}
 .clsrow .c-name{font-weight:600}
 @media (max-width:700px){.clsrow{grid-template-columns:1fr}.clsrow.head{display:none}}
+.drawing{display:block;width:100%;max-width:560px;height:auto;background:#fff;border:1px solid var(--line);border-radius:12px}
