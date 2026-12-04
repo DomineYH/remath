@@ -1,0 +1,63 @@
+/// <reference types="node" />   // 템플릿 예시를 디스크에서 읽는다(shared tsc 에는 node 타입이 없다)
+// #118 C1–C4: the analysis reply's show_drawing flag. Read only as boolean true; it never changes the classification or causes a retry.
+// The MOCK analysis bot sets it only when the teacher asks to see the drawing, not for a question about the drawing.
+import { readFileSync } from 'node:fs';
+import gabriel from '@remath/seed/scenarios/gabriel.json';
+import { describe, expect, it } from 'vitest';
+import { mockText, parseClassification, parseShowDrawing, renderClassification, type Criteria, type Lang } from './index.ts';
+
+const criteria: Criteria = gabriel.classification;
+const block = (extra: string) => `[CLASSIFICATION]\n{\n  "leverage": "Eliciting",\n  "object": "Diagram"${extra}\n}`;
+
+describe('C1 parseShowDrawing', () => {
+  it('is true only for boolean true inside the block', () => {
+    expect(parseShowDrawing(block(',\n  "show_drawing": true'))).toBe(true);
+    for (const extra of ['', ',\n  "show_drawing": false', ',\n  "show_drawing": "true"', ',\n  "show_drawing": 1', ',\n  "show_drawing": null']) expect(parseShowDrawing(block(extra)), extra).toBe(false);
+  });
+  it('is false for broken JSON or a reply without the block', () => {
+    expect(parseShowDrawing('[CLASSIFICATION]\n{ "leverage": "Eliciting", "show_drawing": true')).toBe(false);
+    expect(parseShowDrawing('{ "leverage": "Eliciting", "show_drawing": true }')).toBe(false);
+  });
+});
+
+describe('C2 parseClassification ignores show_drawing', () => {
+  it('gives the same classification whatever the flag holds', () => {
+    for (const extra of ['', ',\n  "show_drawing": true', ',\n  "show_drawing": "yes"', ',\n  "show_drawing": null'])
+      expect(parseClassification(block(extra), criteria), extra).toEqual({ leverage: 'Eliciting', object: 'Diagram' });
+  });
+});
+
+describe('C3 renderClassification', () => {
+  it('without the flag is the block as before', () => {
+    expect(renderClassification({ leverage: 'Eliciting', object: 'Diagram' })).toBe(block(''));
+    expect(renderClassification({ leverage: 'Eliciting', object: null })).toBe('[CLASSIFICATION]\n{\n  "leverage": "Eliciting"\n}');
+  });
+  it('with the flag renders it last and round-trips through both parsers', () => {
+    for (const flag of [true, false]) {
+      const out = renderClassification({ leverage: 'Eliciting', object: 'Diagram' }, flag);
+      expect(out).toBe(block(`,\n  "show_drawing": ${flag}`));
+      expect(parseClassification(out, criteria)).toEqual({ leverage: 'Eliciting', object: 'Diagram' });
+      expect(parseShowDrawing(out)).toBe(flag);
+    }
+  });
+});
+
+describe('C4 MOCK analysis: show_drawing only on a request to see the drawing', () => {
+  const flag = (teacherText: string, lang: Lang) => parseShowDrawing(mockText({ system: '', messages: [], model: 'mock',
+    context: { role: 'analysis', purpose: 'turn', lang, teacherText, criteria, name: gabriel.translations[lang].name } }));
+  // The quoted true/false examples of prompts/templates/analysis.{lang}.md, so the mock cannot drift from the prompt.
+  const examples = (lang: Lang, value: boolean) => [...readFileSync(new URL(`../../../prompts/templates/analysis.${lang}.md`, import.meta.url), 'utf8')
+    .match(new RegExp(`^- ${value}[^:]*:(.*)$`, 'm'))![1].matchAll(/"([^"]+)"/g)].map(m => m[1]);
+  // R1-F3: 부정, 요청이 아닌 see, 요청 뒤에 이어지는 질문.
+  // R2-F3: 요청은 어느 절에 있어도 된다(앞뒤에 다른 절), 받는 사람(me) 없는 show, 바로 부정하는 "보여주지 마".
+  const requests = { ko: [...examples('ko', true), '그림 그려 줄래?', '먼저 네가 쓴 분수를 읽어 줘. 그리고 그림으로 보여 줄래?', '그림 그리고 보여 줘.'],
+    en: [...examples('en', true), 'Please show me your picture, then tell me why you drew it.', 'Can you show your drawing?', 'Then can you show me your drawing?',
+      'First explain, then show me your drawing.', 'First tell me how you drew it, then show me your drawing.', 'Show me your picture, and tell me why you drew it.'] };
+  const others = { ko: [...examples('ko', false), '그림을 어떻게 그렸어?', '어떻게 풀었는지 말해 줄래?', '통분하면 돼.', '그림 보여주지 않아도 돼.', '그림 보여주지 마.'],
+    en: [...examples('en', false), 'Can you tell me how you solved it?', 'Do you see your picture?', 'Don’t show me the picture.'] };
+  it('reads three true and three false examples per template', () => { for (const lang of ['ko', 'en'] as const) expect([examples(lang, true).length, examples(lang, false).length]).toEqual([3, 3]); });
+  for (const lang of ['ko', 'en'] as const) {
+    it(`${lang}: requests → true`, () => { for (const t of requests[lang]) expect(flag(t, lang), t).toBe(true); });
+    it(`${lang}: questions about the drawing and other turns → false`, () => { for (const t of others[lang]) expect(flag(t, lang), t).toBe(false); });
+  }
+});

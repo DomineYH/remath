@@ -6,14 +6,16 @@
 //   npm run db:restore -w server -- --load <file>    SUPABASE_DB_URL 에 넣는다.
 import Database from 'better-sqlite3';
 import { z } from 'zod';
-import { TABLES } from '../backup.ts';
+import { OPTIONAL, TABLES } from '../backup.ts';
 import { main, readEnv } from './main.ts';
 import { DbUrl } from './migrate.ts';
 import { spawnPsql } from './pg.ts';
 
 export const ORDER = Object.keys(TABLES);   // backup.ts 의 테이블 순서 = H-31 복구 순서
 
-/** 읽기 전용으로 열고 10개 테이블·열이 다 있는지 본다. 백업이 아닌 파일은 여기서 실패한다. */
+type Col = (typeof TABLES)[string][number];
+
+/** 읽기 전용으로 열고 10개 테이블·열이 다 있는지 본다. 백업이 아닌 파일은 여기서 실패한다. OPTIONAL 열만 없어도 된다. cols = 테이블마다 파일에 있는 열. */
 function open(file: string) {
   const sq = new Database(file, { readonly: true, fileMustExist: true });
   try {
@@ -21,24 +23,26 @@ function open(file: string) {
     try { tables = sq.prepare(`select name from sqlite_master where type = 'table'`).pluck().all() as string[]; } catch (err) {
       throw new Error(`${file} is not a readable SQLite backup (${(err as Error).message})`);
     }
+    const present: Record<string, Col[]> = {};
     for (const t of ORDER) {
       if (!tables.includes(t)) throw new Error(`${file}: table ${t} is missing`);
       const cols = sq.prepare(`select name from pragma_table_info(?)`).pluck().all(t) as string[];
-      for (const c of TABLES[t]) if (!cols.includes(c.name)) throw new Error(`${file}: column ${t}.${c.name} is missing`);
+      for (const c of TABLES[t]) if (!cols.includes(c.name) && !OPTIONAL[t]?.includes(c.name)) throw new Error(`${file}: column ${t}.${c.name} is missing`);
+      present[t] = TABLES[t].filter(c => cols.includes(c.name));
     }
-    return sq;
+    return { sq, cols: present };
   } catch (err) { sq.close(); throw err; }
 }
 
 export function backupCounts(file: string) {
-  const sq = open(file);
+  const { sq } = open(file);
   try { return Object.fromEntries(ORDER.map(t => [t, sq.prepare(`select count(*) from "${t}"`).pluck().get() as number])); } finally { sq.close(); }
 }
 
 // COPY text 형식: 열은 탭, 행은 \n, null 은 \N. 값 안의 \ 탭 \n \r 만 이스케이프하면 나머지(따옴표·유니코드)는 그대로다.
 const esc = (s: string) => s.replace(/[\\\t\n\r]/g, ch => ({ '\\': '\\\\', '\t': '\\t', '\n': '\\n', '\r': '\\r' })[ch]!);
-export function copyText(table: string, rows: Record<string, unknown>[]) {
-  return rows.map(r => TABLES[table].map(c => {
+export function copyText(table: string, rows: Record<string, unknown>[], cols = TABLES[table]) {
+  return rows.map(r => cols.map(c => {
     const v = r[c.name];
     return v === null || v === undefined ? '\\N' : c.type === 'bool' ? (v ? 't' : 'f') : esc(String(v));   // json = JSON 문자열 그대로 → jsonb
   }).join('\t') + '\n').join('');
@@ -46,9 +50,9 @@ export function copyText(table: string, rows: Record<string, unknown>[]) {
 
 export type Step = { sql: string } | { table: string; cols: string[]; data: string };
 
-/** 트랜잭션 안에서 돌 단계들: 대상이 비었는지 확인 → 테이블마다 COPY. psql 과 테스트(PGlite)가 같은 단계를 쓴다. */
+/** 트랜잭션 안에서 돌 단계들: 대상이 비었는지 확인 → 테이블마다 COPY. psql 과 테스트(PGlite)가 같은 단계를 쓴다. 파일에 없는 OPTIONAL 열은 COPY 에서 빠져 NULL 이 된다. */
 export function restoreSteps(file: string): Step[] {
-  const sq = open(file);
+  const { sq, cols } = open(file);
   try {
     // 새 프로젝트(마이그레이션만 적용)가 아니면 덮어쓰지 않고 멈춘다.
     const guard = `do $$ declare t text; has boolean; nonempty text[] := '{}'; begin
@@ -59,8 +63,8 @@ export function restoreSteps(file: string): Step[] {
   if cardinality(nonempty) > 0 then raise exception 'restore target is not empty: %', array_to_string(nonempty, ', '); end if;
 end $$;`;
     return [{ sql: guard }, ...ORDER.map(t => ({
-      table: t, cols: TABLES[t].map(c => c.name),
-      data: copyText(t, sq.prepare(`select ${TABLES[t].map(c => `"${c.name}"`).join(', ')} from "${t}"`).all() as Record<string, unknown>[]),
+      table: t, cols: cols[t].map(c => c.name),
+      data: copyText(t, sq.prepare(`select ${cols[t].map(c => `"${c.name}"`).join(', ')} from "${t}"`).all() as Record<string, unknown>[], cols[t]),
     }))];
   } finally { sq.close(); }
 }

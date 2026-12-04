@@ -1,7 +1,9 @@
 // 턴 파이프라인 스케치: 규칙 엔진 + 어댑터를 묶어 한 턴을 만든다. 서버(2·3단계)와 1단계 클라이언트 목이 같은 함수를 쓴다.
 // 이벤트 이름은 C7 의 SSE 이벤트와 같다(classification·student·mentor·trigger·done). 실제 SSE 직렬화·DB 기록은 여기 없다.
 import { AdapterError, collect, type Criteria, type Effort, type Lang, type Message, type Provider, type StreamEvent } from './adapter.ts';
-import { parseClassification, type Classification } from './classification.ts';
+import { parseClassification, parseShowDrawing, type Classification } from './classification.ts';
+import { generateDrawing, type DrawingFailure } from './drawing.ts';
+import type { DrawingSpec } from '../drawing/spec.ts';
 import { TRIGGER, type Trigger } from '../leverage.ts';
 import { HELP_LINE, judgeTurn, reportInput, runtimeBlock, type SessionState, type StudentLines } from './engine.ts';
 
@@ -11,10 +13,17 @@ export interface Translation extends StudentLines { greet: string; chars: string
 /** 역할마다 공급자·모델·effort(Q21). effort null = 요청에서 생략(공급자 기본값). */
 export interface BotCfg { provider: Provider; model: string; effort: Effort | null }
 export interface Bots { student: BotCfg; analysis: BotCfg; mentor: BotCfg }
+/** #118 그림 역할: 설정되지 않았으면 부른 쪽이 null 로 넘긴다(그림 없이 말로만). signal = 그림 몫: 시작할 때 이미 끊겼으면 그림 입력이 없는 것과 같다. */
+export interface DrawingInput { bot: BotCfg; system: string; description: string; slug: string | null; signal?: AbortSignal }
 
 export type TurnEvent =
-  | { type: 'classification'; cls: Classification | null }
+  | { type: 'classification'; cls: Classification | null; showDrawing: boolean }
   | { type: 'student'; text: string; final: boolean }
+  | { type: 'drawing'; spec: DrawingSpec }
+  // 엔진 전용: SSE 로 보내지 않는다. 로그는 부른 쪽이 남긴다(drawing.ts).
+  | { type: 'drawing_failed'; failure: DrawingFailure }
+  // 엔진 전용: 요청 턴인데 그림을 시작할 때 몫(DrawingInput.signal)이 이미 끊겨 그림을 만들지 않았다.
+  | { type: 'drawing_skipped' }
   | { type: 'trigger'; trigger: Trigger }
   | { type: 'mentor'; text: string; final: boolean }
   | { type: 'done'; state: SessionState; ended: boolean; summary?: string };
@@ -29,9 +38,13 @@ export function studentMessages(history: Turn[], text: string): Message[] {
 export function analysisTurnMessage(lang: Lang, lastStudent: string, text: string): Message[] {
   return [{ role: 'user', content: `[TURN]\n${L[lang].student}: ${lastStudent}\n${L[lang].teacher}: ${text}` }];
 }
-export function mentorMessage(lang: Lang, trigger: Trigger, history: Turn[], text: string): Message[] {
+/** 이번 예비교사 문장까지 멘토를 뺀 최근 6발화, 한 줄에 하나(`학생: …`/`예비교사: …`). 멘토와 그림 입력이 같이 쓴다. */
+function recentLines(lang: Lang, history: Turn[], text: string): string {
   const recent = [...history.filter(t => t.speaker !== 'mentor'), { speaker: 'teacher' as const, text }].slice(-6);
-  return [{ role: 'user', content: `${L[lang].trig(trigger)}\n${recent.map(t => `${t.speaker === 'teacher' ? L[lang].teacher : L[lang].student}: ${t.text}`).join('\n')}` }];
+  return recent.map(t => `${t.speaker === 'teacher' ? L[lang].teacher : L[lang].student}: ${t.text}`).join('\n');
+}
+export function mentorMessage(lang: Lang, trigger: Trigger, history: Turn[], text: string): Message[] {
+  return [{ role: 'user', content: `${L[lang].trig(trigger)}\n${recentLines(lang, history, text)}` }];
 }
 
 const call = (b: BotCfg) => ({ model: b.model, ...b.effort ? { effort: b.effort } : {} });
@@ -44,14 +57,19 @@ async function* speak<T extends 'student' | 'mentor'>(type: T, bot: BotCfg, stre
   yield { type, text, final: true };
 }
 
-export async function* runTurn(p: { bots: Bots; compiled: Compiled; criteria: Criteria | null; tr: Translation; lang: Lang; state: SessionState; history: Turn[]; text: string }): AsyncGenerator<TurnEvent> {
+export async function* runTurn(p: { bots: Bots; compiled: Compiled; criteria: Criteria | null; tr: Translation; lang: Lang; state: SessionState; history: Turn[]; text: string; drawing?: DrawingInput | null }): AsyncGenerator<TurnEvent> {
   const { bots, compiled, criteria, tr, lang, history, text } = p;
   const lastStudent = [...history].reverse().find(t => t.speaker === 'student')?.text ?? '';
   // 1) 분석: 기준이 없으면 호출 없음. 파싱 실패 시 1회 재요청, 그래도 실패면 Other(PRD 8절). 재요청은 어댑터가 아니라 여기.
-  let cls: Classification | null = null;
+  // show_drawing(#118)은 분류가 읽힌 응답에서만 읽는다: 그 값 때문에 재요청하지 않고, Other 로 떨어지면 false.
+  let cls: Classification | null = null, showDrawing = false;
   if (criteria && compiled.analysis) {
     const req = { system: compiled.analysis, messages: analysisTurnMessage(lang, lastStudent, text), ...call(bots.analysis), context: { role: 'analysis' as const, lang, purpose: 'turn' as const, teacherText: text, criteria, name: tr.name } };
-    for (let i = 0; i < 2 && !cls; i++) cls = parseClassification((await collect(bots.analysis.provider.complete(req))).text, criteria);
+    for (let i = 0; i < 2 && !cls; i++) {
+      const out = (await collect(bots.analysis.provider.complete(req))).text;
+      cls = parseClassification(out, criteria);
+      if (cls) showDrawing = parseShowDrawing(out);
+    }
     cls ??= { leverage: 'Other', object: criteria.object.length ? 'Other' : null };
   }
   const j = judgeTurn(text, lang, cls, tr, p.state);
@@ -63,13 +81,24 @@ export async function* runTurn(p: { bots: Bots; compiled: Compiled; criteria: Cr
     }
     yield { type: 'done', state: p.state, ended: true, summary }; return;
   }
-  yield { type: 'classification', cls };
-  // 2) 학생: 도움 요청이면 LLM 을 부르지 않고 고정 문구.
+  yield { type: 'classification', cls, showDrawing: j.kind !== 'help' && showDrawing };   // 도움 요청 턴에는 그림이 없다
+  // 2) 학생: 도움 요청이면 LLM 을 부르지 않고 고정 문구(그림도 없다).
   if (j.kind === 'help') yield { type: 'student', text: HELP_LINE[lang], final: true };
   else {
-    const req = { system: compiled.student + runtimeBlock(j.state, j.directive, lang), messages: studentMessages(history, text), ...call(bots.student),
-      context: { role: 'student' as const, lang, teacherText: text, leverage: cls?.leverage ?? null, directive: j.directive, goalReached: p.state.goalReached, lines: { greet: tr.greet, chars: tr.chars, elicit: tr.elicit, name: tr.name } } };
-    yield* speak('student', bots.student, bots.student.provider.complete(req));
+    // 그림(#118)은 학생 호출과 함께 시작해 학생 final 뒤에 기다린다. generateDrawing 은 거부하지 않는다.
+    // 학생 스트림이 던지거나 소비자가 떠나면 finally 가 진행 중인 그림 호출을 끊는다.
+    const d = showDrawing && !p.drawing?.signal?.aborted ? p.drawing : null, stop = new AbortController();
+    if (showDrawing && p.drawing && !d) yield { type: 'drawing_skipped' };
+    const signal = d?.signal ? AbortSignal.any([d.signal, stop.signal]) : stop.signal;
+    const pic = d ? generateDrawing({ ...d, conversation: recentLines(lang, history, text), signal }) : null;
+    try {
+      const req = { system: compiled.student + runtimeBlock(j.state, j.directive, lang, !!d), messages: studentMessages(history, text), ...call(bots.student),
+        context: { role: 'student' as const, lang, teacherText: text, leverage: cls?.leverage ?? null, directive: j.directive, goalReached: p.state.goalReached, lines: { greet: tr.greet, chars: tr.chars, elicit: tr.elicit, name: tr.name } } };
+      yield* speak('student', bots.student, bots.student.provider.complete(req));
+      const r = await pic;
+      if (r?.drawing) yield { type: 'drawing', spec: r.drawing };
+      else if (r) yield { type: 'drawing_failed', failure: r.failure };
+    } finally { stop.abort(); }
   }
   // 3) 멘토: 트리거 3종 모두 호출(티켓 16).
   const trigger = j.kind === 'help' ? TRIGGER.help : j.trigger;

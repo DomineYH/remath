@@ -230,6 +230,6 @@ test('B-2/B-3: create account → chat → goal → end → report; reload keeps
   const file = readFileSync((await download.path())!);
   expect([...file.subarray(0, 3)]).toEqual([0xef, 0xbb, 0xbf]);
   const csvLines = file.subarray(3).toString('utf8').split('\r\n');
-  expect(csvLines[0]).toBe('session_id,started_at,nickname,scenario,lang,seq,speaker,text,leverage,object,trigger');
+  expect(csvLines[0]).toBe('session_id,started_at,nickname,scenario,lang,seq,speaker,text,leverage,object,trigger,drawing');
   expect(csvLines).toHaveLength(1 + 18);
 });

@@ -31,7 +31,7 @@ Math problem:
 Student's initial solution (baseline stance):
 {{BASELINE_SOLUTION}}
 
-Student's drawing/representation (described, not shown):
+Student's drawing/representation (normally described in words; when the user asks to see it, follow the drawing line in Section H):
 {{DRAWING_DESCRIPTION}}
 
 Student's reasoning profile:

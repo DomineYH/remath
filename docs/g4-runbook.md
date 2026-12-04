@@ -127,6 +127,7 @@ logs -q 'ai key rejected' | grep -c 'ai key rejected by provider'               
 
 브라우저(관리자):
 - 시나리오: 샘플 5개가 "게시"다(1단계 `--with-samples`가 게시·컴파일본까지 넣는다). 그중 하나(예: Seoyeon)를 고른다.
+  - 새 서버가 아니라 기존 서버에 #118 을 배포했다면, 그 전에 게시된 시나리오의 컴파일본에는 그림 요청(`show_drawing`)이 없다. 시나리오마다 위저드에서 저장 → 게시를 다시 해야 대화 중 그림이 켜진다(ADR-0006). 다시 게시하지 않아도 오류는 없고 그림만 나오지 않는다.
 - 사용자 → "＋ 사용자 추가"(닉네임 + 비밀번호). 셸에 적어 둔다: `T=<닉네임>; read -rs TP`.
 - 그룹 → "＋ 그룹 만들기": 그 예비교사 + 고른 샘플 시나리오.
 
@@ -165,7 +166,7 @@ logs -q 'level:error' | grep -c '"level":50'                                    
 TID=$(curl -s -b "$W/a.jar" "$B/api/admin/users" | json "d.find(u=>u.nickname===\"$T\").id")
 curl -s -b "$W/a.jar" "$B/api/admin/sessions.csv?user_id=$TID" -o "$W/g4.csv"
 head -c 3 "$W/g4.csv" | od -An -tx1                                   # ef bb bf (UTF-8 BOM)
-head -1 "$W/g4.csv" | tail -c +4                                      # session_id,started_at,nickname,scenario,lang,seq,speaker,text,leverage,object,trigger
+head -1 "$W/g4.csv" | tail -c +4                                      # session_id,started_at,nickname,scenario,lang,seq,speaker,text,leverage,object,trigger,drawing
 tr -cd '\r' < "$W/g4.csv" | wc -c                                     # = N (1행 = 1발화, 줄 구분 CRLF, 끝 줄바꿈 없음)
 cmp "$W/g4.csv" ~/Downloads/<내려받은 파일> && echo same-csv          # 브라우저 파일과 바이트 동일
 ```

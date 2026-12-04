@@ -96,17 +96,19 @@ export function reportInput(names: string[], counts: Record<string, number>, rea
 const RUNTIME = {
   ko: { head: 'H) 이번 턴 (서버 주입)', mis: '오개념 진행', prog: ['미교정(0/2)', '망설임(1/2)', '교정됨'], goal: (r: boolean) => `도달점: ${r ? '도달' : '미도달'}`,
     dir: (t: string) => `이번 턴 지시: 반드시 다음 취지로, 네 말투로 답하십시오 — "${t}"`, none: '이번 턴 지시: 없음. 현재 오개념 상태를 유지하고 질문받은 것만 답하십시오.',
-    greet: '이번 턴 지시: 인사·자기소개만 하십시오. 수학 문제의 답·풀이·결론(누가 더 많이 먹었는지 같은 비교 결과 포함)은 한 마디도 꺼내지 마십시오. 풀이는 사용자가 물을 때 처음 말합니다.' },
+    greet: '이번 턴 지시: 인사·자기소개만 하십시오. 수학 문제의 답·풀이·결론(누가 더 많이 먹었는지 같은 비교 결과 포함)은 한 마디도 꺼내지 마십시오. 풀이는 사용자가 물을 때 처음 말합니다.',
+    draw: '그림: 사용자가 그림을 보여 달라고 했습니다. 네 그림(Section C)이 이 대사 아래에 함께 표시될 수 있습니다. 그림을 보여 주는 것처럼 한두 문장으로 짧게 말하되, 무엇을 그렸는지는 말로도 짚으십시오("여기", "이거"만으로 끝내지 않습니다). 그림을 보여 줄 수 없다고 말하지 마십시오.' },
   en: { head: 'H) This turn (server-injected)', mis: 'Misconceptions', prog: ['uncorrected (0/2)', 'hesitating (1/2)', 'corrected'], goal: (r: boolean) => `Goal: ${r ? 'reached' : 'not reached'}`,
     dir: (t: string) => `This turn: you must answer with exactly this gist, in your own voice — "${t}"`, none: 'This turn: none. Keep your current misconceptions and answer only what was asked.',
-    greet: "This turn: greet back and introduce yourself briefly, nothing else. Do not mention the problem's answer, solution, or conclusion (including any comparison result). You first talk about your solution only when the user asks." },
+    greet: "This turn: greet back and introduce yourself briefly, nothing else. Do not mention the problem's answer, solution, or conclusion (including any comparison result). You first talk about your solution only when the user asks.",
+    draw: 'Drawing: the user asked to see your drawing. Your drawing (Section C) may be displayed under this line. Speak as if you are showing it, in one or two short sentences, and still say in words what you drew (do not rely on "here" or "this" alone). Do not say that you cannot show it.' },
 };
 
-/** ADR-0002 런타임 블록. 학생 system 뒤에 호출마다 덧붙인다. */
-export function runtimeBlock(state: SessionState, directive: TurnDirective | null, lang: Lang): string {
+/** ADR-0002 런타임 블록. 학생 system 뒤에 호출마다 덧붙인다. showDrawing(#118) = 이번 턴에 그림 생성을 시작했다: 지시 뒤에 그림 한 줄. */
+export function runtimeBlock(state: SessionState, directive: TurnDirective | null, lang: Lang, showDrawing = false): string {
   const L = RUNTIME[lang], bar = '========================================================';
   const prog = state.mis.map((n, i) => `${i + 1}) ${L.prog[n >= 2 ? 2 : n === 1 ? 1 : 0]}`).join('  ');
-  return `\n${bar}\n${L.head}\n${bar}\n${L.mis}: ${prog}\n${L.goal(state.goalReached)}\n${!directive ? L.none : directive.kind === 'greet' ? L.greet : L.dir(directive.text)}\n`;
+  return `\n${bar}\n${L.head}\n${bar}\n${L.mis}: ${prog}\n${L.goal(state.goalReached)}\n${!directive ? L.none : directive.kind === 'greet' ? L.greet : L.dir(directive.text)}\n${showDrawing ? `${L.draw}\n` : ''}`;
 }
 
 /** 종료 리포트(D-17, 티켓 14): 분류 기준 순서의 rows(설명·발화 스냅샷) + total + 판정. 레버리지 기준이 없으면 null. summary 는 분석 챗봇 문장(실패 시 null). */

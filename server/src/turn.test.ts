@@ -5,7 +5,8 @@ import * as S from '@remath/shared';
 import { describe, expect, it, vi } from 'vitest';
 import type { z } from 'zod';
 import { sse } from '../../client/src/api/http.ts';
-import { AdapterError, mockProvider } from '@remath/shared/engine';
+import { AdapterError, mockProvider, type CompleteRequest } from '@remath/shared/engine';
+import { SEED_DRAWINGS } from '@remath/shared/drawing-fixtures';
 import { buildApp } from './app.ts';
 import { loadConfig } from './config.ts';
 import type { Db } from './db.ts';
@@ -26,9 +27,10 @@ const report: z.infer<typeof S.SessionReport> = { total: 1, reached: true, verdi
 const teacherEvents: AdminSseEvent[] = [
   { type: 'classification', leverage: 'Eliciting', object: null },
   { type: 'student', text: '음…\n잘 모르겠어요.', final: true },
+  { type: 'drawing', spec: SEED_DRAWINGS.gabriel },
   { type: 'trigger', trigger: 3 },
   { type: 'mentor', text: 'event: fake\ndata: {}\n\n', final: true },
-  { type: 'done', ended: false, turns: [{ seq: 2, speaker: 'teacher', text: 'hi', leverage: 'Eliciting', object: null, trigger: null, created_at: T0 }] },
+  { type: 'done', ended: false, turns: [{ seq: 2, speaker: 'teacher', text: 'hi', leverage: 'Eliciting', object: null, trigger: null, drawing: null, created_at: T0 }] },
   { type: 'done', ended: true, report },
   { type: 'done', ended: true, report: null },
   { type: 'error', code: 'provider_unavailable', message: 'turn failed', retryable: true },
@@ -48,7 +50,7 @@ describe('TurnEvent → SSE frame round-trips through client sse() (T-1 d)', () 
     expect(await collect(sse(Promise.resolve(response(teacherEvents)), S.SseEvent))).toEqual(teacherEvents);
   });
   it('admin schema: state comes back too', async () => {
-    const events = [...teacherEvents.slice(0, 4), stateEvent, teacherEvents[4]];
+    const events = [...teacherEvents.slice(0, 5), stateEvent, teacherEvents[5]];
     expect(await collect(sse(Promise.resolve(response(events)), S.AdminSseEvent))).toEqual(events);
   });
   it('a frame is exactly `event: <type>\\ndata: <json>\\n\\n`', () => {
@@ -87,13 +89,13 @@ interface FakeOpts {
 function fakeDb(o: FakeOpts = {}) {
   const calls: Call[] = [];
   let started = o.started ?? true;
-  const turns: Record<string, unknown>[] = [{ seq: 1, speaker: 'student', text: gabriel.translations.ko.greet, leverage: null, object: null, trigger: null, created_at: T0 }];
-  for (let i = 0; i < (o.teacherTurns ?? 0); i++) turns.push({ seq: turns.length + 1, speaker: 'teacher', text: 'hm', leverage: 'Other', object: null, trigger: null, created_at: T0 });
+  const turns: Record<string, unknown>[] = [{ seq: 1, speaker: 'student', text: gabriel.translations.ko.greet, leverage: null, object: null, trigger: null, drawing: null, created_at: T0 }];
+  for (let i = 0; i < (o.teacherTurns ?? 0); i++) turns.push({ seq: turns.length + 1, speaker: 'teacher', text: 'hm', leverage: 'Other', object: null, trigger: null, drawing: null, created_at: T0 });
   const translations = (['ko', 'en'] as const).map(lang => ({ lang, ...gabriel.translations[lang] }));
   const row = {
     id: SID, user_id: UID, scenario_id: SC, started_at: T0, ended_at: null, report: null, lang: 'ko', goal_reached: false, counts: {},
     progress: { mis: gabriel.internal.misconceptions.map(() => 0) }, turn_started_at: T0, turn_claim: null as string | null,
-    user: { role: 'teacher', nickname: 'kim' }, turns, scenario: { ...gabriel, compiled_prompt: null, scenario_translations: translations },
+    user: { role: 'teacher', nickname: 'kim' }, turns, scenario: { ...gabriel, slug: 'gabriel', compiled_prompt: null, scenario_translations: translations },
   };
   const auth = { realm: 'teacher', expires_at: '2999-01-01T00:00:00Z', user: { id: UID, nickname: 'kim', role: 'teacher', pw_updated_at: T0, password_hash: 'h' } };
   const lost = { data: null, error: { message: 'fetch failed' } };
@@ -615,5 +617,219 @@ describe('POST …/turns with MOCK_LLM=0 takes the injected providersFor and the
       expect(r.json().error.code).toBe(code);
       expect(labels(f.calls)).not.toContain('record_turn');
     }
+  });
+});
+
+// ---- #118 S1–S8: a request to see the drawing, inside the turn -------------------------------------------
+type Rec = { p_turns: Record<string, unknown>[] };
+const recorded = (calls: Call[]) => (calls.find(c => c[0] === 'record_turn')![1] as Rec).p_turns;
+const ASK = '그림으로 보여 줄래?';
+
+describe('withTurn drawing on request, mock mode (#118)', () => {
+  it('S1 request: classification, student, drawing, done; the spec is recorded on the student row and returned in done', async () => {
+    const { db, calls } = fakeDb();
+    const events = await run(db, ASK) as AdminSseEvent[];
+    expect(events.map(e => e.type)).toEqual(['classification', 'student', 'student', 'drawing', 'done']);
+    expect(events[3]).toEqual({ type: 'drawing', spec: SEED_DRAWINGS.gabriel });
+    const rows = recorded(calls);
+    expect(rows.map(t => [t.speaker, t.drawing])).toEqual([['teacher', null], ['student', SEED_DRAWINGS.gabriel]]);
+    expect(rows[0]).not.toHaveProperty('show_drawing');
+    expect((events[4] as { turns: { drawing: unknown }[] }).turns.map(t => t.drawing)).toEqual([null, SEED_DRAWINGS.gabriel]);
+  });
+  it('S2 a question about the drawing: no drawing event, every row has drawing null', async () => {
+    const { db, calls } = fakeDb();
+    const events = await run(db, '그림은 어떻게 그렸어?') as AdminSseEvent[];
+    expect(events.map(e => e.type)).not.toContain('drawing');
+    expect(recorded(calls).map(t => t.drawing)).toEqual([null, null]);
+  });
+  it('S8 record response lost: done carries the stored rows, spec included', async () => {
+    const { db } = fakeDb({ record: 'after' });
+    const done = (await run(db, ASK)).at(-1) as { type: string; turns: { speaker: string; drawing: unknown; created_at: string }[] };
+    expect(done.type).toBe('done');
+    expect(done.turns.map(t => [t.speaker, t.drawing, t.created_at])).toEqual([['teacher', null, T1], ['student', SEED_DRAWINGS.gabriel, T1]]);
+  });
+});
+
+describe('withTurn drawing on request, live mode (#118)', () => {
+  const DRAW = own('drawing', 'gemini', 'sk-draw-3', 'gem-d');
+  /** 그림 역할만 draw 로 답하고 나머지는 MOCK. 그림 요청을 남긴다. */
+  function drawProviders(draw: (req: CompleteRequest) => AsyncIterable<never> | Promise<never>, o: { student?: (req: CompleteRequest) => Promise<never>; analysis?: () => Promise<void> } = {}) {
+    const called: string[] = [], drawReqs: CompleteRequest[] = [], studentReqs: CompleteRequest[] = [];
+    const providersFor: ProvidersFor = (provider, _key, { role }) => ({
+      id: provider, listModels: async () => [],
+      async *complete(req) {
+        called.push(role!);
+        if (role === 'drawing') { drawReqs.push(req); const r = draw(req); if (Symbol.asyncIterator in r) yield* r; else await r; return; }
+        if (role === 'student') studentReqs.push(req);
+        if (role === 'student' && o.student) await o.student(req);
+        if (role === 'analysis' && o.analysis) await o.analysis();
+        yield* mockProvider.complete(req);
+      },
+    });
+    return { called, drawReqs, studentReqs, providersFor };
+  }
+  const go = (ai: AiRow[], p: { providersFor: ProvidersFor }, timeoutMs = 120_000) => {
+    const f = fakeDb({ ai });
+    return { f, run: withTurn({ ...opts(f.db), timeoutMs, log: liveLog, live: { providersFor: p.providersFor, secret: SECRET } }, session, ASK, collect) as Promise<AdminSseEvent[]> };
+  };
+  const warned = () => lines.filter(a => a[1] === 'turn drawing failed' || a[1] === 'turn drawing skipped');
+  const doneWithoutDrawing = (evs: AdminSseEvent[], f: ReturnType<typeof fakeDb>) => {
+    expect(evs.map(e => e.type)).not.toContain('drawing');
+    expect(evs.at(-1)).toMatchObject({ type: 'done', ended: false });
+    expect(recorded(f.calls).map(t => [t.speaker, t.drawing])).toEqual([['teacher', null], ['student', null]]);
+  };
+
+  it('S3 drawing role not configured: the turn is done and recorded without a drawing; one warn with the fixed code, no drawing call', async () => {
+    lines.length = 0;
+    const p = drawProviders(() => { throw new Error('not called'); });
+    const { f, run } = go(AI, p);
+    doneWithoutDrawing(await run, f);
+    expect(p.called).not.toContain('drawing');
+    expect(warned()).toEqual([[{ role: 'drawing', code: 'ai_not_configured' }, 'turn drawing skipped']]);
+  });
+  it('S3b not configured and no request: nothing is logged about the drawing', async () => {
+    lines.length = 0;
+    const f = fakeDb({ ai: AI });
+    const p = drawProviders(() => { throw new Error('not called'); });
+    await withTurn({ ...opts(f.db), log: liveLog, live: { providersFor: p.providersFor, secret: SECRET } }, session, '그림은 어떻게 그렸어?', collect);
+    expect(warned()).toEqual([]);
+  });
+  it('S3c not configured and a help turn analysis flags as a request: no drawing is made, so nothing is logged about it', async () => {
+    lines.length = 0;
+    const f = fakeDb({ ai: AI });
+    const p = drawProviders(() => { throw new Error('not called'); });
+    const evs = await withTurn({ ...opts(f.db), log: liveLog, live: { providersFor: p.providersFor, secret: SECRET } }, session, '힌트 좀 줄래? 그림으로 보여 줘', collect) as AdminSseEvent[];
+    expect(evs.map(e => e.type)).toContain('trigger');
+    expect(warned()).toEqual([]);
+  });
+  it('S4 the drawing provider fails (500): done, recorded without a drawing; the warn has provider, code, status and kind only', async () => {
+    lines.length = 0;
+    const p = drawProviders(async () => { throw new AdapterError('gemini', 'provider_unavailable', `500 upstream said ${ASK} sk-draw-3`, { status: 500, retryable: true, kind: 'INTERNAL' }); });
+    const { f, run } = go([...AI.slice(0, 3), DRAW], p);
+    doneWithoutDrawing(await run, f);
+    expect(p.drawReqs[0].model).toBe('gem-d');
+    expect(warned()).toEqual([[{ role: 'drawing', provider: 'gemini', code: 'provider_unavailable', status: 500, kind: 'INTERNAL' }, 'turn drawing failed']]);
+    const logged = JSON.stringify(lines);
+    expect(logged).not.toContain(ASK);
+    expect(logged).not.toContain(gabriel.internal.drawing.slice(0, 20));
+    expect(logged).not.toMatch(/upstream|sk-/);
+  });
+  it('S5 no valid spec twice: done without a drawing, code invalid_spec', async () => {
+    lines.length = 0;
+    const p = drawProviders(async function* () { yield* mockProvider.complete({ system: '', messages: [], model: 'm', context: { role: 'mentor', lang: 'ko', trigger: 1, lines: { t1: 'not a drawing', t2: '', t3: '' } } }) as AsyncIterable<never>; });
+    const { f, run } = go([...AI.slice(0, 3), DRAW], p);
+    doneWithoutDrawing(await run, f);
+    expect(p.drawReqs).toHaveLength(2);
+    expect(warned()).toEqual([[{ role: 'drawing', code: 'invalid_spec' }, 'turn drawing failed']]);
+  });
+  it.each([['NUL', '\u0000'], ['a lone surrogate', '\uD800']])('S5b both replies label a shape with %s (jsonb cannot store it): done, both rows recorded without a drawing, code invalid_spec', async (_, bad) => {
+    lines.length = 0;
+    const reply = JSON.stringify({ v: 1, w: 100, h: 100, shapes: [{ kind: 'text', x: 5, y: 5, text: `1/4${bad}` }] });
+    const p = drawProviders(async function* () { yield* [{ type: 'delta', text: reply }, { type: 'done', model: 'gem-d', stopReason: 'end' }] as never[]; });
+    const { f, run } = go([...AI.slice(0, 3), DRAW], p);
+    doneWithoutDrawing(await run, f);
+    expect(p.drawReqs).toHaveLength(2);
+    expect(warned()).toEqual([[{ role: 'drawing', code: 'invalid_spec' }, 'turn drawing failed']]);
+  });
+  it('S6 a drawing that outlives its budget (TURN_TIMEOUT_MS − 30 s) is cut: done without a drawing, code timeout', async () => {
+    lines.length = 0;
+    const p = drawProviders(req => new Promise((_, rej) => req.signal!.addEventListener('abort', () => rej(new AdapterError('gemini', 'provider_unavailable', 'aborted')))));
+    const { f, run } = go([...AI.slice(0, 3), DRAW], p, 30_050);
+    doneWithoutDrawing(await run, f);
+    expect(warned()).toEqual([[{ role: 'drawing', code: 'timeout' }, 'turn drawing failed']]);
+  });
+  /**
+   * 문맥 읽기가 setupMs 걸리는 턴을 가짜 시계로 돌린다(AbortSignal.timeout 도 가짜 setTimeout 으로, R1-F2 재현).
+   * checkAt(턴 시작부터 ms)에 끝났는지 보고, 턴 기한을 넘겨 마저 돌린다.
+   */
+  async function slowSetup(setupMs: number, p: { providersFor: ProvidersFor }, o: { text?: string; live?: boolean; checkAt?: number; at?: 'select sessions' | 'select ai_settings'; wallMs?: number; timeoutMs?: number } = {}) {
+    vi.useFakeTimers();
+    const timeout = vi.spyOn(AbortSignal, 'timeout').mockImplementation(ms => {
+      const c = new AbortController();
+      setTimeout(() => c.abort(new DOMException('timeout', 'TimeoutError')), ms);
+      return c.signal;
+    });
+    try {
+      const at = o.at ?? 'select sessions';
+      const f = fakeDb({ ai: [...AI.slice(0, 3), DRAW],
+        before: (label, cols) => label === at && (at !== 'select sessions' || String(cols).startsWith('ended_at'))
+          ? new Promise<void>(r => setTimeout(r, setupMs)).then(() => { if (o.wallMs) vi.setSystemTime(Date.now() + o.wallMs); }) : undefined });
+      let settled = false;
+      const result = withTurn({ ...opts(f.db), log: liveLog, ...o.timeoutMs ? { timeoutMs: o.timeoutMs } : {}, ...o.live === false ? {} : { live: { providersFor: p.providersFor, secret: SECRET } } },
+        session, o.text ?? ASK, collect).finally(() => { settled = true; }) as Promise<AdminSseEvent[]>;
+      await vi.advanceTimersByTimeAsync(o.checkAt ?? 0);
+      const early = settled;
+      await vi.advanceTimersByTimeAsync(125_000);
+      return { f, early, events: await result };
+    } finally {
+      timeout.mockRestore();
+      vi.useRealTimers();
+    }
+  }
+  const hang = (req: CompleteRequest) => new Promise<never>((_, rej) => req.signal!.addEventListener('abort', () => rej(new AdapterError('gemini', 'provider_unavailable', 'aborted'))));
+
+  it.each([65_000, 85_000])('S6b a context read of %i ms leaves no drawing time (cutoff = turn start + 60 s): done, claim + record only, no drawing call, one timeout warn', async setupMs => {
+    lines.length = 0;
+    const p = drawProviders(hang);
+    const { f, events } = await slowSetup(setupMs, p);
+    doneWithoutDrawing(events, f);
+    expect(labels(f.calls).filter(l => l.endsWith('_turn'))).toEqual(['claim_turn', 'record_turn']);
+    expect(p.called).not.toContain('drawing');
+    expect(warned()).toEqual([[{ role: 'drawing', code: 'timeout' }, 'turn drawing skipped']]);
+  });
+  /** 몫이 다 지나 그림을 시작하지 않은 요청 턴: done·기록, 그림 호출도 학생 그림 지시도 없고, timeout 'skipped' 한 번. */
+  const skippedForTime = (r: Awaited<ReturnType<typeof slowSetup>>, p: ReturnType<typeof drawProviders>) => {
+    doneWithoutDrawing(r.events, r.f);
+    expect(labels(r.f.calls).filter(l => l.endsWith('_turn'))).toEqual(['claim_turn', 'record_turn']);
+    expect(p.called).not.toContain('drawing');
+    expect(p.studentReqs[0].system).not.toMatch(/^그림: /m);
+    expect(warned()).toEqual([[{ role: 'drawing', code: 'timeout' }, 'turn drawing skipped']]);
+  };
+  it('S6f the wall clock is set back 65 s during a 65 s context read: the cutoff still counts from the turn start, so no drawing', async () => {
+    lines.length = 0;
+    const p = drawProviders(hang);
+    skippedForTime(await slowSetup(65_000, p, { wallMs: -65_000 }), p);
+  });
+  it('S6g the AI settings read takes 65 s: the drawing is skipped at its start point', async () => {
+    lines.length = 0;
+    const p = drawProviders(hang);
+    skippedForTime(await slowSetup(65_000, p, { at: 'select ai_settings' }), p);
+  });
+  it('S6h analysis takes 65 s: the drawing is skipped at its start point', async () => {
+    lines.length = 0;
+    const p = drawProviders(hang, { analysis: () => new Promise(r => setTimeout(r, 65_000)) });
+    skippedForTime(await slowSetup(0, p), p);
+  });
+  it.each([29_999, 30_000])('S6i timeoutMs %i leaves no drawing time: no drawing call, no drawing line', async timeoutMs => {
+    lines.length = 0;
+    const p = drawProviders(hang);
+    skippedForTime(await slowSetup(0, p, { timeoutMs }), p);
+  });
+  it('S6c no drawing time left on a turn that is not a request: nothing is logged about the drawing', async () => {
+    lines.length = 0;
+    const { events } = await slowSetup(85_000, drawProviders(hang), { text: '그림은 어떻게 그렸어?' });
+    expect(events.at(-1)).toMatchObject({ type: 'done', ended: false });
+    expect(warned()).toEqual([]);
+  });
+  it('S6d mock mode, no drawing time left: done without a drawing event, the student row recorded', async () => {
+    const { f, events } = await slowSetup(85_000, drawProviders(hang), { live: false });
+    doneWithoutDrawing(events, f);
+  });
+  it('S6e a drawing started after a 40 s context read is cut 60 s after the turn start, not after the stream start', async () => {
+    lines.length = 0;
+    const p = drawProviders(hang);
+    const { f, early, events } = await slowSetup(40_000, p, { checkAt: 61_000 });
+    expect(p.called).toContain('drawing');
+    expect(early).toBe(true);
+    doneWithoutDrawing(events, f);
+    expect(warned()).toEqual([[{ role: 'drawing', code: 'timeout' }, 'turn drawing failed']]);
+  });
+  it('S7 the student call fails while the drawing is in flight: the turn error as before, and the drawing request is aborted', async () => {
+    const p = drawProviders(req => new Promise((_, rej) => req.signal!.addEventListener('abort', () => rej(new AdapterError('gemini', 'provider_unavailable', 'aborted')))),
+      { student: async () => { await new Promise(r => setTimeout(r, 5)); throw new AdapterError('openai', 'provider_unavailable', '503', { status: 503, retryable: true }); } });
+    const { f, run } = go([...AI.slice(0, 3), DRAW], p);
+    expect(await run).toEqual([{ type: 'classification', leverage: 'Eliciting', object: 'Diagram' }, { type: 'error', code: 'provider_unavailable', message: 'turn failed', retryable: true }]);
+    expect(p.drawReqs[0].signal?.aborted).toBe(true);
+    expect(labels(f.calls)).not.toContain('record_turn');
   });
 });

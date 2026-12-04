@@ -1,10 +1,10 @@
 // 턴 파이프라인 (F-22~F-25): claim_turn → runTurn(MOCK_LLM=1 이면 MOCK, 0 이면 ai_settings 의 실 공급자) → SSE 이벤트 → done 에서 record_turn 한 번. 실패·끊김은 발화 미기록 + 턴 해제.
-import { compileScenario, type Templates } from '@remath/prompts';
+import { compileScenario, drawingPrompt, type Templates } from '@remath/prompts';
 import * as S from '@remath/shared';
-import { AdapterError, END_SESSION_RE, mockProvider, runTurn, sessionReport, type Bots, type Provider, type Role, type Translation } from '@remath/shared/engine';
+import { AdapterError, END_SESSION_RE, mockProvider, runTurn, sessionReport, type BotCfg, type Bots, type DrawingFailure, type Provider, type Role, type Translation } from '@remath/shared/engine';
 import type { FastifyBaseLogger } from 'fastify';
 import type { z } from 'zod';
-import { readAiRows, resolveBot, Unconfigured, type Live } from './bots.ts';
+import { readAiRows, resolveBot, Unconfigured, type AiRow, type Live } from './bots.ts';
 import { must, type Db } from './db.ts';
 import { ApiFail } from './errors.ts';
 
@@ -24,14 +24,14 @@ type Lang = z.infer<typeof S.Lang>;
 type TurnCols = Omit<z.infer<typeof S.Turn>, 'created_at'>;
 interface TurnContext {
   ended_at: string | null; lang: Lang; goal_reached: boolean; counts: Record<string, number>; progress: { mis: number[] };
-  user: { role: 'teacher' | 'admin' }; turns: TurnCols[];
+  user: { role: 'teacher' | 'admin' }; turns: Omit<TurnCols, 'drawing'>[];
   scenario: Pick<z.infer<typeof S.ScenarioInput>, 'lang' | 'student_prefix' | 'internal' | 'classification'> & {
-    compiled_prompt: z.infer<typeof S.Compiled> | null; scenario_translations: (z.infer<typeof S.Translation> & { lang: Lang })[];
+    slug: string; compiled_prompt: z.infer<typeof S.Compiled> | null; scenario_translations: (z.infer<typeof S.Translation> & { lang: Lang })[];
   };
 }
 // 턴 파이프라인은 scenarios 원본(컴파일본·내부 설정)을 읽는다(ADR-0003 4항). 소유자 검사는 부른 쪽이 끝냈다.
 const CONTEXT = 'ended_at, lang, goal_reached, counts, progress, user:users!inner(role), turns(seq, speaker, text, leverage, object, trigger), '
-  + 'scenario:scenarios!inner(lang, student_prefix, internal, classification, compiled_prompt, scenario_translations(*))';
+  + 'scenario:scenarios!inner(slug, lang, student_prefix, internal, classification, compiled_prompt, scenario_translations(*))';
 
 type Result<T> = { data: T; error: null } | { data: null; error: unknown };
 /** supabase-js 는 {error} 를 돌려주지만 던질 수도 있다. 둘 다 {error} 로. error = "결과를 모른다"(커밋 뒤 응답만 잃었을 수 있음). */
@@ -45,6 +45,8 @@ async function releaseTurn(o: TurnOpts, id: string, token: string): Promise<bool
 }
 /** 결과를 모를 때: 오류도 done 도 없이 스트림을 끝낸다. 클라이언트는 done 없는 끝 → GET /api/sessions/:id 로 맞춘다(ChatScreen syncDropped). */
 async function* nothing(): AsyncGenerator<AdminSseEvent> { yield* []; }
+/** 그림 생성 몫(#118, R1): 턴 시작(기한과 같은 시각)부터 60초, 늦어도 턴 기한 30초 전에 끊어 멘토·기록이 기한 안에 들어가게 한다. 끊긴 그림은 턴 실패가 아니다. */
+const DRAWING_BUDGET_MS = 60_000;
 
 /**
  * 한 턴의 수명(F-22·F-24): session_ended 409 → claim_turn 실패 409 turn_in_progress → 상한 422(END SESSION 은 예외) → use(이벤트).
@@ -58,7 +60,9 @@ async function* nothing(): AsyncGenerator<AdminSseEvent> { yield* []; }
 export async function withTurn<T>(o: TurnOpts, s: { id: string; ended_at: string | null }, text: string, use: (events: AsyncGenerator<AdminSseEvent>) => Promise<T>): Promise<T> {
   const { db } = o, token = crypto.randomUUID();
   if (s.ended_at) throw new ApiFail('session_ended', 'session has ended');
-  const deadline = AbortSignal.timeout(o.timeoutMs);
+  // 그림 몫은 기한과 같은 순간에 같은 방식으로 시작한다: 벽시계 계산 없이 같은 기준점. 몫이 0 이하면 처음부터 끊긴 signal.
+  const deadline = AbortSignal.timeout(o.timeoutMs), allowance = Math.min(DRAWING_BUDGET_MS, o.timeoutMs - 30_000);
+  const cut = allowance > 0 ? AbortSignal.timeout(allowance) : AbortSignal.abort();
   const signal = AbortSignal.any([deadline, ...o.signal ? [o.signal] : []]);
   const gone = () => { if (signal.aborted) throw new ApiFail('provider_unavailable', deadline.aborted ? 'turn timed out' : 'client disconnected'); };
   gone();
@@ -82,7 +86,7 @@ export async function withTurn<T>(o: TurnOpts, s: { id: string; ended_at: string
     if (c.ended_at) throw new ApiFail('session_ended', 'session has ended');
     const turn_count = c.turns.filter(t => t.speaker === 'teacher').length;
     if (!END_SESSION_RE.test(text.trim()) && turn_count >= o.maxTurns) throw new ApiFail('turn_limit_reached', 'turn limit reached', { turn_count, turn_limit: o.maxTurns });
-    return await use(stream({ ...o, signal }, s.id, token, c, text, done));
+    return await use(stream({ ...o, signal, cut }, s.id, token, c, text, done));
   } finally {
     if (!done.settled) await releaseTurn(o, s.id, token);   // 실패해도 남은 잡기는 claim_turn 이 timeout_ms 뒤 고아로 본다
   }
@@ -106,18 +110,22 @@ async function record(o: TurnOpts, id: string, token: string, args: Record<strin
   if (released === null) return { ok: 'unknown' };
   if (released) return { ok: false, message: 'turn failed' };
   const c = await settle<{ ended_at: string | null; report: z.infer<typeof S.SessionReport> | null; turns: z.infer<typeof S.Turn>[] }>(
-    o.db.from('sessions').select('ended_at, report, turns(seq, speaker, text, leverage, object, trigger, created_at)').eq('id', id).order('seq', { referencedTable: 'turns' }).single());
+    o.db.from('sessions').select('ended_at, report, turns(seq, speaker, text, leverage, object, trigger, drawing, created_at)').eq('id', id).order('seq', { referencedTable: 'turns' }).single());
   if (c.error || !c.data) { o.log.error({ err: c.error }, 'turn outcome read failed'); return { ok: 'unknown' }; }
   if (ended) return c.data.ended_at ? { ok: true, report: c.data.report } : { ok: false, message: 'turn failed' };
   const mine = c.data.turns.filter(t => t.seq >= seq0 && t.seq < seq0 + n);
   return mine.length === n && mine[0].speaker === 'teacher' && mine[0].text === text ? { ok: true, turns: mine } : { ok: false, message: 'turn failed' };
 }
 
-/** Q3: ai_settings 를 턴마다 한 번 읽어 Bots. 턴은 세 역할만 쓴다(Unconfigured 면 턴은 기록하지 않는다). */
-async function liveBots(o: TurnOpts, live: Live, pass: (p: Provider) => Provider): Promise<Bots> {
+/** Q3: ai_settings 를 턴마다 한 번 읽어 Bots. 세 역할 중 하나라도 Unconfigured 면 턴은 기록하지 않는다. 그림 역할(#118)은 부른 쪽이 by 로 따로 푼다. */
+async function liveBots(o: TurnOpts, live: Live, pass: (p: Provider) => Provider): Promise<{ bots: Bots; by: Map<Role, AiRow> }> {
   const by = await readAiRows(o.db), bot = (role: Role) => resolveBot(by, role, live, o.log, pass);
-  return { student: bot('student'), analysis: bot('analysis'), mentor: bot('mentor') };
+  return { bots: { student: bot('student'), analysis: bot('analysis'), mentor: bot('mentor') }, by };
 }
+
+/** 그림 실패 로그(Q9): 고정 코드와 공급자·상태·종류만. 오류 객체·이름·공급자 메시지·발화·묘사·모델 응답은 넣지 않는다. */
+const drawingCodes = (f: DrawingFailure, cut: AbortSignal) => cut.aborted ? { code: 'timeout' } : f.reason === 'invalid_spec' ? { code: 'invalid_spec' }
+  : f.reason === 'provider' ? { provider: f.provider, code: f.code, status: f.status, kind: f.kind } : { code: 'unexpected' };
 
 /**
  * 실패 → SSE error(Q7). 기한은 오류 이름이 아니라 우리 signal 의 reason 으로 안다(어댑터 오류는 늘 AdapterError).
@@ -131,25 +139,43 @@ function failure(err: unknown, signal: AbortSignal): AdminSseEvent {
   return { type: 'error', code: 'provider_unavailable', message: 'turn failed', retryable: true };
 }
 
-async function* stream(o: TurnOpts & { signal: AbortSignal }, id: string, token: string, c: TurnContext, text: string, done: { settled: boolean }): AsyncGenerator<AdminSseEvent> {
-  const sc = c.scenario, history = c.turns, { signal } = o;
+async function* stream(o: TurnOpts & { signal: AbortSignal; cut: AbortSignal }, id: string, token: string, c: TurnContext, text: string, done: { settled: boolean }): AsyncGenerator<AdminSseEvent> {
+  const sc = c.scenario, history = c.turns, { signal, cut } = o;
   const tr = (lang: Lang) => sc.scenario_translations.find(t => t.lang === lang)!;
   const pass = (p: Provider): Provider => ({ ...p, complete: req => p.complete({ ...req, signal }) });   // F-24: 어댑터 호출마다 signal
   const mock = { provider: pass(mockProvider), model: 'mock', effort: null };
+  // 그림은 pass 와 달리 runTurn 의 signal(몫 cut + 취소)을 덮어쓰지 않고 턴 signal 과 합친다.
+  const passDraw = (p: Provider): Provider => ({ ...p, complete: req => p.complete({ ...req, signal: req.signal ? AbortSignal.any([signal, req.signal]) : signal }) });
+  const description = sc.internal.drawing.trim();
   const criteria = sc.classification.leverage.length ? sc.classification : null;
   const state = { mis: c.progress.mis, counts: c.counts, goalReached: c.goal_reached, takeOverCount: history.filter(t => t.trigger === S.TRIGGER.takingOver).length };
   const seq0 = (history.at(-1)?.seq ?? 0) + 1;
-  const pending: TurnCols[] = [{ seq: seq0, speaker: 'teacher', text, leverage: null, object: null, trigger: null }];
-  const add = (t: Pick<TurnCols, 'speaker' | 'text'> & Partial<TurnCols>) => pending.push({ leverage: null, object: null, trigger: null, ...t, seq: seq0 + pending.length });
+  const pending: TurnCols[] = [{ seq: seq0, speaker: 'teacher', text, leverage: null, object: null, trigger: null, drawing: null }];
+  const add = (t: Pick<TurnCols, 'speaker' | 'text'> & Partial<TurnCols>) => pending.push({ leverage: null, object: null, trigger: null, drawing: null, ...t, seq: seq0 + pending.length });
   try {
-    const bots = o.live ? await liveBots(o, o.live, pass) : { student: mock, analysis: mock, mentor: mock };
+    // 그림 역할이 없거나 풀리지 않으면 그림 없이 말로만(턴은 그대로). 몫이 다 지났는지는 runTurn 이 그림을 시작할 자리에서 본다(drawing_skipped). 로그는 요청 턴에서만.
+    let bots: Bots = { student: mock, analysis: mock, mentor: mock }, drawBot: BotCfg | null = null, skip: string | null = null;
+    if (!o.live) drawBot = description ? { provider: passDraw(mockProvider), model: 'mock', effort: null } : null;
+    else {
+      const l = await liveBots(o, o.live, pass);
+      bots = l.bots;
+      if (description) try { drawBot = resolveBot(l.by, 'drawing', o.live, o.log, passDraw); } catch (err) { skip = err instanceof Unconfigured ? err.code : 'unexpected'; }
+    }
+    const drawing = drawBot && { bot: drawBot, system: drawingPrompt(c.lang, o.templates), description, slug: sc.slug, signal: cut };
     for await (const ev of runTurn({ bots, compiled: sc.compiled_prompt ?? compileScenario(sc, tr(sc.lang), sc.lang, o.templates), criteria,
-      tr: tr(c.lang) as Translation, lang: c.lang, state, history, text })) {
-      if (ev.type === 'classification') { if (ev.cls) { Object.assign(pending[0], ev.cls); yield { type: 'classification', ...ev.cls }; } }
+      tr: tr(c.lang) as Translation, lang: c.lang, state, history, text, drawing })) {
+      if (ev.type === 'classification') {
+        if (ev.showDrawing && skip) o.log.warn({ role: 'drawing', code: skip }, 'turn drawing skipped');
+        if (ev.cls) { Object.assign(pending[0], ev.cls); yield { type: 'classification', ...ev.cls }; }
+      }
       else if (ev.type === 'student') { if (ev.final) add({ speaker: 'student', text: ev.text }); yield ev; }
+      // 학생 final 바로 뒤에 온다: 마지막 행이 이 턴의 학생 발화다.
+      else if (ev.type === 'drawing') { pending[pending.length - 1].drawing = ev.spec; yield ev; }
+      else if (ev.type === 'drawing_skipped') o.log.warn({ role: 'drawing', code: 'timeout' }, 'turn drawing skipped');
+      else if (ev.type === 'drawing_failed') o.log.warn({ role: 'drawing', ...drawingCodes(ev.failure, cut) }, 'turn drawing failed');
       else if (ev.type === 'trigger') { add({ speaker: 'mentor', text: '', trigger: ev.trigger }); yield ev; }
       else if (ev.type === 'mentor') { if (ev.final) pending[pending.length - 1].text = ev.text; yield ev; }
-      else {
+      else if (ev.type === 'done') {
         signal.throwIfAborted();   // 기한(잡은 순간부터)·끊김 뒤에는 기록하지 않는다
         const at = o.now().toISOString(), turns = ev.ended ? [] : pending;
         const report = ev.ended ? sessionReport(sc.classification.leverage, history, c.goal_reached, ev.summary ?? null) : null;

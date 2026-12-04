@@ -3,6 +3,7 @@
 import * as S from '@remath/shared';
 import { HELP_LINE, TXT } from '@remath/shared/engine';
 import gabriel from '@remath/seed/scenarios/gabriel.json';
+import { SEED_DRAWINGS } from '@remath/shared/drawing-fixtures';
 import { describe, expect, it } from 'vitest';
 import { ApiError, type AdminApi, type AdminSseEvent, type Api } from '../types.ts';
 import { ADMIN_PW, describeMock, mockTarget, T0, target, type Target } from '../seam.ts';
@@ -161,6 +162,36 @@ describe('A-3 turn pipeline through sendTurn', () => {
     expect(TXT.ko.reached).toContain(student(evs));
     const st = pick(evs, 'state')!;
     expect([st.counts['Taking Over'], st.goal_reached, st.last_trigger]).toEqual([1, true, 3]);
+  });
+});
+
+// #118: a request to see the drawing shows it with the student's words and keeps it on the student row (reload, history, admin detail).
+describe('drawing on request through sendTurn (#118)', () => {
+  const ASK = '그림으로 보여 줄래?';
+  it('a request turn sends drawing after the student final; the spec is on the stored student row', async () => {
+    const env = await setup();
+    const sid = (await env.admin.startSession({ scenario_id: env.ids.gabriel })).session.id;
+    const [evs] = await replay(env.admin, sid, [ASK], S.AdminSseEvent);
+    const types = evs.map(e => e.type);
+    expect(types.slice(types.indexOf('drawing') - 1, types.indexOf('drawing') + 1)).toEqual(['student', 'drawing']);
+    expect(types.filter(x => x === 'drawing')).toHaveLength(1);
+    expect(types.at(-1)).toBe('done');
+    expect(pick(evs, 'drawing')!.spec).toEqual(SEED_DRAWINGS.gabriel);
+    const done = pick(evs, 'done') as Extract<Ev, { type: 'done'; ended: false }>;
+    expect(done.turns.map(t => [t.speaker, t.drawing])).toEqual([['teacher', null], ['student', SEED_DRAWINGS.gabriel]]);
+    expect((await env.admin.getSession(sid)).turns.map(t => t.drawing)).toEqual([null, null, SEED_DRAWINGS.gabriel]);
+    expect((await env.admin.getAdminSession(sid)).turns.at(-1)!.drawing).toEqual(SEED_DRAWINGS.gabriel);
+  });
+  it('a question about the drawing, or a request in a scenario without criteria (hajun): no drawing', async () => {
+    const env = await setup();
+    const g = (await env.admin.startSession({ scenario_id: env.ids.gabriel })).session.id;
+    const [q] = await replay(env.admin, g, ['그림은 어떻게 그렸어?'], S.AdminSseEvent);
+    expect(pick(q, 'drawing')).toBeUndefined();
+    await env.admin.endSession(g);
+    const h = (await env.admin.startSession({ scenario_id: env.ids.hajun })).session.id;
+    const [r] = await replay(env.admin, h, [ASK], S.AdminSseEvent);
+    expect(pick(r, 'drawing')).toBeUndefined();
+    expect((await env.admin.getSession(h)).turns.every(t => t.drawing === null)).toBe(true);
   });
 });
 

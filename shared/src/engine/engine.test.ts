@@ -209,3 +209,16 @@ describe('greeting-only scanner (#100)', () => {
     expect(isGreetingOnly('Hi, my name is Kim.', 'en', 'Hajun')).toBe(false);
   });
 });
+
+// #118: a request to see the drawing adds one line after the turn directive; without it the block is unchanged.
+describe('runtimeBlock drawing line (#118)', () => {
+  const s0 = st([1, 0, 0]), dir = { kind: 'correction', text: 'c' } as const;
+  for (const [lang, head] of [['ko', '그림: '], ['en', 'Drawing: ']] as const) {
+    it(`${lang}: true appends one drawing line; false or omitted is the block as before`, () => {
+      const plain = runtimeBlock(s0, dir, lang), withLine = runtimeBlock(s0, dir, lang, true);
+      expect(runtimeBlock(s0, dir, lang, false)).toBe(plain);
+      expect(withLine.startsWith(plain)).toBe(true);
+      expect(withLine.slice(plain.length)).toMatch(new RegExp(`^${head}[^\\n]+\\n$`));
+    });
+  }
+});

@@ -26,10 +26,11 @@ function parseDrawing(text: string): DrawingSpec | string {
 /** failure 는 drawing 이 null 일 때만 null 이 아니다. */
 export type DrawingResult = { drawing: DrawingSpec; failure: null } | { drawing: null; failure: DrawingFailure };
 
+/** conversation(#118 턴): 최근 대화. 없으면(미리보기) 묘사만 보낸다. */
 export async function generateDrawing(p: {
-  bot: BotCfg; system: string; description: string; slug: string | null; signal?: AbortSignal;
+  bot: BotCfg; system: string; description: string; slug: string | null; conversation?: string; signal?: AbortSignal;
 }): Promise<DrawingResult> {
-  const { bot } = p, first: Message = { role: 'user', content: `[DRAWING]\n${p.description}` };
+  const { bot } = p, first: Message = { role: 'user', content: `[DRAWING]\n${p.description}${p.conversation ? `\n\n[CONVERSATION]\n${p.conversation}` : ''}` };
   const ask = async (messages: Message[]) => (await collect(bot.provider.complete({
     system: p.system, messages, model: bot.model, ...bot.effort ? { effort: bot.effort } : {}, maxOutputTokens: DRAWING_MAX_OUTPUT_TOKENS,
     signal: p.signal, context: { role: 'drawing', slug: p.slug },

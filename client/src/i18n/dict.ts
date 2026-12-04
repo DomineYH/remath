@@ -109,6 +109,7 @@ export const dict = {
   spTeacher: { ko: '예비교사', en: 'Teacher' },
   spStudent: { ko: '학생', en: 'Student' },
   spMentor: { ko: '멘토', en: 'Mentor' },
+  studentDrawingAlt: { ko: n => `${n}의 그림`, en: n => `${n}’s drawing` },
   // 관리자
   subnavAria: { ko: '관리자 메뉴', en: 'Admin menu' },
   tabScen: { ko: '시나리오', en: 'Scenarios' },

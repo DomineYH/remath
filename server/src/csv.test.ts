@@ -21,6 +21,7 @@ async function mockWithSessions() {
   const s1 = await t.startSession({ scenario_id: ids.gabriel });
   await say(t, s1.session.id, '왜 그렇게 생각했어, "정말"?\n둘째 줄');
   await say(t, s1.session.id, '그럼 다시,\r\n해 볼까?');
+  await say(t, s1.session.id, '그림으로 보여 줄래?');   // 학생 행에 그림(#118)
   await t.endSession(s1.session.id);
   const noah = m.store.db.scenarios.find(s => s.id === ids.noah)!;
   noah.lang = 'en';   // noah 는 en 판으로 시작한 세션
@@ -52,6 +53,18 @@ describe('CSV generator = mock csv() byte for byte (T-1 c, G-26)', () => {
     expect(rows.flatMap(r => r.turns).some(t => /\n/.test(t.text) && /"/.test(t.text))).toBe(true);
     for (const size of [1, 2, 100]) expect(await bytes(csv(pages(rows, size)))).toEqual(want);   // 쪽 경계와 무관
   });
+  it('the last column is drawing: "Y" on the row that showed a drawing, empty otherwise; no spec JSON (#118)', async () => {
+    const { m } = await mockWithSessions();
+    const rows = asDbRows(m.store.db), text = Buffer.from(await bytes(csv(pages(rows, 100)))).toString('utf8');
+    expect(text.replace(/^\uFEFF/, '').split('\r\n')[0]).toBe('session_id,started_at,nickname,scenario,lang,seq,speaker,text,leverage,object,trigger,drawing');
+    const turns = rows.flatMap(r => r.turns), shown = turns.filter(t => t.drawing);
+    expect(shown.map(t => t.speaker)).toEqual(['student']);
+    // 한 행(발화)은 drawing 칸으로 끝난다. 칸 안의 줄바꿈은 따옴표 안이라 ,"Y" / ,"" 로 끝나지 않는다.
+    expect(text.match(/,"Y"(?=\r\n|$)/g)).toHaveLength(1);
+    expect(text.match(/,""(?=\r\n|$)/g)).toHaveLength(turns.length - 1);
+    expect(text).toMatch(new RegExp(`,"${shown[0].seq}","student",[^\r]*,"Y"(\r\n|$)`));
+    expect(text).not.toContain('shapes');
+  });
   it('no sessions → BOM + header only, like the mock', async () => {
     const m = mockTarget(), admin = m.api('admin');
     await admin.adminLogin({ nickname: 'admin', password: ADMIN_PW });
@@ -63,8 +76,8 @@ describe('admin projections = mock (E-19, D-16)', () => {
   it('sessionRow and the AdminSessionDetail state match the mock for the same rows', async () => {
     const { m, admin: a, sids } = await mockWithSessions(), admin = a as unknown as AdminApi;   // createApi('admin') 이 좁히는 타입
     // 마지막 트리거가 중간 행에 있다(목 발화에는 멘토 행이 없어 직접 넣는다)
-    m.store.db.turns.push({ session_id: sids[0], seq: 99, speaker: 'mentor', text: 'm', leverage: null, object: null, trigger: 2, created_at: tick() },
-      { session_id: sids[0], seq: 100, speaker: 'student', text: 's', leverage: null, object: null, trigger: null, created_at: tick() });
+    m.store.db.turns.push({ session_id: sids[0], seq: 99, speaker: 'mentor', text: 'm', leverage: null, object: null, trigger: 2, drawing: null, created_at: tick() },
+      { session_id: sids[0], seq: 100, speaker: 'student', text: 's', leverage: null, object: null, trigger: null, drawing: null, created_at: tick() });
     const rows = asDbRows(m.store.db);
     expect(rows.map(sessionRow)).toEqual(await admin.listAdminSessions({}));
     for (const sid of sids) {

@@ -96,9 +96,9 @@ async function setup(o: { sessions?: number; fail?: (table: string, n: number) =
     const id = crypto.randomUUID(), started_at = new Date(Date.parse(T0) + 1000 * Math.floor(i / 2)).toISOString().replace('Z', '+00:00');
     t.sessions.push({ id, user_id: i % 3 ? KIM : LEE, scenario_id: i % 2 ? GAB : NOAH, lang: i % 4 < 2 ? 'ko' : 'en', started_at, ended_at: null,
       goal_reached: i % 5 === 0, report: null, progress: { mis: [i % 3, 0] }, counts: { Eliciting: i }, turn_started_at: null });
-    t.turns.push({ session_id: id, seq: 2, speaker: 'teacher', text: `t${i} "q"\r\nx`, leverage: 'Eliciting', object: null, trigger: null, created_at: started_at },
-      { session_id: id, seq: 1, speaker: 'student', text: 'hi', leverage: null, object: null, trigger: null, created_at: started_at },
-      { session_id: id, seq: 3, speaker: 'mentor', text: 'm', leverage: null, object: null, trigger: i % 3 === 0 ? 2 : null, created_at: started_at });
+    t.turns.push({ session_id: id, seq: 2, speaker: 'teacher', text: `t${i} "q"\r\nx`, leverage: 'Eliciting', object: null, trigger: null, drawing: null, created_at: started_at },
+      { session_id: id, seq: 1, speaker: 'student', text: 'hi', leverage: null, object: null, trigger: null, drawing: null, created_at: started_at },
+      { session_id: id, seq: 3, speaker: 'mentor', text: 'm', leverage: null, object: null, trigger: i % 3 === 0 ? 2 : null, drawing: null, created_at: started_at });
   }
   const app = await buildApp({ db: fakeDb(t, calls, o.fail, o.maxRows), config: o.config ?? config, now: () => new Date(T0), ...o.providersFor && { providersFor: o.providersFor } });
   const req = (method: string, url: string, payload?: unknown, cookies: Record<string, string> = { remath_admin: 'adm' }) =>
@@ -177,7 +177,7 @@ describe('GET /api/admin/sessions.csv (G-26)', () => {
     expect(r.headers['content-disposition']).toBe('attachment; filename="sessions.csv"');
     expect([...r.rawPayload.subarray(0, 3)]).toEqual([0xef, 0xbb, 0xbf]);
     const body = r.rawPayload.toString('utf8').slice(1);
-    expect(body.startsWith('session_id,started_at,nickname,scenario,lang,seq,speaker,text,leverage,object,trigger\r\n"')).toBe(true);
+    expect(body.startsWith('session_id,started_at,nickname,scenario,lang,seq,speaker,text,leverage,object,trigger,drawing\r\n"')).toBe(true);
     expect(body.endsWith('\r\n')).toBe(false);
     const ids = body.split('\r\n').slice(1).filter(l => l.startsWith('"')).map(l => l.slice(1, 37));
     expect(ids).toEqual(s.newest().flatMap(x => [x.id, x.id, x.id]));
@@ -189,7 +189,7 @@ describe('GET /api/admin/sessions.csv (G-26)', () => {
     expect(lee.split('\r\n').filter(l => /^"[0-9a-f-]{36}"/.test(l)).map(l => l.slice(1, 37)))
       .toEqual(s.newest().filter(x => x.user_id === LEE && x.scenario_id === NOAH).flatMap(x => [x.id, x.id, x.id]));
     expect((await s.req('GET', `/api/admin/sessions.csv?scenario_id=${crypto.randomUUID()}`)).rawPayload.toString('utf8'))
-      .toBe('﻿session_id,started_at,nickname,scenario,lang,seq,speaker,text,leverage,object,trigger');
+      .toBe('﻿session_id,started_at,nickname,scenario,lang,seq,speaker,text,leverage,object,trigger,drawing');
     expect((await s.req('GET', '/api/admin/sessions.csv?user_id=nope')).statusCode).toBe(400);
   });
   it('a failing first page is a normal 500 error body, not a broken CSV', async () => {

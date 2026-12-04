@@ -29,14 +29,16 @@ describe('nickname and password rules (PRD 9)', () => {
 });
 
 describe('SSE events', () => {
-  const turn = { seq: 2, speaker: 'teacher', text: '왜 그렇게 생각했어?', leverage: 'Eliciting', object: null, trigger: null, created_at: now };
+  const turn = { seq: 2, speaker: 'teacher', text: '왜 그렇게 생각했어?', leverage: 'Eliciting', object: null, trigger: null, drawing: null, created_at: now };
+  const spec = { v: 1, w: 200, h: 100, shapes: [{ kind: 'rect', x: 10, y: 10, w: 50, h: 30, fill: 'gray' }] };
   const report = { total: 5, reached: true, verdict: 'clean', rows: [{ name: 'Eliciting', desc: '', count: 5, turns: [{ seq: 2, text: '…' }] }], summary: null };
   const samples = [
     { type: 'classification', leverage: 'Eliciting', object: null },
     { type: 'student', text: '음…', final: false },
+    { type: 'drawing', spec },
     { type: 'trigger', trigger: 2 },
     { type: 'mentor', text: '이렇게 물어보세요', final: true },
-    { type: 'done', ended: false, turns: [turn] },
+    { type: 'done', ended: false, turns: [turn, { ...turn, seq: 3, speaker: 'student', leverage: null, drawing: spec }] },
     { type: 'done', ended: true, report },
     { type: 'done', ended: true, report: null },
     { type: 'error', code: 'provider_unavailable', message: 'upstream 503', retryable: true },
@@ -46,6 +48,8 @@ describe('SSE events', () => {
   it('teacher union accepts the samples and rejects malformed done', () => {
     for (const ev of samples) expect(S.SseEvent.safeParse(ev).success, JSON.stringify(ev)).toBe(true);
     expect(S.SseEvent.safeParse({ type: 'done', ended: true, turns: [] }).success).toBe(false);
+    expect(S.SseEvent.safeParse({ type: 'drawing', spec: { ...spec, v: 2 } }).success).toBe(false);
+    expect(S.Turn.safeParse({ ...turn, drawing: undefined }).success).toBe(false);   // 열은 늘 있다: 그림이 없으면 null(#118)
   });
   it('state event is admin-only (ticket 15)', () => {
     expect(S.SseEvent.safeParse(state).success).toBe(false);

@@ -1,5 +1,6 @@
 // 연습 세션 (D-15·D-16·G-34): 학생 선택·시작·턴·종료·기록·CSV. 세션 경로는 이 인스턴스의 실(realm) 로그인으로 행동한다.
 // 턴은 공유 runTurn + mockProvider 를 그대로 돌린다(#24).
+import { drawingPrompt } from '@remath/prompts';
 import * as S from '@remath/shared';
 import { END_SESSION_RE, mockProvider, runTurn, sessionReport, type SessionState } from '@remath/shared/engine';
 import type { z } from 'zod';
@@ -9,14 +10,14 @@ import type { Projection } from './projection.ts';
 import type { SessionRow, TurnRow, UserRow } from './store.ts';
 
 export function sessions(c: Ctx, p: Projection) {
-  const { db, o, now, uuid, save, who, turnLimit } = c;
+  const { db, o, now, uuid, save, who, turnLimit, templates } = c;
   const { groupsOf, tr, compile, scenario, turnsOf, teacherCount, sessionRow, detail } = p;
   /** 남의 세션은 있는지도 알리지 않는다(404). */
   const sessionOf = (id: string) => { const u = who(o.realm); return db.sessions.find(s => s.id === id && s.user_id === u.id) ?? fail('not_found'); };
   const current = (u: UserRow) => db.sessions.find(s => s.user_id === u.id && !s.ended_at);
-  const addTurn = (s: SessionRow, t: Pick<TurnRow, 'speaker' | 'text'> & Partial<Pick<TurnRow, 'leverage' | 'object' | 'trigger'>>) => {
+  const addTurn = (s: SessionRow, t: Pick<TurnRow, 'speaker' | 'text'> & Partial<Pick<TurnRow, 'leverage' | 'object' | 'trigger' | 'drawing'>>) => {
     const row: TurnRow = { session_id: s.id, seq: turnsOf(s.id).length + 1, speaker: t.speaker, text: t.text,
-      leverage: t.leverage ?? null, object: t.object ?? null, trigger: t.trigger ?? null, created_at: now() };
+      leverage: t.leverage ?? null, object: t.object ?? null, trigger: t.trigger ?? null, drawing: t.drawing ?? null, created_at: now() };
     db.turns.push(row); const { session_id: _, ...out } = row; return out;
   };
   const start = (scenario_id: string) => {
@@ -44,17 +45,19 @@ export function sessions(c: Ctx, p: Projection) {
     const history = turnsOf(s.id), turn_count = teacherCount(history);
     if (!END_SESSION_RE.test(text.trim()) && turn_count >= turnLimit) fail('turn_limit_reached', 'turn limit reached', { turn_count, turn_limit: turnLimit });   // END SESSION 은 상한 앞(D-15)
     const sc = scenario(s.scenario_id), t = sc.translations[s.lang], criteria = sc.classification.leverage.length ? sc.classification : null;
+    const description = sc.internal.drawing.trim(), drawing = description ? { bot: bots.student, system: drawingPrompt(s.lang, templates), description, slug: sc.slug } : null;
     const state: SessionState = { mis: s.progress.mis, counts: s.counts, goalReached: s.goal_reached, takeOverCount: history.filter(h => h.trigger === S.TRIGGER.takingOver).length };
     const pending: Parameters<typeof addTurn>[1][] = [{ speaker: 'teacher', text }];
     s.turn_started_at = now(); save();
     // ponytail: TURN_TIMEOUT_MS 는 흉내 내지 않는다(D-15). finally 가 항상 지우고, 새로고침으로 남은 고아 플래그는 Store 로드가 지운다.
     try {
-      for await (const ev of runTurn({ bots, compiled: sc.compiled_prompt ?? compile(sc), criteria, tr: t, lang: s.lang, state, history, text })) {
+      for await (const ev of runTurn({ bots, compiled: sc.compiled_prompt ?? compile(sc), criteria, tr: t, lang: s.lang, state, history, text, drawing })) {
         if (ev.type === 'classification') { if (ev.cls) { Object.assign(pending[0], ev.cls); yield { type: 'classification', ...ev.cls }; } }
         else if (ev.type === 'student') { if (ev.final) pending.push({ speaker: 'student', text: ev.text }); yield ev; }
+        else if (ev.type === 'drawing') { pending[pending.length - 1].drawing = ev.spec; yield ev; }   // 학생 final 바로 뒤(#118)
         else if (ev.type === 'trigger') { pending.push({ speaker: 'mentor', text: '', trigger: ev.trigger }); yield ev; }
         else if (ev.type === 'mentor') { pending[pending.length - 1].text = ev.text; yield ev; }
-        else {
+        else if (ev.type === 'done') {
           const at = now();
           s.updated_at = at;
           if (ev.ended) { s.ended_at = at; s.report = sessionReport(sc.classification.leverage, history, s.goal_reached, ev.summary ?? null); }
@@ -85,9 +88,9 @@ export function sessions(c: Ctx, p: Projection) {
     const q = (v: unknown) => `"${String(v ?? '').replace(/"/g, '""')}"`;
     const body = rows.flatMap(s => {
       const r = sessionRow(s);
-      return turnsOf(s.id).map(t => [s.id, s.started_at, r.nickname, r.scenario_name, s.lang, t.seq, t.speaker, t.text, t.leverage, t.object, t.trigger].map(q).join(','));
+      return turnsOf(s.id).map(t => [s.id, s.started_at, r.nickname, r.scenario_name, s.lang, t.seq, t.speaker, t.text, t.leverage, t.object, t.trigger, t.drawing ? 'Y' : ''].map(q).join(','));
     });
-    return '﻿' + ['session_id,started_at,nickname,scenario,lang,seq,speaker,text,leverage,object,trigger', ...body].join('\r\n');
+    return '﻿' + ['session_id,started_at,nickname,scenario,lang,seq,speaker,text,leverage,object,trigger,drawing', ...body].join('\r\n');
   };
 
   return {
