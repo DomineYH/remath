@@ -6,7 +6,7 @@ import { describe, expect, it, vi } from 'vitest';
 import type { z } from 'zod';
 import { sse } from '../../client/src/api/http.ts';
 import { AdapterError, mockProvider, type CompleteRequest } from '@remath/shared/engine';
-import { SEED_DRAWINGS } from '../../shared/src/drawing/fixtures.ts';
+import { SEED_DRAWINGS } from '@remath/shared/drawing-fixtures';
 import { buildApp } from './app.ts';
 import { loadConfig } from './config.ts';
 import type { Db } from './db.ts';
