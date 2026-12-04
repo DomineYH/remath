@@ -19,6 +19,12 @@ describe('withDefaultElicit', () => {
     expect(d.translations.ko.elicit).toEqual(['음… 저는 제 그림대로 생각했어요.', '0.65가 더 길다고 답함.']);
     expect(d.translations.en.elicit).toEqual([]);
   });
+  it('leaves situation and student_solution \'\' on both editions: no public text is filled at save (#110)', () => {
+    for (const lang of ['ko', 'en'] as const) {
+      const d = withDefaultElicit(draft(lang, '- 잘못된 결론: 0.65가 더 길다.'));
+      for (const t of [d.translations.ko, d.translations.en]) expect([t.situation, t.student_solution], lang).toEqual(['', '']);
+    }
+  });
   it('keeps a non-empty elicit as it is', () => {
     const d = draft('ko', '- x');
     d.translations.ko.elicit = ['제 답이 맞아요.'];

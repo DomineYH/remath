@@ -234,3 +234,63 @@ test('drawing preview: the seeded 가브리엘 shows its drawing; a new scenario
   await preview.click();
   await expect(picture).toContainText('MOCK');
 });
+
+// #110: step 2 has the two public texts (shown to teachers). "Fill draft" fills only the empty ones of the active edition from the
+// one-line intro and the initial solution; a language switch copies them, and an edition with only a public text is not blank.
+test('public texts: labels and hint, fill draft fills only empty fields, language switch and blank check include them, fill example', async ({ page }) => {
+  await adminLogin(page);
+  await page.getByRole('button', { name: '＋ New scenario' }).click();
+  const steps = page.getByRole('navigation', { name: 'Wizard steps' }).getByRole('button');
+  const situation = page.getByLabel('Teaching situation'), solution = page.getByLabel("Student's solution");
+  const fill = page.getByRole('button', { name: 'Fill draft' }), notice = page.locator('.notice.info');
+  await page.locator('#f-desc').fill('A 4th grader who compares decimals with a ruler');
+  await steps.nth(1).click();
+  await expect(situation).toHaveValue('');
+  await expect(solution).toHaveValue('');
+  await expect(page.locator('.field').filter({ has: situation }).locator('.hint')).toContainText('Teachers see this');
+  await expect(page.locator('.field').filter({ has: solution }).locator('.hint')).toContainText('Teachers see this');
+  await expect(page.locator('.panel .lead')).toContainText('Fill draft');
+
+  // fill draft: the written situation stays, the empty solution takes the trimmed baseline with its lines
+  await page.locator('#f-baseline').fill('\n- Wrote "7" and "65" on the ruler.\n- Answer: 0.65 m is longer.\n');
+  await situation.fill('My own situation');
+  await fill.click();
+  await expect(situation).toHaveValue('My own situation');
+  await expect(solution).toHaveValue('- Wrote "7" and "65" on the ruler.\n- Answer: 0.65 m is longer.');
+  await solution.fill('Edited solution');
+  await situation.fill('   ');
+  await fill.click();
+  await expect(situation).toHaveValue('A 4th grader who compares decimals with a ruler');
+  await expect(solution).toHaveValue('Edited solution');
+
+  // a switch to the blank English edition copies both fields
+  const lang = page.getByRole('group', { name: 'Bot language' });
+  await lang.getByRole('button', { name: 'English' }).click();
+  await expect(notice).toContainText('was copied over');
+  await expect(situation).toHaveValue('A 4th grader who compares decimals with a ruler');
+  await expect(solution).toHaveValue('Edited solution');
+
+  // blank check: a new scenario whose Korean edition has only a situation is not blank, so it is kept on the way back
+  await page.goto('/admin/scenarios/new');
+  await steps.nth(1).click();
+  await situation.fill('상황만');
+  await lang.getByRole('button', { name: 'English' }).click();
+  await expect(situation).toHaveValue('상황만');
+  await situation.fill('Situation only');
+  await lang.getByRole('button', { name: '한국어' }).click();
+  await expect(notice).not.toContainText('copied');
+  await expect(notice).toContainText('The saved English set is kept as well.');
+  await expect(situation).toHaveValue('상황만');
+
+  // fill example = the Seoyeon seed's public texts
+  await page.getByRole('button', { name: 'Fill example (Seoyeon)' }).click();
+  await expect(situation).toHaveValue(seoyeon.translations.ko.situation);
+  await expect(solution).toHaveValue(seoyeon.translations.ko.student_solution);
+
+  // the screen language switches the labels
+  await page.getByRole('group', { name: 'Interface language' }).getByRole('button', { name: '한' }).click();
+  await expect(page.getByLabel('수업 상황')).toHaveValue(seoyeon.translations.ko.situation);
+  await expect(page.getByLabel('학생의 풀이')).toHaveValue(seoyeon.translations.ko.student_solution);
+  await expect(page.getByRole('button', { name: '초안 채우기' })).toBeVisible();
+  await expect(page.locator('.field').filter({ has: page.getByLabel('학생의 풀이') }).locator('.hint')).toContainText('예비교사에게 보입니다');
+});

@@ -131,7 +131,9 @@
      "h": "8분의 1 조각이… 네 개랑 한 개… 세어 볼게요. 하나, 둘, 셋…",
      "c": "8분의 1 조각이 다 해서 다섯 개예요! 그러니까… 5/8?"
     }
-   ]
+   ],
+   "situation": "초등학교 4학년 가브리엘이 아래 문제를 혼자 풀었습니다. 가브리엘과 일대일로 이야기하며 어떻게 생각했는지 알아보세요.",
+   "student_solution": "팝타르트 4개를 각각 4조각으로 잘라 친구마다 2/4씩 주었습니다.\n마지막 1개는 8조각으로 잘라 친구마다 1/8씩 주었습니다.\n답: \"2/4와 1/8\""
   },
   "en": {
    "name": "Gabriel",
@@ -170,7 +172,9 @@
      "h": "Eighth pieces… four and one… let me count. One, two, three…",
      "c": "There's five eighth pieces in all! So… 5/8?"
     }
-   ]
+   ],
+   "situation": "Gabriel, a 4th grader, has just solved the problem below on his own. Talk with him one-on-one and find out how he was thinking.",
+   "student_solution": "Cut each of 4 Pop-Tarts into 4 pieces and gave each friend 2/4.\nCut the last one into 8 pieces and gave each friend 1/8.\nAnswer: \"2/4 and 1/8\""
   }
  }
 }

@@ -42,3 +42,30 @@ describe('sample scenarios: greet has no first answer (#67)', () => {
     }
   }
 });
+
+// #110: the public texts teachers see. student_solution keeps the student's steps and stated answer from baseline, never the observer's
+// diagnosis, the goal or the progression rule; situation sets the scene without restating the problem or the belief.
+const DIAGNOSIS = /잘못된|오개념|믿음|믿는|못함|모름|도달점|misconception|believes|fails to|goal/i;
+const lines = (s: string) => s.split('\n').map(x => x.trim().replace(/^-\s*/, '')).filter(Boolean);
+
+describe('sample scenarios: public texts (#110)', () => {
+  for (const [slug, json] of SAMPLES) {
+    const s = ScenarioInput.parse(json);
+    const internalLines = [...lines(s.internal.goal), ...lines(s.internal.prog), ...lines(s.internal.never), ...lines(s.internal.reasoning), ...s.internal.misconceptions.map(m => m.text)];
+    for (const lang of ['ko', 'en'] as const) {
+      const t = s.translations[lang];
+      it(`${slug} ${lang}: situation and student_solution are written`, () => {
+        expect(t.situation.trim()).not.toBe('');
+        expect(t.student_solution.trim()).not.toBe('');
+      });
+      it(`${slug} ${lang}: student_solution has no diagnosis, goal, progression or other internal line`, () => {
+        expect(t.student_solution).not.toMatch(DIAGNOSIS);
+        for (const l of internalLines) expect(t.student_solution, l).not.toContain(l);
+      });
+      it(`${slug} ${lang}: situation has no diagnosis and does not repeat the problem`, () => {
+        expect(t.situation).not.toMatch(DIAGNOSIS);
+        expect(t.situation).not.toContain(t.problem);
+      });
+    }
+  }
+});

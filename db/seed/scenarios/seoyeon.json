@@ -131,7 +131,9 @@
      "h": "자에 찍어요? 0.7은… 1에 가깝고… 0.65는… 어, 0.7보다 조금 앞인가?",
      "c": "수직선에 찍어 보니까 0.65가 0.7보다 왼쪽에 있어요! 0.7이 더 커요."
     }
-   ]
+   ],
+   "situation": "초등학교 5학년 서연이가 아래 문제를 혼자 풀었습니다. 서연이와 일대일로 이야기하며 어떻게 생각했는지 알아보세요.",
+   "student_solution": "자 그림에 \"7\"과 \"65\"를 적었습니다.\n답: \"65가 7보다 크니까 0.65 m가 더 길어요.\""
   },
   "en": {
    "name": "Seoyeon",
@@ -170,7 +172,9 @@
      "h": "Mark it on a ruler? 0.7 is… close to 1… and 0.65 is… a little before 0.7?",
      "c": "On the number line 0.65 is to the left of 0.7! So 0.7 is bigger."
     }
-   ]
+   ],
+   "situation": "Seoyeon, a 5th grader, has just solved the problem below on her own. Talk with her one-on-one and find out how she was thinking.",
+   "student_solution": "Wrote \"7\" and \"65\" on a ruler drawing.\nAnswer: \"65 is bigger than 7, so 0.65 m is longer.\""
   }
  }
 }

@@ -21,7 +21,7 @@ const SPEC = {
   groups: 'id name created_at updated_at',
   group_members: 'group_id user_id created_at',
   scenarios: 'id slug status lang student_prefix mentor_prefix grade internal:json classification:json compiled_prompt:json created_at updated_at',
-  scenario_translations: 'id scenario_id lang name description problem chars greet aha t1 t2 t3 confused:json elicit:json misconceptions:json created_at updated_at',
+  scenario_translations: 'id scenario_id lang name description problem chars greet aha t1 t2 t3 confused:json elicit:json misconceptions:json created_at updated_at situation student_solution',
   group_scenarios: 'group_id scenario_id created_at',
   sessions: 'id user_id scenario_id lang started_at ended_at goal_reached:bool counts:json progress:json report:json turn_started_at created_at updated_at turn_claim',
   turns: 'id session_id seq:int speaker text leverage object trigger:int created_at updated_at drawing:json',
@@ -30,8 +30,8 @@ const SPEC = {
 };
 export const TABLES: Record<string, { name: string; type: Type }[]> = Object.fromEntries(Object.entries(SPEC).map(([t, cols]) =>
   [t, cols.split(' ').map(c => { const [name, type = 'text'] = c.split(':'); return { name, type: type as Type }; })]));
-/** 첫 운영 백업 뒤에 더해진 nullable 열: 그 전 백업에는 없고, 복구하면 NULL 이다(cli/restore.ts). */
-export const OPTIONAL: Record<string, string[]> = { turns: ['drawing'] };
+/** 첫 운영 백업 뒤에 더해진 열: 그 전 백업에는 없고, 복구하면 열 기본값이다(cli/restore.ts). drawing 은 NULL, situation·student_solution 은 ''. */
+export const OPTIONAL: Record<string, string[]> = { turns: ['drawing'], scenario_translations: ['situation', 'student_solution'] };
 // 페이지 순서 = 기본 키(없으면 offset 페이지가 요청마다 다른 행을 줄 수 있다).
 const KEYS: Record<string, string[]> = { group_members: ['group_id', 'user_id'], group_scenarios: ['group_id', 'scenario_id'], ai_settings: ['role'] };
 

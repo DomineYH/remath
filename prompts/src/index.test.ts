@@ -1,6 +1,9 @@
 // C-1: the two language editions of every template share {{KEY}} sets and A)–H) section letters (review c7). F-29~F-31: compileScenario.
 import gabriel from '@remath/seed/scenarios/gabriel.json';
 import hajun from '@remath/seed/scenarios/hajun.json';
+import jiwoo from '@remath/seed/scenarios/jiwoo.json';
+import noah from '@remath/seed/scenarios/noah.json';
+import seoyeon from '@remath/seed/scenarios/seoyeon.json';
 import { DRAWING_COLORS, DRAWING_LIMITS } from '@remath/shared';
 import { describe, expect, it } from 'vitest';
 import { checkTemplates, compileScenario, drawingPrompt, TEMPLATES } from './index.ts';
@@ -36,6 +39,21 @@ describe('compileScenario', () => {
     const t = { master: { ko: '{{STUDENT_NAME}}', en: '' }, analysis: { ko: 'A', en: '' }, mentor: { ko: 'M {{MENTOR_PREFIX}}', en: '' }, drawing: { ko: '', en: '' } };
     expect(compileScenario(gabriel, gabriel.translations.ko, 'ko', t)).toEqual({ student: '가브리엘', analysis: 'A', mentor: 'M (MENTOR_PREFIX 미입력)' });
   });
+});
+
+// #110: situation and student_solution are for teachers only; no prompt reads them.
+describe('compileScenario ignores the public texts (#110)', () => {
+  for (const [slug, s] of Object.entries({ gabriel, hajun, jiwoo, noah, seoyeon })) {
+    for (const lang of ['ko', 'en'] as const) {
+      it(`${slug} ${lang}: the same prompts with the seed texts, with markers and with both blank`, () => {
+        const tr = s.translations[lang], none = { ...tr, situation: '', student_solution: '' };
+        const marked = { ...tr, situation: 'SITUATION-MARKER', student_solution: 'SOLUTION-MARKER' };
+        const blank = compileScenario(s, none, lang, TEMPLATES);
+        expect(compileScenario(s, tr, lang, TEMPLATES)).toEqual(blank);
+        expect(compileScenario(s, marked, lang, TEMPLATES)).toEqual(blank);
+      });
+    }
+  }
 });
 
 describe('drawingPrompt (#117)', () => {

@@ -131,7 +131,9 @@
      "h": "반 컵이요? 3/4은… 4칸 중에 2칸이 반이니까… 반보다 많아요. 3/6은 6칸 중 3칸이니까 딱 반이고요.",
      "c": "반보다 많은 거랑 딱 반을 합치면… 반 두 개보다 많으니까… 한 컵보다 많아져요!"
     }
-   ]
+   ],
+   "situation": "초등학교 3학년 지우가 아래 문제를 혼자 풀었습니다. 지우와 일대일로 이야기하며 어떻게 생각했는지 알아보세요.",
+   "student_solution": "4칸 중 3칸, 6칸 중 3칸을 색칠한 네모 두 개를 그렸습니다.\n색칠한 칸 3+3=6, 전체 칸 4+6=10으로 6/10을 만들었습니다.\n답: \"1컵보다 적어요.\""
   },
   "en": {
    "name": "Jiwoo",
@@ -170,7 +172,9 @@
      "h": "Half a cup? 3/4… 2 parts out of 4 is half, so it's more than half. 3/6 is 3 out of 6, so exactly half.",
      "c": "More than half plus exactly half… that's more than two halves… so it's more than one cup!"
     }
-   ]
+   ],
+   "situation": "Jiwoo, a 3rd grader, has just solved the problem below on her own. Talk with her one-on-one and find out how she was thinking.",
+   "student_solution": "Drew two rectangles: 3 of 4 parts shaded, and 3 of 6 parts shaded.\nAdded the shaded parts, 3+3=6, and all the parts, 4+6=10, to get 6/10.\nAnswer: \"Less than 1 cup.\""
   }
  }
 }

@@ -26,7 +26,7 @@ const DATA: Record<string, Row[]> = {
     { id: u(20), slug: 'draft', status: 'draft', lang: 'ko', student_prefix: '🙂', mentor_prefix: '', grade: '3', internal: '{"a":[1,"둘",{"b":null}],"t":"x\\ty\\\\z"}', classification: '{"leverage":[],"object":[]}', compiled_prompt: null, created_at: T1, updated_at: T3 },
     { id: u(21), slug: 'pub', status: 'published', lang: 'en', student_prefix: '', mentor_prefix: '', grade: '', internal: '{}', classification: '{"leverage":["a"],"object":["b"]}', compiled_prompt: '{"student":"s\\n","analysis":null,"mentor":"m"}', created_at: T2, updated_at: T2 },
   ],
-  scenario_translations: [{ id: u(30), scenario_id: u(21), lang: 'en', name: TRICKY, description: '', problem: 'p', chars: '', greet: 'hi', aha: '', t1: '', t2: '', t3: '', confused: '["?"]', elicit: '[]', misconceptions: '[{"id":1,"text":"x"}]', created_at: T1, updated_at: T1 }],
+  scenario_translations: [{ id: u(30), scenario_id: u(21), lang: 'en', name: TRICKY, description: '', problem: 'p', chars: '', greet: 'hi', aha: '', t1: '', t2: '', t3: '', confused: '["?"]', elicit: '[]', misconceptions: '[{"id":1,"text":"x"}]', created_at: T1, updated_at: T1, situation: TRICKY, student_solution: '풀이\n답: 6/10' }],
   group_scenarios: [{ group_id: u(10), scenario_id: u(21), created_at: T3 }],
   sessions: [
     { id: u(40), user_id: u(2), scenario_id: u(21), lang: 'en', started_at: T1, ended_at: T3, goal_reached: 1, counts: '{"a":2}', progress: '{"mis":[0,2]}', report: '{"summary":"한글\\n"}', turn_started_at: null, created_at: T1, updated_at: T3, turn_claim: null },
@@ -46,15 +46,16 @@ const DATA: Record<string, Row[]> = {
     { id: u(61), actor_id: null, action: 'admin.reset', target: null, meta: '{}', created_at: T3 },
   ],
 };
+const PUBLIC_TEXTS = ['situation', 'student_solution'];
 const TEN = ['users', 'groups', 'group_members', 'scenarios', 'scenario_translations', 'group_scenarios', 'sessions', 'turns', 'ai_settings', 'audit_log'];
 
 /** backup.ts 와 같은 모양의 SQLite 파일. */
-function sqliteFile(data: Record<string, Row[]>, skip: { table?: string; col?: string } = {}) {
+function sqliteFile(data: Record<string, Row[]>, skip: { table?: string; cols?: string[] } = {}) {
   const file = join(mkdtempSync(join(tmpdir(), 'restore-test-')), 'remath-20261028.sqlite');
   const sq = new Database(file);
   for (const [t, cols] of Object.entries(TABLES)) {
-    if (t === skip.table && !skip.col) continue;
-    const keep = cols.filter(c => !(t === skip.table && c.name === skip.col));
+    if (t === skip.table && !skip.cols) continue;
+    const keep = cols.filter(c => !(t === skip.table && skip.cols?.includes(c.name)));
     sq.exec(`create table "${t}" (${keep.map(c => `"${c.name}" ${c.type === 'int' || c.type === 'bool' ? 'INTEGER' : 'TEXT'}`).join(', ')})`);
     const ins = sq.prepare(`insert into "${t}" values (${keep.map(() => '?').join(', ')})`);
     for (const r of data[t] ?? []) ins.run(keep.map(c => r[c.name] ?? null));
@@ -97,10 +98,13 @@ describe('backup file checks (before any project is created)', () => {
     expect(() => backupCounts(join(dir, 'nope.sqlite'))).toThrow();
     expect(() => backupCounts(join(dir, 'junk.sqlite'))).toThrow(/not a readable SQLite backup/);
     expect(() => backupCounts(sqliteFile(DATA, { table: 'turns' }))).toThrow(/table turns is missing/);
-    expect(() => backupCounts(sqliteFile(DATA, { table: 'sessions', col: 'turn_claim' }))).toThrow(/sessions\.turn_claim is missing/);
+    expect(() => backupCounts(sqliteFile(DATA, { table: 'sessions', cols: ['turn_claim'] }))).toThrow(/sessions\.turn_claim is missing/);
   });
   it('accepts a backup made before 0008 (no turns.drawing, #118)', () => {
-    expect(backupCounts(sqliteFile(DATA, { table: 'turns', col: 'drawing' })).turns).toBe(3);
+    expect(backupCounts(sqliteFile(DATA, { table: 'turns', cols: ['drawing'] })).turns).toBe(3);
+  });
+  it('accepts a backup made before 0009 (no scenario_translations.situation / student_solution, #110)', () => {
+    expect(backupCounts(sqliteFile(DATA, { table: 'scenario_translations', cols: PUBLIC_TEXTS })).scenario_translations).toBe(1);
   });
 });
 
@@ -126,6 +130,7 @@ describe('restore into a migrated database (PGlite, 0001~)', () => {
   it('every row round-trips exactly (JSON values, timestamps, uuids, nulls, booleans, tricky text); no auth_sessions; key_ciphertext null', async () => {
     await apply(restoreSteps(sqliteFile(DATA)));
     for (const t of TEN) expect(sortRows(await all(t)), t).toEqual(sortRows(expected(t)));
+    expect(await all('scenario_translations')).toMatchObject([{ situation: TRICKY, student_solution: '풀이\n답: 6/10' }]);
     expect((await pg.query('select count(*)::int n from auth_sessions')).rows).toEqual([{ n: 0 }]);
     expect((await pg.query('select count(*)::int n from ai_settings where key_ciphertext is not null')).rows).toEqual([{ n: 0 }]);
     expect((await pg.query(`select version from schema_migrations order by 1`)).rows.length).toBeGreaterThan(0);   // 마이그레이션 기록은 그대로
@@ -143,8 +148,13 @@ describe('restore into a migrated database (PGlite, 0001~)', () => {
   });
 
   it('a backup made before 0008 (no turns.drawing) restores every turn with drawing NULL (#118)', async () => {
-    await apply(restoreSteps(sqliteFile(DATA, { table: 'turns', col: 'drawing' })));
+    await apply(restoreSteps(sqliteFile(DATA, { table: 'turns', cols: ['drawing'] })));
     expect(sortRows(await all('turns'))).toEqual(sortRows(expected('turns').map(r => ({ ...r, drawing: null }))));
+  });
+
+  it('a backup made before 0009 restores every translation row with situation and student_solution \'\' (the column default, #110)', async () => {
+    await apply(restoreSteps(sqliteFile(DATA, { table: 'scenario_translations', cols: PUBLIC_TEXTS })));
+    expect(sortRows(await all('scenario_translations'))).toEqual(sortRows(expected('scenario_translations').map(r => ({ ...r, situation: '', student_solution: '' }))));
   });
 
   it('there are no sequences or identity columns to move forward', async () => {
