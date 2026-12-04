@@ -1,17 +1,16 @@
 // @vitest-environment jsdom
 // #110: the scenario brief panel shows the saved public texts (teaching situation, then the problem; the student's solution
 // only when written), keeps their line breaks, opens on the first visit and remembers being closed under remath.ui.brief.
+import gabriel from '@remath/seed/scenarios/gabriel.json';
 import { cleanup, fireEvent, render, screen } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { LangProvider } from '../i18n/index.tsx';
 import { ScenarioBrief } from './ScenarioBrief.tsx';
 
-const PROBLEM = '8 friends want to share 5 Pop-Tarts equally. How much should each friend get?';
-const SITUATION = 'Gabriel, a 4th grader, has just solved the problem below on his own. Talk with him one-on-one and find out how he was thinking.';
-const SOLUTION = 'Cut each of 4 Pop-Tarts into 4 pieces and gave each friend 2/4.\nCut the last one into 8 pieces and gave each friend 1/8.\nAnswer: "2/4 and 1/8"';
+const { problem: PROBLEM, situation: SITUATION, student_solution: SOLUTION } = gabriel.translations.en;
 
-const mount = (situation: string, student_solution: string) =>
-  render(<LangProvider><ScenarioBrief situation={situation} problem={PROBLEM} student_solution={student_solution} /></LangProvider>);
+const mount = (situation: string, student_solution: string, problem = PROBLEM) =>
+  render(<LangProvider><ScenarioBrief situation={situation} problem={problem} student_solution={student_solution} /></LangProvider>);
 const details = () => document.querySelector('details.brief') as HTMLDetailsElement;
 const section = (name: string) => screen.queryByRole('region', { name });
 
@@ -19,14 +18,18 @@ beforeEach(() => localStorage.clear());
 afterEach(cleanup);
 
 describe('ScenarioBrief content (#110)', () => {
-  it('shows the situation and the problem under Teaching situation, the solution under Student’s solution, the problem once', () => {
-    mount(SITUATION, SOLUTION);
-    expect(section('Teaching situation')!.textContent).toContain(SITUATION);
-    expect(section('Teaching situation')!.textContent).toContain(PROBLEM);
-    expect(screen.getAllByText(PROBLEM)).toHaveLength(1);
-    const solution = section('Student’s solution')!.querySelector('.brief-text')!;
-    expect(solution.textContent).toBe(SOLUTION);
-  });
+  for (const lang of ['ko', 'en'] as const) {
+    it(`gabriel ${lang}: the saved situation and the problem under Teaching situation, the solution with its line breaks under Student’s solution, the problem once`, () => {
+      const tr = gabriel.translations[lang];
+      mount(tr.situation, tr.student_solution, tr.problem);
+      const situation = section('Teaching situation')!;
+      expect(situation.querySelector('.brief-text')!.textContent).toBe(tr.situation);
+      expect(situation.textContent).toContain(tr.problem);
+      expect(screen.getAllByText(tr.problem)).toHaveLength(1);
+      expect(tr.student_solution).toContain('\n');
+      expect(section('Student’s solution')!.querySelector('.brief-text')!.textContent).toBe(tr.student_solution);
+    });
+  }
 
   it('both texts blank: only the problem, and no Student’s solution section in the DOM', () => {
     mount('', '');
