@@ -16,7 +16,7 @@ test('AI settings: key → provider → model → effort; save keeps only the ma
   await page.getByRole('navigation', { name: 'Admin menu' }).getByRole('link', { name: 'AI settings' }).click();
   await expect(page).toHaveURL('/admin/ai');
   const tiles = page.locator('.ai-tile');
-  await expect(tiles).toHaveText([/Student bot.*Not set.*Key needed/, /Mentor bot.*Not set/, /Analysis bot.*Not set/]);
+  await expect(tiles).toHaveText([/Student bot.*Not set.*Key needed/, /Mentor bot.*Not set/, /Analysis bot.*Not set/, /Drawing bot.*Not set/]);
 
   const student = page.getByRole('article').filter({ has: page.getByRole('heading', { name: 'Student bot' }) });
   const key = student.getByLabel('Enter API key');

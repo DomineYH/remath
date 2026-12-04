@@ -25,6 +25,8 @@ export const PROBE_MAX_OUTPUT_TOKENS = 16;
 /** 프로브 프롬프트. 응답·로그·감사 어디에도 싣지 않는다. */
 const PROBE_SYSTEM = 'Reply with the single word OK.';
 
+const DRAWING_DEFAULT: Setting = { role: 'drawing', key_source: 'own', provider: null, key_masked: null, key_added_at: null, model: null, effort: null };
+
 /** 목 updateAi 의 규칙(순수). rows = 이 역할 + 이 역할의 키를 함께 쓰던 역할(공급자가 따라 바뀐다). */
 export function updateAi(ai: Settings, role: string, b: z.infer<typeof S.AiRoleInput>, providers: z.infer<typeof S.ProvidersFile>, now: string) {
   const r = S.AiRoleSetting.shape.role.safeParse(role), key = b.api_key?.trim();
@@ -46,8 +48,9 @@ export function updateAi(ai: Settings, role: string, b: z.infer<typeof S.AiRoleI
 
 export function adminAiHandlers({ db, config, now, providersFor }: Deps): Handlers {
   const secret = config.env.MOCK_LLM === '0' ? config.env.KEY_VAULT_SECRET! : null;
-  const settings = async () =>
-    Object.fromEntries((must(await db.from('ai_settings').select(AI_COLS)) as Setting[]).map(r => [r.role, r])) as Settings;
+  // drawing 행이 없는 DB(#117 이전 백업을 복원)는 기본값으로 읽는다. 첫 저장의 upsert 가 행을 만든다.
+  const settings = async () => ({ drawing: DRAWING_DEFAULT,
+    ...Object.fromEntries((must(await db.from('ai_settings').select(AI_COLS)) as Setting[]).map(r => [r.role, r])) }) as Settings;
   return {
     'GET /api/admin/ai': settings,
     /** 바뀌는 행들은 upsert 한 문장(= 한 트랜잭션)으로. 응답은 DB 가 돌려준 행(이후 GET 과 같은 시각 표기). */

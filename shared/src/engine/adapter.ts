@@ -4,7 +4,7 @@ import type { Trigger } from '../leverage.ts';
 
 export type ProviderId = 'openai' | 'anthropic' | 'gemini' | 'mock';
 export type Lang = 'ko' | 'en';
-export type Role = 'student' | 'analysis' | 'mentor';
+export type Role = 'student' | 'analysis' | 'mentor' | 'drawing';
 
 /** 3사 허용값의 합집합. 모델별 허용 여부는 providers.json 으로 AI 설정 저장 시 검증하고, 어댑터는 그대로 보낸다(조사 티켓 3). 생략 = 공급자 기본값. */
 export type Effort = 'none' | 'minimal' | 'low' | 'medium' | 'high' | 'xhigh' | 'max';

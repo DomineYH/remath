@@ -61,7 +61,7 @@ export interface Api {
   getAdminSession(id: string): Promise<T<typeof S.SessionDetail>>;
   downloadSessionsCsv(query: T<typeof S.SessionFilter>): Promise<Blob>;   // 바이트 그대로(BOM 보존) → <a download>. text() 는 BOM 을 벗긴다
   getAiSettings(): Promise<T<typeof S.AiSettings>>;
-  updateAiRole(role: 'student' | 'mentor' | 'analysis', body: T<typeof S.AiRoleInput>): Promise<T<typeof S.AiRoleSetting>>;
+  updateAiRole(role: T<typeof S.AiRole>, body: T<typeof S.AiRoleInput>): Promise<T<typeof S.AiRoleSetting>>;
   getProviders(): Promise<T<typeof S.ProvidersFile>>;   // providers.json 그대로(티켓 18)
 }
 

@@ -25,7 +25,7 @@ export function admin(c: Ctx, p: Projection, { addTeacher, setPassword }: Pick<R
     audit(db, now(), { actor_id: a.id, action, target: g.id, meta: { name: g.name, member_count: g.member_ids.length, scenario_count: g.scenario_ids.length } });
 
   const providersFile = S.ProvidersFile.parse(providers);
-  const updateAi = (role: 'student' | 'mentor' | 'analysis', b: z.infer<typeof S.AiRoleInput>) => {
+  const updateAi = (role: z.infer<typeof S.AiRole>, b: z.infer<typeof S.AiRoleInput>) => {
     const a = who('admin'), cur = db.ai[role] ?? fail('not_found'), key = b.api_key?.trim();
     if (key && b.key_source !== 'own') fail('validation_failed', 'api_key is only for key_source=own');
     if (b.key_source === role) fail('validation_failed', 'a role cannot share its own key');

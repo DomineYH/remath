@@ -173,15 +173,17 @@ export const ProviderEntry = z.object({
   models: z.array(ProviderModel).nonempty(),
 }).refine(p => p.models.filter(m => m.recommended).length <= 1 && p.models.every(m => m.efforts.every(e => p.efforts.includes(e))));
 export const ProvidersFile = z.object({ openai: ProviderEntry, anthropic: ProviderEntry, gemini: ProviderEntry }); // 키 = Provider enum, 3사 모두 필수
+export const AiRole = z.enum(['student', 'mentor', 'analysis', 'drawing']);
+export const AiKeySource = z.enum(['own', ...AiRole.options]);
 export const AiRoleSetting = z.object({
-  role: z.enum(['student', 'mentor', 'analysis']), key_source: z.enum(['own', 'student', 'mentor', 'analysis']),
+  role: AiRole, key_source: AiKeySource,
   provider: Provider.nullable(), key_masked: z.string().nullable(), key_added_at: Iso.nullable(),   // AI-3: 마스킹만. 원문·암호문 없음
   model: z.string().nullable(), effort: Effort.nullable(),
 });
-export const AiSettings = z.object({ student: AiRoleSetting, mentor: AiRoleSetting, analysis: AiRoleSetting });
+export const AiSettings = z.object({ student: AiRoleSetting, mentor: AiRoleSetting, analysis: AiRoleSetting, drawing: AiRoleSetting });
 /** 3단계 구현. api_key 는 key_source='own' 일 때만, 생략하면 기존 키 유지. */
 export const AiRoleInput = z.object({
-  key_source: z.enum(['own', 'student', 'mentor', 'analysis']), api_key: z.string().min(8).optional(),
+  key_source: AiKeySource, api_key: z.string().min(8).optional(),
   model: z.string().min(1), effort: Effort.nullable(),
 });
 
