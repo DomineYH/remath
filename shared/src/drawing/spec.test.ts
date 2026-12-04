@@ -1,6 +1,7 @@
 // #116: the DrawingSpec contract — what a student drawing may contain before the client draws it.
 import { describe, expect, it } from 'vitest';
-import { DrawingSpec } from '@remath/shared';
+import { DrawingSpec, type DrawingShape } from '@remath/shared';
+import { SEED_DRAWINGS } from '@remath/shared/drawing-fixtures';
 
 const REQUIRED = [
   { kind: 'rect', x: 10, y: 10, w: 50, h: 30 },
@@ -23,6 +24,13 @@ const spec = (shapes: unknown[], over: Record<string, unknown> = {}) => ({ v: 1,
 const ok = (input: unknown) => DrawingSpec.safeParse(input).success;
 const shape = (s: Record<string, unknown>) => ok(spec([s]));
 const base = (kind: string) => REQUIRED.find(s => s.kind === kind)!;
+
+type Slug = keyof typeof SEED_DRAWINGS;
+const SLUGS: Slug[] = ['gabriel', 'hajun', 'jiwoo', 'noah', 'seoyeon'];
+const of = <K extends DrawingShape['kind']>(slug: Slug, kind: K) =>
+  SEED_DRAWINGS[slug].shapes.filter((s): s is Extract<DrawingShape, { kind: K }> => s.kind === kind);
+const labels = (slug: Slug) => of(slug, 'text').map(s => s.text).sort();
+const black = (s: { stroke?: string }) => (s.stroke ?? 'black') === 'black';
 
 describe('DrawingSpec contract (#116)', () => {
   it('S1 accepts one shape of every kind with required fields only', () => {
@@ -127,5 +135,64 @@ describe('DrawingSpec contract (#116)', () => {
       expect(shape({ ...base('circle'), r: n })).toBe(false);
       expect(ok(spec(REQUIRED, { w: n }))).toBe(false);
     }
+  });
+
+  it.each(SLUGS)('S12 the %s fixture parses', slug => {
+    expect(DrawingSpec.safeParse(SEED_DRAWINGS[slug]).error).toBeUndefined();
+  });
+
+  it('S13 gabriel: attempt 1 has 8 circles, 6 dotted, crossed out; attempt 2 has 8 circles labelled 2/4 and 1/8, bars in 4 and a last bar redrawn from 10 to 8', () => {
+    expect(of('gabriel', 'circle')).toHaveLength(16);
+    expect(of('gabriel', 'mark').filter(m => m.mark === 'dot')).toHaveLength(6);
+    expect(labels('gabriel')).toEqual([...Array(8).fill('1/8'), ...Array(8).fill('2/4')]);
+    const bars = of('gabriel', 'rect').sort((a, b) => a.y - b.y);
+    expect(bars).toHaveLength(5);
+    const inBar = (r: typeof bars[number]) => of('gabriel', 'line')
+      .filter(l => l.x1 === l.x2 && l.x1 > r.x && l.x1 < r.x + r.w && Math.min(l.y1, l.y2) >= r.y && Math.max(l.y1, l.y2) <= r.y + r.h);
+    expect(bars.slice(0, 4).map(r => inBar(r).length)).toEqual([3, 3, 3, 3]);
+    const last = inBar(bars[4]);
+    expect(last.filter(black)).toHaveLength(7);
+    expect(last.filter(l => l.stroke === 'gray')).toHaveLength(9);
+    expect(of('gabriel', 'mark').filter(m => m.mark === 'x')).toHaveLength(8 + 5);
+  });
+
+  it('S13 hajun: two circles in 4 and in 8, one slice shaded in each, labels 1/4, 1/8 and 8>4', () => {
+    expect(of('hajun', 'circle')).toHaveLength(2);
+    expect(of('hajun', 'line')).toHaveLength(2 + 4);
+    expect(of('hajun', 'wedge').map(w => w.to - w.from).sort()).toEqual([45, 90]);
+    expect(labels('hajun')).toEqual(['1/4', '1/8', '8>4']);
+  });
+
+  it('S13 jiwoo: a red rectangle in 4 with 3 shaded, a blue one in 6 with 3 shaded, and the 6/10 sum', () => {
+    for (const [color, parts] of [['red', 4], ['blue', 6]] as const) {
+      const rects = of('jiwoo', 'rect').filter(r => r.stroke === color);
+      expect(rects.filter(r => !r.fill)).toHaveLength(1);
+      expect(rects.filter(r => r.fill === color)).toHaveLength(3);
+      expect(of('jiwoo', 'line').filter(l => l.stroke === color)).toHaveLength(parts - 1);
+    }
+    expect(labels('jiwoo')).toEqual(['3+3=6', '3/4', '3/6', '4+6=10', '6/10']);
+  });
+
+  it('S13 noah: table A has 3 faces and 2 bars in 3, table B has 6 circles and 4 bars in 6, both shaded', () => {
+    const side = (x: number, a: boolean) => (x < 320) === a;
+    expect(labels('noah')).toEqual(['A', 'B']);
+    for (const [a, people, bars, dividers] of [[true, 3, 2, 4], [false, 6, 4, 20]] as const) {
+      expect(of('noah', 'circle').filter(c => side(c.cx, a))).toHaveLength(people);
+      const rects = of('noah', 'rect').filter(r => side(r.x, a));
+      expect(rects.filter(r => !r.fill)).toHaveLength(bars);
+      expect(rects.filter(r => r.fill).length).toBeGreaterThan(0);
+      expect(of('noah', 'line').filter(l => l.x1 === l.x2 && side(l.x1, a))).toHaveLength(dividers);
+    }
+    expect(of('noah', 'mark').filter(m => m.mark === 'dot' && side(m.x, true))).toHaveLength(3 * 2);
+  });
+
+  it('S13 seoyeon: one ruler with ticks, only 7 and 65 written on it, and 65 > 7 beside it', () => {
+    expect(of('seoyeon', 'rect')).toHaveLength(1);
+    expect(of('seoyeon', 'line')).toHaveLength(11);
+    expect(labels('seoyeon')).toEqual(['65', '65 > 7', '7']);
+  });
+
+  it('S14 fixture labels are language-neutral', () => {
+    for (const slug of SLUGS) for (const t of of(slug, 'text')) expect(t.text).toMatch(/^[0-9A-Za-z+=<>/. -]+$/);
   });
 });
