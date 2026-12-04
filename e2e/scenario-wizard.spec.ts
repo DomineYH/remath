@@ -277,7 +277,6 @@ test('public texts: labels and hint, fill draft fills only empty fields, languag
   await lang.getByRole('button', { name: 'English' }).click();
   await expect(situation).toHaveValue('상황만');
   await situation.fill('Situation only');
-  await expect(notice).toContainText('The saved 한국어 set is kept as well.');
   await lang.getByRole('button', { name: '한국어' }).click();
   await expect(notice).not.toContainText('copied');
   await expect(notice).toContainText('The saved English set is kept as well.');

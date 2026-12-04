@@ -31,7 +31,7 @@ const emptyDraft = (): Draft => {
   return { lang: 'ko', student_prefix: firstEmoji('student'), mentor_prefix: firstEmoji('mentor'), grade: '', internal: S.Internal.parse({ misconceptions: [{ text: '' }] }), classification: { leverage: [], object: [] }, translations: { ko: tr, en: structuredClone(tr) } };
 };
 /** 아직 아무것도 쓰지 않은 언어판인가: 언어 전환 때 현재 판을 옮겨 오는 기준(목업 동작). */
-const blank = (t: Tr) => ![t.name, t.description, t.problem, t.chars, t.greet, t.aha, t.t1, t.t2, t.t3, ...t.confused, ...t.misconceptions.flatMap(m => [m.kw, m.h, m.c])].some(Boolean);
+const blank = (t: Tr) => ![t.name, t.description, t.problem, t.chars, t.greet, t.aha, t.t1, t.t2, t.t3, t.situation, t.student_solution, ...t.confused, ...t.misconceptions.flatMap(m => [m.kw, m.h, m.c])].some(Boolean);
 /** 저장·판정 전 정리: 빈 혼란 대사 줄, 설명 없는 오개념(세 배열의 같은 자리), 이름 없는 분류 행을 버린다. */
 function cleanDraft(d: Draft): Draft {
   const keep = d.internal.misconceptions.map(m => !!m.text.trim());

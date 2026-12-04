@@ -10,6 +10,7 @@ import { CompiledPrompt } from './CompiledPrompt.tsx';
 import { DrawingPreview } from './DrawingPreview.tsx';
 import { Field } from './Field.tsx';
 import { Notice } from './Notice.tsx';
+import { fillPublicDraft } from '../publicDraft.ts';
 import { StatusChip } from './StatusChip.tsx';
 
 export type Draft = z.infer<typeof S.ScenarioInput>;
@@ -60,13 +61,16 @@ export function StepProfile({ e }: { e: Edit }) {
 
 /** slug = 불러온 시나리오의 것(목 미리보기가 시드 그림을 고른다). 새 시나리오는 없다. */
 export function StepProblem({ e, slug }: { e: Edit; slug?: string }) {
-  const t = useT(), { d, tr, setTr, setIn } = e;
+  const t = useT(), { d, tr, set, setTr, setIn } = e;
   return (
     <Panel title={t('s2t')} lead={t('s2l')}>
       <Text id="f-problem" area label={t('lProblem')} spine="MATH_PROBLEM" value={tr.problem} onChange={v => setTr({ problem: v })} />
       <Text id="f-baseline" area label={t('lBaseline')} spine="BASELINE_SOLUTION" placeholder={t('pBaseline')} value={d.internal.baseline} onChange={v => setIn({ baseline: v })} />
       <Text id="f-drawing" area label={t('lDrawing')} spine="DRAWING_DESCRIPTION" value={d.internal.drawing} onChange={v => setIn({ drawing: v })} />
       <DrawingPreview description={d.internal.drawing} lang={d.lang} slug={slug} />
+      <div><Button size="sm" onClick={() => set(fillPublicDraft(d))}>{t('fillDraft')}</Button></div>
+      <Text id="f-situation" area label={t('lSituation')} hint={t('hSituation')} value={tr.situation} onChange={v => setTr({ situation: v })} />
+      <Text id="f-solution" area label={t('lStudentSolution')} hint={t('hStudentSolution')} value={tr.student_solution} onChange={v => setTr({ student_solution: v })} />
     </Panel>
   );
 }
