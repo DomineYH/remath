@@ -189,7 +189,9 @@ describe('DrawingSpec contract (#116)', () => {
       expect(wholes).toHaveLength(bars);
       for (const r of wholes) {
         const shaded = rects.filter(s => s.fill && s.x >= r.x && s.x + s.w <= r.x + r.w && s.y >= r.y && s.y + s.h <= r.y + r.h);
-        expect(shaded.map(s => s.w)).toEqual([r.w / n]);
+        // 한 칸만, 막대의 높이 그대로: 왼쪽 변이 칸 경계(r.x + k·r.w/n) 위에 있다. 어느 칸이든 된다.
+        expect(shaded.map(s => ({ y: s.y, h: s.h, w: s.w }))).toEqual([{ y: r.y, h: r.h, w: r.w / n }]);
+        expect(Array.from({ length: n }, (_, k) => r.x + k * r.w / n)).toContain(shaded[0]?.x);
         expect(of('noah', 'line').filter(l => l.x1 === l.x2 && l.x1 > r.x && l.x1 < r.x + r.w
           && Math.min(l.y1, l.y2) >= r.y && Math.max(l.y1, l.y2) <= r.y + r.h)).toHaveLength(n - 1);
       }
