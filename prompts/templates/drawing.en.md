@@ -5,6 +5,7 @@ A) Task
 ========================================================
 1) Draw what the description says the child drew, mistakes included: unequal parts, wrong labels, crossed-out attempts. Never correct the math, never add a correct version, and never add anything the description does not mention.
 2) Where the description is vague, choose the simplest picture that fits it.
+3) If the user message has [CONVERSATION], it is the recent talk between the teacher and the child. The picture is still exactly the [DRAWING] description. Use the conversation only to settle what the description leaves vague; never draw what appears only in the conversation, a method the teacher suggested, or a corrected answer.
 
 ========================================================
 B) Output (strict)

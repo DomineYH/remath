@@ -52,3 +52,30 @@ describe('drawingPrompt (#117)', () => {
     expect(drawingPrompt('en', { ...TEMPLATES, drawing: { ko: '', en: '{{MAX_SHAPES}} / {{COLORS}}' } })).toBe(`200 / ${DRAWING_COLORS.join(', ')}`);
   });
 });
+
+// #118: the analysis bot also answers show_drawing (a request to see the drawing, not a question about it); the student's drawing is no longer
+// "described, not shown"; the drawing bot may get the recent talk as [CONVERSATION] but still draws the description.
+describe('drawing on request (#118)', () => {
+  const cases = {
+    ko: { request: '"그림으로 보여 줄래?"', question: '"그림은 어떻게 그렸어?"', old: '보여주지 않고' },
+    en: { request: '"Can you show me your drawing?"', question: '"How did you draw your picture?"', old: 'described, not shown' },
+  } as const;
+  for (const lang of ['ko', 'en'] as const) {
+    it(`T1 ${lang}: the compiled analysis prompt asks for show_drawing with a request example and a question-about-the-drawing example`, () => {
+      const a = compileScenario(gabriel, gabriel.translations[lang], lang, TEMPLATES).analysis!;
+      expect(a).toContain('[CLASSIFICATION]\n{\n  "leverage": "<');
+      expect(a).toMatch(/"object": "<[^>]+>",\n {2}"show_drawing": <true \| false>\n\}/);
+      const rule = a.slice(a.indexOf('"show_drawing" '));
+      expect(rule.split('\n').find(l => l.includes(cases[lang].request))).toMatch(/^- true/);
+      expect(rule.split('\n').find(l => l.includes(cases[lang].question))).toMatch(/^- false/);
+      expect(compileScenario(hajun, hajun.translations[lang], lang, TEMPLATES).analysis).toBeNull();
+    });
+    it(`T2 ${lang}: the student prompt no longer says the drawing is never shown`, () => {
+      expect(TEMPLATES.master[lang]).not.toContain(cases[lang].old);
+      expect(compileScenario(gabriel, gabriel.translations[lang], lang, TEMPLATES).student).toContain(gabriel.internal.drawing);
+    });
+    it(`T3 ${lang}: the drawing prompt explains [CONVERSATION]`, () => {
+      expect(drawingPrompt(lang, TEMPLATES)).toContain('[CONVERSATION]');
+    });
+  }
+});
