@@ -239,6 +239,32 @@ describe('drawing on request inside the turn (#118)', () => {
     await expect(events(turn(s.b, s.drawing))).rejects.toBe(boom);
     expect(s.seen.drawing[0].signal?.aborted).toBe(true);
   });
+  it('P11 a request whose drawing cutoff has already passed (before the turn or during analysis): drawing_skipped, no drawing call, no drawing line', async () => {
+    const before = AbortSignal.abort(), during = new AbortController();
+    const late: Provider = { ...mockProvider, async *complete(req) { during.abort(); yield* fixed(ask, []).complete(req); } };
+    for (const [signal, analysis] of [[before, undefined], [during.signal, late]] as const) {
+      const seen: CompleteRequest[] = [], s = setup();
+      const b = { ...s.b, student: { ...mock, provider: fixed('음…', seen) }, ...analysis ? { analysis: { ...mock, provider: analysis } } : {} };
+      const evs = await events(turn(b, { ...s.drawing, signal }));
+      expect(evs.map(e => e.type)).toEqual(['classification', 'drawing_skipped', 'student', 'student', 'trigger', 'mentor', 'mentor', 'done']);
+      expect(s.seen.drawing).toEqual([]);
+      expect(seen[0].system).not.toContain(drawLine.trim());
+    }
+  });
+  it('P12 a cutoff that has not passed: no drawing_skipped, and the drawing request is aborted when the cutoff fires', async () => {
+    const cut = new AbortController();
+    const hang = failing(req => { queueMicrotask(() => cut.abort()); return new Promise((_, rej) => req.signal!.addEventListener('abort', () => rej(req.signal!.reason))); });
+    const s = setup({ drawing: hang });
+    const evs = await events(turn(s.b, { ...s.drawing, signal: cut.signal }));
+    expect(evs.map(e => e.type)).toEqual(['classification', 'student', 'student', 'drawing_failed', 'trigger', 'mentor', 'mentor', 'done']);
+    expect(s.seen.drawing[0].signal?.aborted).toBe(true);
+  });
+  it('P13 a passed cutoff on a turn that is not a request, or a help turn: no drawing_skipped', async () => {
+    const s = setup({ analysis: renderClassification({ leverage: 'Eliciting', object: 'Diagram' }, false) });
+    expect((await events(turn(s.b, { ...s.drawing, signal: AbortSignal.abort() }, { text: '그림은 어떻게 그렸어?' }))).map(e => e.type)).not.toContain('drawing_skipped');
+    const h = setup();
+    expect((await events(turn(h.b, { ...h.drawing, signal: AbortSignal.abort() }, { text: '힌트 좀 줄래? 그림으로 보여 줘' }))).map(e => e.type)).not.toContain('drawing_skipped');
+  });
   it('P10 a non-boolean show_drawing is false and is not re-requested', async () => {
     const s = setup({ analysis: ask.replace('"show_drawing": true', '"show_drawing": "yes"') });
     const evs = await events(turn(s.b, s.drawing));

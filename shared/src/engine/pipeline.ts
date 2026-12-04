@@ -13,8 +13,8 @@ export interface Translation extends StudentLines { greet: string; chars: string
 /** 역할마다 공급자·모델·effort(Q21). effort null = 요청에서 생략(공급자 기본값). */
 export interface BotCfg { provider: Provider; model: string; effort: Effort | null }
 export interface Bots { student: BotCfg; analysis: BotCfg; mentor: BotCfg }
-/** #118 그림 역할: 설정되지 않았으면 부른 쪽이 null 로 넘긴다(그림 없이 말로만). */
-export interface DrawingInput { bot: BotCfg; system: string; description: string; slug: string | null }
+/** #118 그림 역할: 설정되지 않았으면 부른 쪽이 null 로 넘긴다(그림 없이 말로만). signal = 그림 몫: 시작할 때 이미 끊겼으면 그림 입력이 없는 것과 같다. */
+export interface DrawingInput { bot: BotCfg; system: string; description: string; slug: string | null; signal?: AbortSignal }
 
 export type TurnEvent =
   | { type: 'classification'; cls: Classification | null; showDrawing: boolean }
@@ -22,6 +22,8 @@ export type TurnEvent =
   | { type: 'drawing'; spec: DrawingSpec }
   // 엔진 전용: SSE 로 보내지 않는다. 로그는 부른 쪽이 남긴다(drawing.ts).
   | { type: 'drawing_failed'; failure: DrawingFailure }
+  // 엔진 전용: 요청 턴인데 그림을 시작할 때 몫(DrawingInput.signal)이 이미 끊겨 그림을 만들지 않았다.
+  | { type: 'drawing_skipped' }
   | { type: 'trigger'; trigger: Trigger }
   | { type: 'mentor'; text: string; final: boolean }
   | { type: 'done'; state: SessionState; ended: boolean; summary?: string };
@@ -85,8 +87,10 @@ export async function* runTurn(p: { bots: Bots; compiled: Compiled; criteria: Cr
   else {
     // 그림(#118)은 학생 호출과 함께 시작해 학생 final 뒤에 기다린다. generateDrawing 은 거부하지 않는다.
     // 학생 스트림이 던지거나 소비자가 떠나면 finally 가 진행 중인 그림 호출을 끊는다.
-    const d = showDrawing ? p.drawing : null, stop = new AbortController();
-    const pic = d ? generateDrawing({ ...d, conversation: recentLines(lang, history, text), signal: stop.signal }) : null;
+    const d = showDrawing && !p.drawing?.signal?.aborted ? p.drawing : null, stop = new AbortController();
+    if (showDrawing && p.drawing && !d) yield { type: 'drawing_skipped' };
+    const signal = d?.signal ? AbortSignal.any([d.signal, stop.signal]) : stop.signal;
+    const pic = d ? generateDrawing({ ...d, conversation: recentLines(lang, history, text), signal }) : null;
     try {
       const req = { system: compiled.student + runtimeBlock(j.state, j.directive, lang, !!d), messages: studentMessages(history, text), ...call(bots.student),
         context: { role: 'student' as const, lang, teacherText: text, leverage: cls?.leverage ?? null, directive: j.directive, goalReached: p.state.goalReached, lines: { greet: tr.greet, chars: tr.chars, elicit: tr.elicit, name: tr.name } } };
