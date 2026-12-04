@@ -4,6 +4,7 @@ import * as S from '@remath/shared';
 import { describe, expect, it } from 'vitest';
 import { ApiError, type Api } from '../types.ts';
 import { ADMIN_PW, describeMock, mockTarget, T0, target, type Target } from '../seam.ts';
+import { memoryStorage, seedDb, Store, STORAGE_KEY } from './store.ts';
 
 const PW = 'abcd1234';
 const HEADER = 'session_id,started_at,nickname,scenario,lang,seq,speaker,text,leverage,object,trigger';
@@ -127,6 +128,16 @@ describe('A-10 AI settings', () => {
 });
 
 describeMock('A-10 stored keys', () => {
+  it('a store saved before the drawing role loads with a default drawing role, which then saves (#117)', async () => {
+    const storage = memoryStorage(), old = seedDb(T0);
+    delete (old.ai as Partial<typeof old.ai>).drawing;
+    storage.setItem(STORAGE_KEY, JSON.stringify(old));
+    const { admin } = await setup(mockTarget({ now: ticking(), store: new Store(storage, () => seedDb(T0)) }));
+    const got = await admin.getAiSettings();
+    expect(S.AiSettings.parse(got)).toEqual(got);
+    expect(got.drawing).toEqual({ role: 'drawing', key_source: 'own', provider: null, key_masked: null, key_added_at: null, model: null, effort: null });
+    expect(await admin.updateAiRole('drawing', { key_source: 'own', api_key: ANT, model: 'claude-fable-5-1', effort: null })).toMatchObject({ provider: 'anthropic', key_masked: 'sk-ant-…WXYZ' });
+  });
   it('only the masked key and its date reach the store, never the key', async () => {
     const m = mockTarget({ now: ticking() }), { admin } = await setup(m);
     expect((await admin.updateAiRole('student', { key_source: 'own', api_key: ANT, model: 'claude-haiku-5-5', effort: 'low' })).key_added_at).toMatch(/^2026-10-28T/);

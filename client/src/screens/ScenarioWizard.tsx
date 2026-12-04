@@ -44,9 +44,9 @@ export function ScenarioWizard() {
   const t = useT(), me = useMe(), navigate = useNavigate(), { id } = useParams();
   const [d, setD] = useState<Draft | undefined>(() => (id ? undefined : emptyDraft())), [loadedName, setLoadedName] = useState(''), [published, setPublished] = useState(false), [savedId, setSavedId] = useState(id);
   const [step, setStep] = useState(0), [copied, setCopied] = useState(false), [confirmed, setConfirmed] = useState<(typeof MANUAL)[number][]>([]);
-  const [err, setErr] = useState<unknown>(), [busy, setBusy] = useState(false);
+  const [err, setErr] = useState<unknown>(), [busy, setBusy] = useState(false), [slug, setSlug] = useState<string>();
   useEffect(() => {
-    if (id) adminApi.getScenario(id).then(s => { setD(S.ScenarioInput.parse(s)); setLoadedName(s.translations[s.lang].name); setPublished(s.status === 'published'); }, setErr);
+    if (id) adminApi.getScenario(id).then(s => { setD(S.ScenarioInput.parse(s)); setLoadedName(s.translations[s.lang].name); setPublished(s.status === 'published'); setSlug(s.slug); }, setErr);
   }, [id]);
 
   /** 문자열 = 화면이 만든 문구(이름 필수), 그 밖 = ApiError → 사전 문구. */
@@ -105,7 +105,7 @@ export function ScenarioWizard() {
       <div className="wiz">
         <WizardSteps current={step} onSelect={setStep} />
         <div>
-          {[() => <StepProfile e={e} />, () => <StepProblem e={e} />, () => <StepReasoning e={e} />, () => <StepMentorTriggers e={e} />, () => <StepClassification e={e} />,
+          {[() => <StepProfile e={e} />, () => <StepProblem e={e} slug={slug} />, () => <StepReasoning e={e} />, () => <StepMentorTriggers e={e} />, () => <StepClassification e={e} />,
             () => <StepReview review={review} hasCls={clean.classification.leverage.length > 0} confirmed={confirmed} onConfirm={setConfirmed} />,
             () => <StepPreview compiled={compileScenario(clean, clean.translations[clean.lang], clean.lang, TEMPLATES)} auto={review.publishable} manual={confirmed.length === MANUAL.length} />][step]()}
           <ErrorLine message={errMsg} />

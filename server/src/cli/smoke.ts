@@ -37,7 +37,7 @@ export async function smoke(o: Opts): Promise<Check[]> {
     }
   } else {
     await count('admin user', 'users?select=id&role=eq.admin', 1);
-    await count('ai_settings', 'ai_settings?select=role', 3);
+    await count('ai_settings', 'ai_settings?select=role', 4);
   }
   if (o.samples) {
     // 샘플 slug 로 센다: 관리자가 만든 시나리오가 있어도 재배포 스모크가 깨지지 않게.

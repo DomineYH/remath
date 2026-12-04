@@ -1,9 +1,12 @@
-// 프롬프트 스파인(F-29~F-31, ADR-0001): 템플릿 6개 + 오버레이 주입 compileScenario + 두 판 구조 점검 checkTemplates(c7).
+// 프롬프트 스파인(F-29~F-31, ADR-0001): 템플릿 8개 + 오버레이 주입 compileScenario + 그림 챗봇 drawingPrompt(#117) + 두 판 구조 점검 checkTemplates(c7).
 // 템플릿은 주입받는다: 브라우저(목 API)는 아래 `?raw` 번들 TEMPLATES 를, 서버(2단계)는 같은 .md 파일을 디스크에서 읽어 넘긴다.
 import type { z } from 'zod';
+import { DRAWING_COLORS, DRAWING_LIMITS } from '@remath/shared';
 import type * as S from '@remath/shared';
 import analysisEn from '../templates/analysis.en.md?raw';
 import analysisKo from '../templates/analysis.ko.md?raw';
+import drawingEn from '../templates/drawing.en.md?raw';
+import drawingKo from '../templates/drawing.ko.md?raw';
 import masterEn from '../templates/master.en.md?raw';
 import masterKo from '../templates/master.ko.md?raw';
 import mentorEn from '../templates/mentor.en.md?raw';
@@ -11,9 +14,9 @@ import mentorKo from '../templates/mentor.ko.md?raw';
 
 type Lang = 'ko' | 'en';
 type Row = { name: string; desc?: string; ex?: string };
-const NAMES = ['master', 'analysis', 'mentor'] as const;
+const NAMES = ['master', 'analysis', 'mentor', 'drawing'] as const;
 export type Templates = Record<(typeof NAMES)[number], Record<Lang, string>>;
-export const TEMPLATES: Templates = { master: { ko: masterKo, en: masterEn }, analysis: { ko: analysisKo, en: analysisEn }, mentor: { ko: mentorKo, en: mentorEn } };
+export const TEMPLATES: Templates = { master: { ko: masterKo, en: masterEn }, analysis: { ko: analysisKo, en: analysisEn }, mentor: { ko: mentorKo, en: mentorEn }, drawing: { ko: drawingKo, en: drawingEn } };
 
 const LANG_RULE = {
   ko: '- 학생과 멘토의 모든 대사는 한국어로 작성합니다.\n- 학생은 해당 학년 아이의 자연스러운 한국어 구어체를 사용합니다.\n- [CLASSIFICATION] 블록의 키와 분류명은 정의된 그대로 유지합니다.',
@@ -67,4 +70,13 @@ export function compileScenario(s: Pick<z.infer<typeof S.ScenarioInput>, 'studen
     MENTOR_TRIGGERS: tr.name && T[lang].trig(tr.name, tr), LANG_RULE: LANG_RULE[lang],
   };
   return { student: fill(templates.master[lang], map, lang), analysis: lev.length ? fill(templates.analysis[lang], map, lang) : null, mentor: fill(templates.mentor[lang], map, lang) };
+}
+
+/** 그림 챗봇 system(#117). 시나리오 값은 없고 스펙의 한도·색(DRAWING_LIMITS·DRAWING_COLORS)만 채운다. 묘사는 사용자 메시지로 간다. */
+export function drawingPrompt(lang: Lang, templates: Templates): string {
+  const L = DRAWING_LIMITS, range = ([a, b]: readonly [number, number]) => `${a}–${b}`;
+  return fill(templates.drawing[lang], {
+    CANVAS_MIN: String(L.canvasMin), CANVAS_MAX: String(L.canvasMax), MAX_SHAPES: String(L.shapes), MAX_TEXT: String(L.text), COLORS: DRAWING_COLORS.join(', '),
+    SW_RANGE: range(L.sw), TEXT_SIZE_RANGE: range(L.size), MARK_SIZE_RANGE: range(L.mark),
+  }, lang);
 }

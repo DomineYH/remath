@@ -213,3 +213,24 @@ test('fill example → save draft → the group modal and the logs filter tell t
   await expect(options.filter({ hasText: /^서연 · scenario-[0-9a-f]{8}$/ })).toHaveCount(1);
   await expect(options.filter({ hasText: /^가브리엘$/ })).toHaveCount(1);
 });
+
+// #117: step 2 previews the drawing description. MOCK_LLM: a seeded scenario shows its fixture, a new one the "MOCK" placeholder.
+test('drawing preview: the seeded 가브리엘 shows its drawing; a new scenario shows the mock placeholder', async ({ page }) => {
+  await adminLogin(page);
+  const steps = page.getByRole('navigation', { name: 'Wizard steps' }).getByRole('button');
+  const preview = page.getByRole('button', { name: 'Preview drawing' });
+  const picture = page.getByRole('img', { name: 'Preview of the student’s drawing' });
+
+  await page.getByRole('article').filter({ has: page.getByRole('heading', { name: '가브리엘' }) }).getByRole('button', { name: 'Edit' }).click();
+  await steps.nth(1).click();
+  await preview.click();
+  await expect(picture.locator(':scope > *')).toHaveCount(85);
+  await expect(page.getByText('Not saved. Each press generates again, so the result can differ.')).toBeVisible();
+
+  await page.goto('/admin/scenarios/new');
+  await steps.nth(1).click();
+  await expect(preview).toBeDisabled();
+  await page.getByRole('button', { name: 'Fill example (Seoyeon)' }).click();
+  await preview.click();
+  await expect(picture).toContainText('MOCK');
+});

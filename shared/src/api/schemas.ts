@@ -2,6 +2,7 @@
 // 서버(Fastify + fastify-type-provider-zod)와 클라이언트(client/src/api/ HTTP·목 구현)가 같은 타입을 본다.
 // 키는 DB 컬럼과 같은 snake_case: scenarios_public 뷰의 컬럼 집합이 곧 예비교사 응답 타입이다(ADR-0003). 매핑 계층 없음.
 import { z } from 'zod';
+import { DrawingSpec } from '../drawing/spec.ts';
 import { TRIGGER } from '../leverage.ts';
 
 // ---- 공통 ---------------------------------------------------------------------
@@ -173,17 +174,25 @@ export const ProviderEntry = z.object({
   models: z.array(ProviderModel).nonempty(),
 }).refine(p => p.models.filter(m => m.recommended).length <= 1 && p.models.every(m => m.efforts.every(e => p.efforts.includes(e))));
 export const ProvidersFile = z.object({ openai: ProviderEntry, anthropic: ProviderEntry, gemini: ProviderEntry }); // 키 = Provider enum, 3사 모두 필수
+export const AiRole = z.enum(['student', 'mentor', 'analysis', 'drawing']);
+export const AiKeySource = z.enum(['own', ...AiRole.options]);
 export const AiRoleSetting = z.object({
-  role: z.enum(['student', 'mentor', 'analysis']), key_source: z.enum(['own', 'student', 'mentor', 'analysis']),
+  role: AiRole, key_source: AiKeySource,
   provider: Provider.nullable(), key_masked: z.string().nullable(), key_added_at: Iso.nullable(),   // AI-3: 마스킹만. 원문·암호문 없음
   model: z.string().nullable(), effort: Effort.nullable(),
 });
-export const AiSettings = z.object({ student: AiRoleSetting, mentor: AiRoleSetting, analysis: AiRoleSetting });
+export const AiSettings = z.object({ student: AiRoleSetting, mentor: AiRoleSetting, analysis: AiRoleSetting, drawing: AiRoleSetting });
 /** 3단계 구현. api_key 는 key_source='own' 일 때만, 생략하면 기존 키 유지. */
 export const AiRoleInput = z.object({
-  key_source: z.enum(['own', 'student', 'mentor', 'analysis']), api_key: z.string().min(8).optional(),
+  key_source: AiKeySource, api_key: z.string().min(8).optional(),
   model: z.string().min(1), effort: Effort.nullable(),
 });
+
+/** 미리보기 요청의 묘사 상한(앞뒤 공백 제외). 저장되는 묘사에는 걸지 않는다: 위자드가 넘는 묘사는 보내지 않고 안내한다. */
+export const DRAWING_DESCRIPTION_MAX = 2000;
+/** 그림 미리보기(#117): 저장하지 않는 묘사 → 스펙. slug 는 목 픽스처를 고르는 데만 쓴다. 생성 실패 = drawing null(오류 아님). */
+export const DrawingPreviewBody = z.object({ description: z.string().trim().min(1).max(DRAWING_DESCRIPTION_MAX), lang: Lang, slug: z.string().max(100).optional() });
+export const DrawingPreview = z.object({ drawing: DrawingSpec.nullable() });
 
 /** 키 접두어 → 공급자(D-20·G-37): sk-ant- 를 sk- 보다 먼저 본다. Gemini 는 AQ.(인증 키, 2026-05-28~, #64)·AIza. 인식 불가 = null(저장은 400). 화면의 KeyDetect 와 목이 같은 규칙을 쓴다. */
 export const detectProvider = (key: string): z.infer<typeof Provider> | null => {

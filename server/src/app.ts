@@ -13,6 +13,7 @@ import type { Db } from './db.ts';
 import { ApiFail } from './errors.ts';
 import type { ProvidersFor } from './providers/types.ts';
 import { adminAiHandlers } from './routes/admin-ai.ts';
+import { adminDrawingHandlers } from './routes/admin-drawing.ts';
 import { adminScenarioHandlers } from './routes/admin-scenarios.ts';
 import { adminSessionHandlers } from './routes/admin-sessions.ts';
 import { adminUserHandlers } from './routes/admin-users.ts';
@@ -50,7 +51,7 @@ export async function buildApp(d: Pick<Deps, 'db' | 'config'> & Partial<Deps>, o
   });
 
   const handlers: Handlers = { ...authHandlers(deps), ...sessionHandlers(deps), ...adminScenarioHandlers(deps), ...adminUserHandlers(deps),
-    ...adminSessionHandlers(deps), ...adminAiHandlers(deps) };
+    ...adminSessionHandlers(deps), ...adminAiHandlers(deps), ...adminDrawingHandlers(deps) };
   const table = new Set(routes.map(r => `${r.method} ${r.path}`));
   for (const k of Object.keys(handlers)) if (!table.has(k)) throw new Error(`handler ${k} is not in the route table`);
 

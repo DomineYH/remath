@@ -4,7 +4,7 @@ import type { Trigger } from '../leverage.ts';
 
 export type ProviderId = 'openai' | 'anthropic' | 'gemini' | 'mock';
 export type Lang = 'ko' | 'en';
-export type Role = 'student' | 'analysis' | 'mentor';
+export type Role = 'student' | 'analysis' | 'mentor' | 'drawing';
 
 /** 3사 허용값의 합집합. 모델별 허용 여부는 providers.json 으로 AI 설정 저장 시 검증하고, 어댑터는 그대로 보낸다(조사 티켓 3). 생략 = 공급자 기본값. */
 export type Effort = 'none' | 'minimal' | 'low' | 'medium' | 'high' | 'xhigh' | 'max';
@@ -83,4 +83,5 @@ export type MockContext =
   | { role: 'student'; lang: Lang; teacherText: string; leverage: string | null; directive: TurnDirective | null; goalReached: boolean; lines: { greet: string; chars: string; elicit: string[]; name: string } }
   | { role: 'analysis'; lang: Lang; purpose: 'turn'; teacherText: string; criteria: Criteria; name: string }
   | { role: 'analysis'; lang: Lang; purpose: 'report'; report: ReportInput }
-  | { role: 'mentor'; lang: Lang; trigger: Trigger; lines: { t1: string; t2: string; t3: string } };
+  | { role: 'mentor'; lang: Lang; trigger: Trigger; lines: { t1: string; t2: string; t3: string } }
+  | { role: 'drawing'; slug: string | null };

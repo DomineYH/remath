@@ -41,6 +41,7 @@ export class Store {
     const raw = storage.getItem(STORAGE_KEY);
     this.db = raw ? JSON.parse(raw) : seed();
     if (!raw) this.save();
+    this.db.ai.drawing ??= aiRole('drawing');   // drawing 역할(#117) 전에 저장된 목 DB
     // 저장본의 turn_started_at 은 새로고침으로 끊긴 턴의 흔적이다: 이 페이지에서 흐르는 턴은 아직 없다(목은 TURN_TIMEOUT_MS 를 흉내 내지 않는다).
     for (const s of this.db.sessions) s.turn_started_at = null;
   }
@@ -48,7 +49,7 @@ export class Store {
 }
 
 export const ADMIN_ID = '00000000-0000-4000-8000-000000000001';
-const aiRole = (role: 'student' | 'mentor' | 'analysis'): z.infer<typeof S.AiRoleSetting> => ({ role, key_source: role === 'student' ? 'own' : 'student', provider: null, key_masked: null, key_added_at: null, model: null, effort: null });
+const aiRole = (role: z.infer<typeof S.AiRole>): z.infer<typeof S.AiRoleSetting> => ({ role, key_source: role === 'mentor' || role === 'analysis' ? 'student' : 'own', provider: null, key_masked: null, key_added_at: null, model: null, effort: null });
 
 /** 샘플 시나리오 5개(H-38): 서버 시드(`--with-samples`)와 같은 JSON. 게시 상태로 싣고 compiled_prompt 는 게시와 같은 compileScenario 결과(G-33). */
 const SAMPLES = { gabriel, noah, jiwoo, hajun, seoyeon };
@@ -63,6 +64,6 @@ export function seedDb(now: string): Db {
     users: [{ id: ADMIN_ID, nickname: 'admin', password_hash: null, role: 'admin', pw_updated_at: now, created_at: now, updated_at: now }],
     auth_sessions: [], groups: [], scenarios: Object.entries(SAMPLES).map(([slug, json]) => sample(slug, json, now)), sessions: [], turns: [], audit_log: [],
     login: { teacher: null, admin: null },
-    ai: { student: aiRole('student'), mentor: aiRole('mentor'), analysis: aiRole('analysis') },
+    ai: { student: aiRole('student'), mentor: aiRole('mentor'), analysis: aiRole('analysis'), drawing: aiRole('drawing') },
   };
 }

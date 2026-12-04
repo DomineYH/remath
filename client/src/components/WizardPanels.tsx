@@ -7,6 +7,7 @@ import type { z } from 'zod';
 import { useLang, useT } from '../i18n/index.tsx';
 import { Button } from './Button.tsx';
 import { CompiledPrompt } from './CompiledPrompt.tsx';
+import { DrawingPreview } from './DrawingPreview.tsx';
 import { Field } from './Field.tsx';
 import { Notice } from './Notice.tsx';
 import { StatusChip } from './StatusChip.tsx';
@@ -57,13 +58,15 @@ export function StepProfile({ e }: { e: Edit }) {
   );
 }
 
-export function StepProblem({ e }: { e: Edit }) {
+/** slug = 불러온 시나리오의 것(목 미리보기가 시드 그림을 고른다). 새 시나리오는 없다. */
+export function StepProblem({ e, slug }: { e: Edit; slug?: string }) {
   const t = useT(), { d, tr, setTr, setIn } = e;
   return (
     <Panel title={t('s2t')} lead={t('s2l')}>
       <Text id="f-problem" area label={t('lProblem')} spine="MATH_PROBLEM" value={tr.problem} onChange={v => setTr({ problem: v })} />
       <Text id="f-baseline" area label={t('lBaseline')} spine="BASELINE_SOLUTION" placeholder={t('pBaseline')} value={d.internal.baseline} onChange={v => setIn({ baseline: v })} />
       <Text id="f-drawing" area label={t('lDrawing')} spine="DRAWING_DESCRIPTION" value={d.internal.drawing} onChange={v => setIn({ drawing: v })} />
+      <DrawingPreview description={d.internal.drawing} lang={d.lang} slug={slug} />
     </Panel>
   );
 }

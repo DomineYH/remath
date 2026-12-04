@@ -1,13 +1,12 @@
 // 턴 파이프라인 (F-22~F-25): claim_turn → runTurn(MOCK_LLM=1 이면 MOCK, 0 이면 ai_settings 의 실 공급자) → SSE 이벤트 → done 에서 record_turn 한 번. 실패·끊김은 발화 미기록 + 턴 해제.
 import { compileScenario, type Templates } from '@remath/prompts';
 import * as S from '@remath/shared';
-import { AdapterError, END_SESSION_RE, mockProvider, runTurn, sessionReport, type BotCfg, type Bots, type Effort, type Provider, type Role, type Translation } from '@remath/shared/engine';
+import { AdapterError, END_SESSION_RE, mockProvider, runTurn, sessionReport, type Bots, type Provider, type Role, type Translation } from '@remath/shared/engine';
 import type { FastifyBaseLogger } from 'fastify';
 import type { z } from 'zod';
+import { readAiRows, resolveBot, Unconfigured, type Live } from './bots.ts';
 import { must, type Db } from './db.ts';
 import { ApiFail } from './errors.ts';
-import type { ProvidersFor, RealProviderId } from './providers/types.ts';
-import { open, VaultError } from './vault.ts';
 
 export type AdminSseEvent = z.infer<typeof S.AdminSseEvent>;
 
@@ -18,8 +17,7 @@ export const frame = ({ type, ...data }: AdminSseEvent) => `event: ${type}\ndata
 export const adminState = (s: { mis: number[]; counts: Record<string, number>; goal_reached: boolean }, turns: Pick<z.infer<typeof S.Turn>, 'trigger'>[]): z.infer<typeof S.AdminState> =>
   ({ mis: s.mis, counts: s.counts, goal_reached: s.goal_reached, last_trigger: [...turns].reverse().find(t => t.trigger)?.trigger ?? null });
 
-/** 실 모드(MOCK_LLM=0) 의존성. 없으면 세 역할 모두 MOCK 이고 ai_settings 를 읽지 않는다(Q4). */
-export interface Live { providersFor: ProvidersFor; secret: string }
+/** live 가 없으면 세 역할 모두 MOCK 이고 ai_settings 를 읽지 않는다(Q4). */
 export interface TurnOpts { db: Db; log: FastifyBaseLogger; maxTurns: number; timeoutMs: number; templates: Templates; now: () => Date; signal?: AbortSignal; live?: Live }
 
 type Lang = z.infer<typeof S.Lang>;
@@ -115,25 +113,9 @@ async function record(o: TurnOpts, id: string, token: string, args: Record<strin
   return mine.length === n && mine[0].speaker === 'teacher' && mine[0].text === text ? { ok: true, turns: mine } : { ok: false, message: 'turn failed' };
 }
 
-/** 실 모드에서 역할에 공급자·암호문·모델이 없거나(Q4) 암호문을 풀지 못함(Q18). 턴은 기록하지 않고 재시도해도 소용없다. */
-class Unconfigured extends Error {
-  readonly role: Role; readonly code: 'ai_not_configured' | 'vault_decrypt_failed';
-  // 매개변수 속성은 쓰지 않는다: 서버는 Node 타입 제거(erasable 문법만)로 돈다.
-  constructor(role: Role, code: 'ai_not_configured' | 'vault_decrypt_failed') { super(code); this.role = role; this.code = code; }
-}
-type AiRow = { role: Role; key_source: Role | 'own'; provider: RealProviderId | null; key_ciphertext: string | null; model: string | null; effort: Effort | null };
-
-/** Q3·Q19·Q21: ai_settings 3행을 턴마다 한 번 읽어 Bots. 공유 역할은 출처 행의 provider·암호문(저장 시 복사 없음), model·effort 는 자기 행. */
+/** Q3: ai_settings 를 턴마다 한 번 읽어 Bots. 턴은 세 역할만 쓴다(Unconfigured 면 턴은 기록하지 않는다). */
 async function liveBots(o: TurnOpts, live: Live, pass: (p: Provider) => Provider): Promise<Bots> {
-  const rows = must(await o.db.from('ai_settings').select('role, key_source, provider, key_ciphertext, model, effort')) as AiRow[];
-  const by = new Map(rows.map(r => [r.role, r]));
-  const bot = (role: Role): BotCfg => {
-    const r = by.get(role), src = r && (r.key_source === 'own' ? r : by.get(r.key_source));
-    if (!r?.model || !src?.provider || !src.key_ciphertext) throw new Unconfigured(role, 'ai_not_configured');
-    let key: string;
-    try { key = open(src.key_ciphertext, live.secret); } catch (err) { throw err instanceof VaultError ? new Unconfigured(role, err.code) : err; }
-    return { provider: pass(live.providersFor(src.provider, key, { log: o.log, role })), model: r.model, effort: r.effort };
-  };
+  const by = await readAiRows(o.db), bot = (role: Role) => resolveBot(by, role, live, o.log, pass);
   return { student: bot('student'), analysis: bot('analysis'), mentor: bot('mentor') };
 }
 

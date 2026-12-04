@@ -16,7 +16,7 @@ test('AI settings: key → provider → model → effort; save keeps only the ma
   await page.getByRole('navigation', { name: 'Admin menu' }).getByRole('link', { name: 'AI settings' }).click();
   await expect(page).toHaveURL('/admin/ai');
   const tiles = page.locator('.ai-tile');
-  await expect(tiles).toHaveText([/Student bot.*Not set.*Key needed/, /Mentor bot.*Not set/, /Analysis bot.*Not set/]);
+  await expect(tiles).toHaveText([/Student bot.*Not set.*Key needed/, /Mentor bot.*Not set/, /Analysis bot.*Not set/, /Drawing bot.*Not set/]);
 
   const student = page.getByRole('article').filter({ has: page.getByRole('heading', { name: 'Student bot' }) });
   const key = student.getByLabel('Enter API key');
@@ -78,4 +78,25 @@ test('AI settings, fresh state: the bots sharing the Student bot key say it has 
   await expect(page.getByRole('article').filter({ has: page.getByRole('heading', { name: '멘토 챗봇' }) }))
     .toContainText('학생 챗봇에 아직 키가 없습니다. 그 봇에서 키를 등록하거나 자체 키를 선택하세요.');
   await expect(page.locator('body')).not.toContainText('함께 쓰던 키가 없습니다');
+});
+
+// #117: the fourth bot. Its card recommends a Claude key; it saves its own key like the others and another bot can share it.
+test('AI settings: the Drawing bot recommends a Claude key, saves its own key, and the mentor can share it', async ({ page }) => {
+  await page.goto('/admin/ai');
+  const card = (name: string) => page.getByRole('article').filter({ has: page.getByRole('heading', { name }) });
+  const drawing = card('Drawing bot');
+  await expect(drawing).toContainText('Recommended: an Anthropic (Claude) key. An OpenAI or Gemini key, or another chatbot’s key, also works.');
+  await expect(drawing.getByLabel('API key', { exact: true })).toHaveValue('own');
+  await drawing.getByLabel('Enter API key').fill(ANT);
+  await expect(drawing.getByText('Recognized as Anthropic key')).toBeVisible();
+  await drawing.getByRole('button', { name: 'Save' }).click();
+  await expect(page.getByRole('status')).toHaveText('Settings saved.');
+  await expect(drawing.locator('.keybox')).toContainText('sk-ant-…WXYZ');
+  await expect(page.locator('.ai-tile').nth(3)).toContainText('Anthropic · claude-fable-5-1 · high');
+
+  const mentor = card('Mentor bot');
+  await mentor.getByLabel('API key', { exact: true }).selectOption({ label: 'Same key as Drawing bot' });
+  await expect(mentor.getByText('Sharing Drawing bot’s key')).toBeVisible();
+  await mentor.getByRole('button', { name: 'Save' }).click();
+  await expect(page.locator('.ai-tile').nth(1)).toContainText('Anthropic · claude-fable-5-1');
 });

@@ -244,12 +244,12 @@ fieldset.field legend{font-weight:600;font-size:13.5px;padding:0;margin-bottom:6
 .filters .btn{margin-left:auto}
 
 /* AI settings (I-48) */
-.ai-sum{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px;margin:0 0 16px}
+.ai-sum{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:12px;margin:0 0 16px}
 .ai-tile{background:var(--surface);border:1px solid var(--line);border-radius:14px;padding:14px 16px;display:flex;flex-direction:column;gap:6px;min-width:0}
 .ai-tile .eyebrow{margin:0;font-size:11px;color:var(--fg-3)}
 .ai-tile b{font-size:13px;font-weight:500;overflow-wrap:anywhere}
 .ai-tile .pill{align-self:flex-start}
-.ai-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:16px;align-items:start}
+.ai-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:16px;align-items:start}
 @media (max-width:1000px){.ai-grid,.ai-sum{grid-template-columns:1fr}}
 .ai-grid .card{min-width:0}
 .ai-grid .card .field{margin-bottom:4px}
@@ -308,3 +308,5 @@ fieldset.checks{border:0;padding:0;margin:10px 0 0;min-width:0}
 .clsrow .c-name{font-weight:600}
 @media (max-width:700px){.clsrow{grid-template-columns:1fr}.clsrow.head{display:none}}
 .drawing{display:block;width:100%;max-width:560px;height:auto;background:#fff;border:1px solid var(--line);border-radius:12px}
+.drawing-preview{margin:-4px 0 14px}
+.drawing-preview .hint{margin:6px 0}

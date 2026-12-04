@@ -22,7 +22,7 @@ describe('deploy smoke (H-29 4, D-17)', () => {
   }
   const healthy = {
     'users?select=id&role=eq.admin': () => json(200, [{ id: 'a' }]),
-    'ai_settings?select=role': () => json(200, [{ role: 'student' }, { role: 'mentor' }, { role: 'analysis' }]),
+    'ai_settings?select=role': () => json(200, [{ role: 'student' }, { role: 'mentor' }, { role: 'analysis' }, { role: 'drawing' }]),
     'scenarios?select=id&status=eq.published&slug=in.(gabriel,hajun,jiwoo,noah,seoyeon)': () => json(200, ids),
     'scenario_translations?select=id&scenario_id=in.(s0,s1,s2,s3,s4)': () => json(200, Array.from({ length: 10 }, (_, i) => ({ id: `t${i}` }))),
     'scenario_translations?select=id&scenario_id=in.(s0,s1,s2,s3)': () => json(200, Array.from({ length: 8 }, (_, i) => ({ id: `t${i}` }))),

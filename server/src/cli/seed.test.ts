@@ -104,9 +104,9 @@ describe('seed (D-16)', () => {
     expect(sampleRows('gabriel', samples.gabriel)).toEqual({ slug: 'gabriel', input: s, compiled: compileScenario(s, s.translations[s.lang], s.lang, TEMPLATES) });
   });
 
-  it('empty DB: one argon2id admin and three ai_settings rows, no samples without --with-samples', async () => {
+  it('empty DB: one argon2id admin and four ai_settings rows, no samples without --with-samples', async () => {
     const t: T = {};
-    expect(await seed(fakeDb(t), { adminPassword: PW })).toEqual({ admin: 'inserted', ai_settings: ['student', 'mentor', 'analysis'], scenarios: [], skipped_scenarios: [] });
+    expect(await seed(fakeDb(t), { adminPassword: PW })).toEqual({ admin: 'inserted', ai_settings: ['student', 'mentor', 'analysis', 'drawing'], scenarios: [], skipped_scenarios: [] });
     expect(t.users).toHaveLength(1);
     expect(t.users[0]).toMatchObject({ nickname: 'admin', role: 'admin' });
     expect(String(t.users[0].password_hash)).toMatch(/^\$argon2id\$/);
@@ -115,6 +115,7 @@ describe('seed (D-16)', () => {
       expect.objectContaining({ role: 'student', key_source: 'own' }),
       expect.objectContaining({ role: 'mentor', key_source: 'student' }),
       expect.objectContaining({ role: 'analysis', key_source: 'student' }),
+      expect.objectContaining({ role: 'drawing', key_source: 'own' }),
     ]);
     expect(t.scenarios).toBeUndefined();
   });
@@ -142,7 +143,7 @@ describe('seed (D-16)', () => {
     };
     const before = structuredClone(t);
     const done = await seed(fakeDb(t), { adminPassword: PW, samples });
-    expect(done).toEqual({ admin: 'skipped', ai_settings: ['student', 'analysis'], scenarios: ['gabriel', 'jiwoo', 'seoyeon'], skipped_scenarios: ['hajun', 'noah'] });
+    expect(done).toEqual({ admin: 'skipped', ai_settings: ['student', 'analysis', 'drawing'], scenarios: ['gabriel', 'jiwoo', 'seoyeon'], skipped_scenarios: ['hajun', 'noah'] });
     expectKept(before, t);
     expect(t.scenario_translations.filter(r => r.scenario_id === 's1' || r.scenario_id === 's2')).toEqual(before.scenario_translations);
   });
@@ -222,7 +223,7 @@ describe('seed (D-16)', () => {
       expect(t.scenarios.find(r => r.id === 'mine')).toEqual({ id: 'mine', slug: 'noah', status: 'published', updated_at: 'u' });
       for (const s of t.scenarios.filter(r => r.id !== 'mine')) expect(t.scenario_translations.filter(r => r.scenario_id === s.id)).toHaveLength(2);
       expect(t.users.filter(u => u.role === 'admin')).toHaveLength(1);
-      expect(t.ai_settings.map(r => r.role).sort()).toEqual(['analysis', 'mentor', 'student']);
+      expect(t.ai_settings.map(r => r.role).sort()).toEqual(['analysis', 'drawing', 'mentor', 'student']);
     });
   }
 

@@ -2,6 +2,7 @@
 // 판정(카운터·트리거·도움 요청)은 하지 않는다 — 그건 engine.ts(서버). 여기는 "지시를 받아 대사를 고르는" 역할만.
 import { AdapterError, type CompleteRequest, type Lang, type MockContext, type Provider, type ReportInput, type StreamEvent } from '../adapter.ts';
 import { renderClassification } from '../classification.ts';
+import { MOCK_DRAWING, SEED_DRAWINGS } from '../../drawing/fixtures.ts';
 import { tally } from '../engine.ts';
 import { LEVERAGE, TRIGGER } from '../../leverage.ts';
 import { mockClassify, stdLeverage } from './classify.ts';
@@ -63,6 +64,8 @@ export function mockText(req: CompleteRequest): string {
     case 'student': return studentText(req, c);
     case 'analysis': return c.purpose === 'turn' ? renderClassification(mockClassify(c.teacherText, c.lang, c.criteria, c.name)) : reportText(c.lang, c.report);
     case 'mentor': return mentorText(c);
+    // 시드 시나리오면 그 픽스처, 아니면 자리표시 그림. slug 는 요청에서 오므로 자기 키만 본다(constructor·__proto__).
+    case 'drawing': return JSON.stringify(c.slug !== null && Object.hasOwn(SEED_DRAWINGS, c.slug) ? SEED_DRAWINGS[c.slug as keyof typeof SEED_DRAWINGS] : MOCK_DRAWING);
   }
 }
 

@@ -159,10 +159,10 @@ describe('error codes', () => {
 });
 
 describe('route table', () => {
-  it('has 38 unique rows under /api/', () => {
-    expect(routes).toHaveLength(38);
+  it('has 39 unique rows under /api/', () => {
+    expect(routes).toHaveLength(39);
     const keys = routes.map(r => `${r.method} ${r.path}`);
-    expect(new Set(keys).size).toBe(38);
+    expect(new Set(keys).size).toBe(39);
     for (const r of routes) expect(r.path.startsWith('/api/')).toBe(true);
   });
   it('/api/admin/* is admin-only except the admin login', () => {
@@ -175,5 +175,13 @@ describe('route table', () => {
     expect(find('GET', '/api/admin/ai/providers')).toMatchObject({ realm: 'admin', response: S.ProvidersFile, errors: [] });
     expect(find('GET', '/api/admin/sessions/:id')?.response).toBe(S.AdminSessionDetail);
     expect(find('POST', '/api/sessions/:id/turns')?.errors).toContain('turn_limit_reached');
+  });
+});
+
+describe('drawing preview body (#117)', () => {
+  it('caps the trimmed description at DRAWING_DESCRIPTION_MAX = 2000', () => {
+    expect(S.DRAWING_DESCRIPTION_MAX).toBe(2000);
+    expect(S.DrawingPreviewBody.safeParse({ description: ` ${'x'.repeat(2000)} `, lang: 'ko' }).success).toBe(true);
+    expect(S.DrawingPreviewBody.safeParse({ description: 'x'.repeat(2001), lang: 'ko' }).success).toBe(false);
   });
 });

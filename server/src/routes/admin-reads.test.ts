@@ -51,7 +51,7 @@ function fakeDb(t: Tables, calls: string[] = [], fail?: (table: string, n: numbe
       if (fail?.(table, n++)) return { data: null, error: { code: 'XX000', message: 'injected failure' } };
       let out: Row[];
       if (op === 'insert') { t[table].push(...values); out = values; }
-      else if (op === 'upsert') out = values.map(v => { const r = t[table].find(x => x.role === v.role)!; Object.assign(r, v); return r; });
+      else if (op === 'upsert') out = values.map(v => { const r = t[table].find(x => x.role === v.role); if (!r) { t[table].push(v); return v; } Object.assign(r, v); return r; });
       else {
         out = t[table].filter(r => filters.every(f => f(r)));
         for (const [c, asc] of [...orders].reverse()) out.sort((a, b) => (a[c] < b[c] ? -1 : a[c] > b[c] ? 1 : 0) * (asc ? 1 : -1));
@@ -207,6 +207,7 @@ const SCRIPT: Step[] = [
   ['student', { key_source: 'own', api_key: ANT, model: 'claude-haiku-5-5', effort: 'low' }],
   ['student', { key_source: 'own', model: 'claude-opus-5-5', effort: 'max' }],                            // 키 유지
   ['mentor', { key_source: 'student', model: 'claude-sonnet-5-5', effort: 'medium' }],                    // 공유
+  ['drawing', { key_source: 'student', model: 'claude-opus-5-5', effort: 'high' }],                       // drawing 도 같은 공유 규칙(#117)
   ['analysis', { key_source: 'own', api_key: 'pk-unknown-0000000000', model: 'x', effort: null }],        // 접두어 모름
   ['analysis', { key_source: 'analysis', model: 'gpt-5.5', effort: null }],                               // 자기 자신
   ['analysis', { key_source: 'mentor', model: 'claude-opus-5-5', effort: null }],                         // 공유하는 역할의 키
@@ -223,6 +224,9 @@ const SCRIPT: Step[] = [
   ['student', { key_source: 'own', model: 'gemini-9-custom', effort: null }],                             // null 은 늘 통과
   ['student', { key_source: 'analysis', model: 'gpt-5.5', effort: 'high' }],                              // student 가 공유로: mentor 공급자 null
   ['mentor', { key_source: 'own', api_key: 'sk-plainopenai0000LAST', model: 'gpt-5.5', effort: null }],
+  ['drawing', { key_source: 'own', api_key: ANT, model: 'claude-fable-5-1', effort: 'medium' }],          // drawing 자기 키(#117)
+  ['drawing', { key_source: 'drawing', model: 'claude-fable-5-1', effort: null }],                         // 자기 자신
+  ['mentor', { key_source: 'drawing', model: 'claude-sonnet-5-5', effort: 'low' }],                       // drawing 의 키를 공유
 ];
 type Outcome = { ok: unknown } | { error: [number, string, unknown] };
 
@@ -248,15 +252,27 @@ describe('AI settings = mock updateAi (G-28, O-7)', () => {
     const s = await setup();
     let saved = 0;
     for (const [role, body] of SCRIPT) saved += Number((await s.req('PUT', `/api/admin/ai/${role}`, body)).statusCode === 200);
-    expect(saved).toBe(10);
+    expect(saved).toBe(13);
     expect(s.calls.filter(c => c.startsWith('upsert'))).toHaveLength(saved);
     for (const role of ['constructor', '__proto__']) expect((await s.req('PUT', `/api/admin/ai/${role}`, SCRIPT[0][1])).statusCode).toBe(404);
     const json = JSON.stringify(s.t);
     for (const k of [ANT, OAI, GEM, 'sk-plainopenai0000LAST', 'pk-unknown-0000000000']) expect(json).not.toContain(k);
-    expect(s.t.ai_settings.map(r => r.key_ciphertext)).toEqual([null, null, null]);
+    expect(s.t.ai_settings.map(r => r.key_ciphertext)).toEqual([null, null, null, null]);
     const got = (await s.req('GET', '/api/admin/ai')).json();
     expect(S.AiSettings.parse(got)).toEqual(got);
     for (const r of Object.values(got)) expect(r).not.toHaveProperty('key_ciphertext');
+  });
+
+  it('a DB without the drawing row (restored from an older backup) reads a default drawing role; the first save creates the row (#117)', async () => {
+    const s = await setup();
+    expect(s.t.ai_settings.map(r => r.role)).toEqual(['student', 'mentor', 'analysis']);
+    const got = (await s.req('GET', '/api/admin/ai')).json();
+    expect(S.AiSettings.parse(got)).toEqual(got);
+    expect(got.drawing).toEqual({ role: 'drawing', key_source: 'own', provider: null, key_masked: null, key_added_at: null, model: null, effort: null });
+    const r = await s.req('PUT', '/api/admin/ai/drawing', { key_source: 'own', api_key: ANT, model: 'claude-fable-5-1', effort: null });
+    expect(r.statusCode).toBe(200);
+    expect(s.t.ai_settings.find(x => x.role === 'drawing')).toMatchObject({ key_source: 'own', provider: 'anthropic', key_masked: S.maskKey(ANT), model: 'claude-fable-5-1' });
+    expect((await s.req('GET', '/api/admin/ai')).json().drawing).toEqual(r.json());
   });
 
   it('GET /api/admin/ai/providers is the ProvidersFile parsed at startup', async () => {

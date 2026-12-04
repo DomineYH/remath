@@ -104,3 +104,9 @@ const seoyeon: DrawingSpec = {
 };
 
 export const SEED_DRAWINGS: Record<'gabriel' | 'hajun' | 'jiwoo' | 'noah' | 'seoyeon', DrawingSpec> = { gabriel, hajun, jiwoo, noah, seoyeon };
+
+/** 시드 시나리오가 아닐 때(새 시나리오·slug 없음)의 목 응답. 입력한 묘사를 그린 것으로 오해하지 않게 "MOCK" 이라고만 쓴다. */
+export const MOCK_DRAWING: DrawingSpec = {
+  v: 1, w: 320, h: 200,
+  shapes: [{ kind: 'rect', x: 20, y: 20, w: 280, h: 160, stroke: 'gray' }, { kind: 'text', x: 160, y: 108, text: 'MOCK', size: 24, anchor: 'middle' }],
+};

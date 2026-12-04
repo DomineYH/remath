@@ -1,4 +1,4 @@
-// 시드 CLI (D-16, O-5, M-7, M-8): 관리자 1 + ai_settings 3 + `--with-samples`면 샘플 시나리오 5(게시+컴파일본).
+// 시드 CLI (D-16, O-5, M-7, M-8): 관리자 1 + ai_settings 4 + `--with-samples`면 샘플 시나리오 5(게시+컴파일본).
 // 멱등: 관리자가 있으면 건너뛰고, 있는 행은 덮어쓰거나 지우지 않는다. 데모 계정·그룹·기록은 어떤 옵션에도 없다.
 // 실행: `npm run db:seed -w server [-- --with-samples]` (deploy.sh 3단계).
 import { randomUUID } from 'node:crypto';
@@ -13,7 +13,7 @@ import { SCENARIO_SELECT, toInput, type ScenarioDbRow } from '../projection.ts';
 import { main, readEnv } from './main.ts';
 
 // 목 `aiRole` 초기값과 같다(client/src/api/mock/store.ts).
-const AI_SETTINGS = [{ role: 'student', key_source: 'own' }, { role: 'mentor', key_source: 'student' }, { role: 'analysis', key_source: 'student' }];
+const AI_SETTINGS = [{ role: 'student', key_source: 'own' }, { role: 'mentor', key_source: 'student' }, { role: 'analysis', key_source: 'student' }, { role: 'drawing', key_source: 'own' }];
 
 const SAMPLES_DIR = new URL('../../../db/seed/scenarios/', import.meta.url);
 /** db/seed/scenarios/*.json → {slug: json}. slug = 파일명(목 store.ts SAMPLES 키와 같다). */

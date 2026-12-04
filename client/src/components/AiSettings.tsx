@@ -1,4 +1,4 @@
-// AI 설정 조각(I-48): 요약 타일 3개 + 챗봇 카드(키 출처 → KeyBox/KeyInput+KeyDetect → ModelSelect+직접 입력 → EffortRadios).
+// AI 설정 조각(I-48): 요약 타일 4개 + 챗봇 카드(키 출처 → KeyBox/KeyInput+KeyDetect → ModelSelect+직접 입력 → EffortRadios).
 // 모델·effort 목록은 getProviders() 그대로. 1단계는 저장해도 마스킹만 남고 실제 호출은 없다.
 import { useId, useState, type KeyboardEvent } from 'react';
 import { detectProvider } from '@remath/shared';
@@ -18,10 +18,10 @@ type Setting = z.infer<typeof S.AiRoleSetting>;
 type Providers = z.infer<typeof S.ProvidersFile>;
 type Effort = z.infer<typeof S.Effort>;
 export type Role = keyof Settings;
-export const ROLES: Role[] = ['student', 'mentor', 'analysis'];
-const NAME = { student: 'roleStudent', mentor: 'roleMentor', analysis: 'roleAnalysis' } as const;
-const DESC = { student: 'roleStudentD', mentor: 'roleMentorD', analysis: 'roleAnalysisD' } as const;
-const AVATAR = { student: '🦊', mentor: '🦉', analysis: '📊' };
+export const ROLES: Role[] = ['student', 'mentor', 'analysis', 'drawing'];
+const NAME = { student: 'roleStudent', mentor: 'roleMentor', analysis: 'roleAnalysis', drawing: 'roleDrawing' } as const;
+const DESC = { student: 'roleStudentD', mentor: 'roleMentorD', analysis: 'roleAnalysisD', drawing: 'roleDrawingD' } as const;
+const AVATAR = { student: '🦊', mentor: '🦉', analysis: '📊', drawing: '🎨' };
 const CUSTOM = '__custom';
 
 /** 저장된 설정이 대화에 쓸 수 있는 상태인가(키가 있고 모델이 정해짐). */
@@ -151,6 +151,7 @@ export function AiBotCard({ role, settings, providers, onSaved }: { role: Role; 
         <select id={id} value={src} onChange={e => setSrc(e.target.value as Setting['key_source'])}>
           {sources.map(v => <option key={v} value={v}>{v === 'own' ? t('srcOwn') : t('srcShare', t(NAME[v]))}</option>)}
         </select>
+        {role === 'drawing' && <p className="hint">{t('drawingKeyHint')}</p>}
       </div>
       {own
         ? hasKey && !editing
