@@ -21,6 +21,7 @@ async function mockWithSessions() {
   const s1 = await t.startSession({ scenario_id: ids.gabriel });
   await say(t, s1.session.id, '왜 그렇게 생각했어, "정말"?\n둘째 줄');
   await say(t, s1.session.id, '그럼 다시,\r\n해 볼까?');
+  await say(t, s1.session.id, '그림으로 보여 줄래?');   // 학생 행에 그림(#118)
   await t.endSession(s1.session.id);
   const noah = m.store.db.scenarios.find(s => s.id === ids.noah)!;
   noah.lang = 'en';   // noah 는 en 판으로 시작한 세션
@@ -51,6 +52,20 @@ describe('CSV generator = mock csv() byte for byte (T-1 c, G-26)', () => {
     expect(rows.flatMap(r => r.turns).some(t => t.leverage === null)).toBe(true);
     expect(rows.flatMap(r => r.turns).some(t => /\n/.test(t.text) && /"/.test(t.text))).toBe(true);
     for (const size of [1, 2, 100]) expect(await bytes(csv(pages(rows, size)))).toEqual(want);   // 쪽 경계와 무관
+  });
+  it('the last column is drawing: "Y" on the row that showed a drawing, empty otherwise; no spec JSON (#118)', async () => {
+    const { m } = await mockWithSessions();
+    const rows = asDbRows(m.store.db), text = Buffer.from(await bytes(csv(pages(rows, 100)))).toString('utf8');
+    const [header, ...lines] = text.replace(/^\uFEFF/, '').split('\r\n');
+    expect(header).toBe('session_id,started_at,nickname,scenario,lang,seq,speaker,text,leverage,object,trigger,drawing');
+    const shown = rows.flatMap(r => r.turns.filter(t => t.drawing).map(t => `"${r.id}",`));
+    expect(shown).toHaveLength(1);
+    const withY = lines.filter(l => l.endsWith(',"Y"'));
+    expect(withY).toHaveLength(1);
+    expect(withY[0].startsWith(shown[0])).toBe(true);
+    expect(withY[0]).toContain(',"student",');
+    expect(lines.filter(l => l.startsWith('"')).every(l => l.endsWith(',"Y"') || l.endsWith(',""'))).toBe(true);
+    expect(text).not.toContain('"shapes"');
   });
   it('no sessions → BOM + header only, like the mock', async () => {
     const m = mockTarget(), admin = m.api('admin');
