@@ -1,13 +1,13 @@
 # LLM 공급자 3종 API 형태 조사 (2026-10)
 
-티켓: [#3](https://github.com/DomineYH/remath/issues/3) · 조사일 2026-10-27 · 1차 출처(공식 문서·공식 SDK 소스)만 사용. 확인 불가 항목은 **미확인**.
+티켓: [#3](https://github.com/DomineYH/remath/issues/3) · 조사일 2026-10-27 · 1차 출처(공식 문서·공식 SDK 소스)만 사용. 확인 불가 항목은 **미확인**. · 모델 목록 재확인 2026-12-04 ([#115](https://github.com/DomineYH/remath/issues/115))
 
 ## 요약
 
 1. 권장 엔드포인트: OpenAI `POST /responses`(Chat Completions는 유지되나 신규 프로젝트는 Responses 권장), Anthropic `POST /v1/messages`, Gemini `POST /v1beta/interactions`(2026-06 GA, 신규 개발 권장; `generateContent`는 레거시로 계속 지원).
 2. effort 파라미터: OpenAI `reasoning.effort`(모델별로 허용값이 다름, `minimal`은 PRD 대상 모델 어디에도 없음), Anthropic `output_config.effort`(low/medium/high/xhigh/max, 4개 모델 모두 5단계 지원, 기본값은 모델별), Gemini `generation_config.thinking_level`(minimal/low/medium/high, `minimal`은 3.6-flash·3.5-flash-lite만).
 3. 스트리밍은 3사 모두 SSE이며 텍스트 델타 위치가 다름: OpenAI `response.output_text.delta`의 `delta`(문자열), Anthropic `content_block_delta`의 `delta.text`, Gemini `step.delta`의 `delta.text`. 종료 신호는 각각 `response.completed`, `message_stop`, `interaction.completed` 후 `data: [DONE]`.
-4. PRD 모델 ID 16개 중 15개 존재. `gemini-3.8-pro`만 **없음**(모델 목록 미등재, 모델 페이지 404).
+4. PRD 모델 ID 16개 중 15개 존재. `gemini-3.8-pro`만 **없음**(모델 목록 미등재, 모델 페이지 404). 현행 목록은 아래 "모델 ID 확인표 (2026-12)" 참조.
 5. 키 접두어는 Anthropic만 문서에 명시(`sk-ant-api...`). OpenAI(`sk-`)·Gemini(`AQ.` 인증 키 / `AIza`)는 공식 문서에 규칙 없음(Gemini `AQ.`는 2026-10-31 실제 키로 확인, #64). 키 유효성은 3사 모두 모델 목록 `GET`(토큰 과금 없음)으로 확인 가능.
 
 ## 공급자별 표
@@ -60,7 +60,9 @@
 | 키 접두어 문서화 | **없음**. Gemini API 키 페이지는 형식을 기술하지 않음. Google Cloud 인증 문서는 예시 문자열 `AIzaSyDaGmWKa4JsXZ-HjGw7ISLn_3namBGewQe`를 보여주지만 접두어 규칙은 명시하지 않음. AI Studio는 2026-05-28부터 새 키를 인증 키(auth key)로 발급([api-key][gg-apikey]: "Starting May 28, 2026, all new API keys created in Google AI Studio are automatically created as auth keys."). 인증 키 접두어 `AQ.`는 2026-10-31 실제 키에서 확인(#64). | [api-key][gg-apikey], [GCP api-keys][gg-gcpkeys] |
 | 최소 유효성 호출 | `GET https://generativelanguage.googleapis.com/v1beta/models` (`pageSize` 기본 50) 또는 `GET /v1beta/models/{model}`. 헤더 `x-goog-api-key` 또는 `?key=`. 과금 언급 없음. | [models ref][gg-models-ref], [api-key][gg-apikey] |
 
-## 모델 ID 확인표
+## 모델 ID 확인표 (2026-10, 기록)
+
+2026-10-27 기준 기록이다. 현행 providers.json의 근거는 다음 절이다.
 
 | 공급자 | PRD ID | 판정 | 근거 (effort 허용값·기본값 포함) |
 |---|---|---|---|
@@ -80,6 +82,40 @@
 | Gemini | `gemini-3.8-flash` | 존재 | 모델 목록 + thinking 표(low/medium/high, 기본 medium). [models][gg-models] |
 | Gemini | `gemini-3.6-flash` | 존재 | 모델 목록 + thinking 표(minimal/low/medium/high, 기본 medium). [models][gg-models] |
 | Gemini | `gemini-3.5-flash-lite` | 존재 | 모델 목록 + thinking 표(minimal/low/medium/high, 기본 minimal). [models][gg-models] |
+
+## 모델 ID 확인표 (2026-12) (#115, 2026-12-04 확인)
+
+`shared/providers.json`의 현행 목록. 공식 문서만 사용했고 공급자 호출은 하지 않았다. 문서로 확인하지 못한 값은 **미확인**.
+
+| 공급자 | 모델 ID | 판정 | effort 지원값 | 기본값 | 목록 | 출처 | 확인 날짜 |
+|---|---|---|---|---|---|---|---|
+| OpenAI | `gpt-6.2-astra` | 존재 (Latest) | low, medium, high, xhigh, max. `none`은 거절, `minimal`은 지원값에 없음 | **미확인** (모델별 기본값 문서 없음. API 레퍼런스의 파라미터 기본값은 `medium`) | 추가 · 권장 | [models][oa-models-page], [page][oa-m-62astra], [reasoning][oa-reasoning], [GPT-6.2 guide][oa-latest], [responses/create][oa-create] | 2026-12-04 |
+| OpenAI | `gpt-6.2-sol` | 존재 (Latest) | 위와 같음 | **미확인** (위와 같음) | 추가 | [models][oa-models-page], [page][oa-m-62sol], [reasoning][oa-reasoning] | 2026-12-04 |
+| OpenAI | `gpt-6.1-terra` | 존재 (Latest) | none, low, medium, high, xhigh, max | medium | 추가 | [page][oa-m-61terra] | 2026-12-04 |
+| OpenAI | `gpt-6-astra` | 존재 | low, medium, high, xhigh, max (`none` 불가) | 미기재 | 유지 (권장 표시 제거) | [page][oa-m-astra] | 2026-12-04 |
+| OpenAI | `gpt-6.1-sol` | 존재 | low, medium, high, xhigh, max | medium | 유지 | [page][oa-m-61sol] | 2026-12-04 |
+| OpenAI | `gpt-6-sol` | 존재 | none, low, medium, high, xhigh, max | medium | 유지 | [page][oa-m-6sol] | 2026-12-04 |
+| OpenAI | `gpt-6-luna` | 존재 (Latest) | none, low, medium, high, xhigh, max | medium | 유지 | [page][oa-m-luna] | 2026-12-04 |
+| OpenAI | `gpt-5.6-terra` | 존재 | none, low, medium, high, xhigh, max | medium | 유지 | [page][oa-m-56terra] | 2026-12-04 |
+| OpenAI | `gpt-5.6-luna` | 존재 | none, low, medium, high, xhigh, max | medium | 유지 | [page][oa-m-56luna] | 2026-12-04 |
+| OpenAI | `gpt-5.5` | 존재 | none, low, medium, high, xhigh (`max` 없음) | medium | 유지 | [page][oa-m-55] | 2026-12-04 |
+| Anthropic | `claude-fable-5-2` | 존재 (Active) | low, medium, high, xhigh, max | high | 추가 · 권장 | [overview][an-models], [effort][an-effort], [deprecations][an-deprec] | 2026-12-04 |
+| Anthropic | `claude-fable-5-1` | 존재 (Active, 은퇴 2027-09-01 이후) | low, medium, high, xhigh, max | high | 유지 (권장 표시 제거) | [effort][an-effort], [deprecations][an-deprec] | 2026-12-04 |
+| Anthropic | `claude-opus-5-5` | 존재 (Active) | low, medium, high, xhigh, max | medium | 유지 | [overview][an-models], [effort][an-effort] | 2026-12-04 |
+| Anthropic | `claude-sonnet-5-5` | 존재 (Active) | low, medium, high, xhigh, max | high | 유지 | [overview][an-models], [effort][an-effort] | 2026-12-04 |
+| Anthropic | `claude-haiku-5-5` | 존재 (Active) | low, medium, high, xhigh, max | medium | 유지 | [overview][an-models], [effort][an-effort] | 2026-12-04 |
+| Gemini | `gemini-4-carbon` | 존재 (2026-11-10 출시, 유료 티어 전용) | low, medium, high | medium | 추가 · 권장 | [models][gg-models], [thinking][gg-thinking], [deprecations][gg-deprec] | 2026-12-04 |
+| Gemini | `gemini-4-neon` | 존재 (2026-11-18 출시, 유료 티어 전용) | low, medium, high, xhigh | high | 추가 | [thinking][gg-thinking], [whats-new][gg-neon], [deprecations][gg-deprec] | 2026-12-04 |
+| Gemini | `gemini-4-hydrogen` | 존재 (2026-11-12 출시, 무료·유료 티어) | low, medium, high, xhigh (`minimal`은 오류로 거절) | high | 추가 | [thinking][gg-thinking], [deprecations][gg-deprec], [whats-new][gg-hydrogen] | 2026-12-04 |
+| Gemini | `gemini-4-argon` | **deprecated** (2026-12-15부터 API 요청이 `gemini-4-carbon`으로, Carbon 요금으로 전달) | low, medium, high | medium | **제거** | [deprecations][gg-deprec], [models][gg-models] | 2026-12-04 |
+| Gemini | `gemini-3.8-flash` | 존재 (Stable) | low, medium, high | medium | 유지 | [thinking][gg-thinking], [deprecations][gg-deprec] | 2026-12-04 |
+| Gemini | `gemini-3.6-flash` | 존재 (Stable) | minimal, low, medium, high | medium | 유지 | [thinking][gg-thinking] | 2026-12-04 |
+| Gemini | `gemini-3.5-flash-lite` | 존재 (Stable) | minimal, low, medium, high | minimal | 유지 | [thinking][gg-thinking] | 2026-12-04 |
+
+- Gemini 공급자 전체 effort 집합에 `xhigh`가 더해졌다(레거시 `generateContent`의 `thinkingLevel` enum에 `XHIGH`가 있다, [generate-content ref][gg-gc]).
+- 어댑터가 쓰는 레거시 `streamGenerateContent`(`generateContent` 계열) 제공 여부: `gemini-4-neon`과 `gemini-4-hydrogen`은 whats-new 페이지에 "across both GenerateContent and the Interactions API"라고 명시되어 있다([Neon][gg-neon], [Hydrogen][gg-hydrogen]). **미확인**: `gemini-4-carbon`은 이를 명시한 페이지가 없다(long-decode 안내와 2026-12-15 Argon 요청 전달로 미루어 볼 뿐이다). 실호출로 확인하지 않았다.
+- **미확인**: 레거시 엔드포인트가 소문자 `thinking_level: "xhigh"`를 받는지. 소문자 `low`는 2026-10-31 실호출로 확인했다(`docs/prompt-check-2026-10.md`). Hydrogen whats-new의 REST 예제는 `generation_config` 안에 `"thinking_level": "xhigh"`를 쓰지만 Interactions API 예제다.
+- GPT-6.2부터 Responses API의 최상위 `instructions`는 `input` 뒤에 붙고 프롬프트 캐시 대상이 아니다([GPT-6.2 guide][oa-latest]). 어댑터 변경은 이 갱신 범위 밖이다.
 
 ## 어댑터 `complete({system, messages, model, effort})`에 대한 함의
 
@@ -180,3 +216,11 @@
 [oa-usage]: https://developers.openai.com/api/reference/resources/organization/subresources/usage
 [an-usage]: https://platform.claude.com/docs/en/manage-claude/usage-cost-api
 [gg-billing]: https://ai.google.dev/gemini-api/docs/billing
+[oa-m-62astra]: https://developers.openai.com/api/docs/models/gpt-6.2-astra
+[oa-m-62sol]: https://developers.openai.com/api/docs/models/gpt-6.2-sol
+[oa-m-61terra]: https://developers.openai.com/api/docs/models/gpt-6.1-terra
+[oa-latest]: https://developers.openai.com/api/docs/guides/latest-model
+[an-deprec]: https://platform.claude.com/docs/en/about-claude/model-deprecations
+[gg-deprec]: https://ai.google.dev/gemini-api/docs/deprecations
+[gg-neon]: https://ai.google.dev/gemini-api/docs/whats-new-gemini-4-neon
+[gg-hydrogen]: https://ai.google.dev/gemini-api/docs/whats-new-gemini-4-hydrogen

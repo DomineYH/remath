@@ -2,7 +2,7 @@
 // and the scenario card "Chats CSV" (I-43) once the scenario has a session.
 import { expect, test } from '@playwright/test';
 
-const ANT = 'sk-ant-api03-abcdefghijklmnopqrstuvwxyz0123WXYZ';
+const ANT = 'sk-ant-api03-abcdefghijklmnopqrstuvwxyz0123WXYZ', GEM = 'AIzaSyabcdefghijklmnopqrstuvwxyz012345GGGG';
 
 test.beforeEach(async ({ page }) => {
   await page.goto('/admin');
@@ -26,8 +26,8 @@ test('AI settings: key → provider → model → effort; save keeps only the ma
   await key.fill(ANT);
   await expect(student.getByText('Recognized as Anthropic key')).toBeVisible();
   const model = student.getByLabel(/^Model/);
-  await expect(model).toHaveValue('claude-fable-5-1');                                   // recommended first pick
-  await expect(model.locator('option', { hasText: 'recommended' })).toHaveText('claude-fable-5-1 · recommended');
+  await expect(model).toHaveValue('claude-fable-5-2');                                   // recommended first pick
+  await expect(model.locator('option', { hasText: 'recommended' })).toHaveText('claude-fable-5-2 · recommended');
   const effort = student.getByRole('radiogroup', { name: 'Effort' });
   await expect(effort.getByRole('radio')).toHaveText(['low', 'medium', 'highdefault', 'xhigh', 'max']);
   await expect(effort.getByRole('radio', { checked: true })).toHaveText('highdefault');
@@ -92,11 +92,38 @@ test('AI settings: the Drawing bot recommends a Claude key, saves its own key, a
   await drawing.getByRole('button', { name: 'Save' }).click();
   await expect(page.getByRole('status')).toHaveText('Settings saved.');
   await expect(drawing.locator('.keybox')).toContainText('sk-ant-…WXYZ');
-  await expect(page.locator('.ai-tile').nth(3)).toContainText('Anthropic · claude-fable-5-1 · high');
+  await expect(page.locator('.ai-tile').nth(3)).toContainText('Anthropic · claude-fable-5-2 · high');
 
   const mentor = card('Mentor bot');
   await mentor.getByLabel('API key', { exact: true }).selectOption({ label: 'Same key as Drawing bot' });
   await expect(mentor.getByText('Sharing Drawing bot’s key')).toBeVisible();
   await mentor.getByRole('button', { name: 'Save' }).click();
-  await expect(page.locator('.ai-tile').nth(1)).toContainText('Anthropic · claude-fable-5-1');
+  await expect(page.locator('.ai-tile').nth(1)).toContainText('Anthropic · claude-fable-5-2');
+});
+
+// #115: the 2026-12 list. Gemini recommends Carbon, Neon takes xhigh, and a saved model that left the list (gemini-4-argon) shows as a custom ID.
+test('AI settings: Gemini 4 list; a saved model that is not listed shows as Custom with the provider-wide efforts', async ({ page }) => {
+  await page.goto('/admin/ai');
+  const student = page.getByRole('article').filter({ has: page.getByRole('heading', { name: 'Student bot' }) });
+  await student.getByLabel('Enter API key').fill(GEM);
+  await expect(student.getByText('Recognized as Google Gemini key')).toBeVisible();
+  const model = student.getByLabel(/^Model/), effort = student.getByRole('radiogroup', { name: 'Effort' });
+  await expect(model).toHaveValue('gemini-4-carbon');                                    // recommended first pick
+  await expect(model.locator('option').first()).toHaveText('gemini-4-carbon · recommended');
+  await expect(effort.getByRole('radio')).toHaveText(['low', 'mediumdefault', 'high']);
+  await model.selectOption('gemini-4-neon');
+  await expect(effort.getByRole('radio')).toHaveText(['low', 'medium', 'highdefault', 'xhigh']);
+  await model.selectOption({ label: 'Custom' });
+  await expect(student.getByLabel('Custom')).toHaveAttribute('placeholder', 'Enter model ID (e.g., gpt-5.5-2026-04-23)');
+  await student.getByLabel('Custom').fill('gemini-4-argon');
+  await expect(effort.getByRole('radio')).toHaveText(['minimal', 'low', 'medium', 'high', 'xhigh']);
+  await effort.getByRole('radio', { name: 'low' }).click();
+  await student.getByRole('button', { name: 'Save' }).click();
+  await expect(page.getByRole('status')).toHaveText('Settings saved.');
+
+  await page.reload();                                                                   // the saved setting, read back
+  await expect(page.locator('.ai-tile').nth(0)).toContainText('Google Gemini · gemini-4-argon · low');
+  await expect(student.getByLabel(/^Model/)).toHaveValue('__custom');
+  await expect(student.getByLabel('Custom')).toHaveValue('gemini-4-argon');
+  await expect(student.getByRole('radiogroup', { name: 'Effort' }).getByRole('radio', { checked: true })).toHaveText('low');
 });

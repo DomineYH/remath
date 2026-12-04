@@ -46,9 +46,24 @@ describe('sample scenarios (H-38, G-33)', () => {
 });
 
 describe('providers (A-10 part, D-20)', () => {
-  it('getProviders passes ProvidersFile with ticket 18 contents', async () => {
+  it('getProviders passes ProvidersFile with the 2026-12 contents (#115)', async () => {
     const p = S.ProvidersFile.parse(await (await admin()).getProviders());
-    expect([p.openai.models.length, p.anthropic.models.length, p.gemini.models.length]).toEqual([7, 4, 4]);
+    expect([p.openai.models.length, p.anthropic.models.length, p.gemini.models.length]).toEqual([10, 5, 6]);
+    // exactly one recommended model per provider, first in its list
+    for (const [k, id] of [['openai', 'gpt-6.2-astra'], ['anthropic', 'claude-fable-5-2'], ['gemini', 'gemini-4-carbon']] as const) {
+      expect(p[k].models.filter(m => m.recommended).map(m => m.id)).toEqual([id]);
+      expect(p[k].models[0].id).toBe(id);
+    }
+    const model = (k: 'openai' | 'anthropic' | 'gemini', id: string) => p[k].models.find(m => m.id === id);
+    expect(model('openai', 'gpt-6.2-astra')).toEqual({ id: 'gpt-6.2-astra', efforts: ['low', 'medium', 'high', 'xhigh', 'max'], recommended: true });   // no documented model default
+    expect(model('openai', 'gpt-6.2-sol')).toEqual({ id: 'gpt-6.2-sol', efforts: ['low', 'medium', 'high', 'xhigh', 'max'] });
+    expect(model('openai', 'gpt-6.1-terra')).toEqual({ id: 'gpt-6.1-terra', efforts: ['none', 'low', 'medium', 'high', 'xhigh', 'max'], default_effort: 'medium' });
+    expect(model('anthropic', 'claude-fable-5-2')).toEqual({ id: 'claude-fable-5-2', efforts: ['low', 'medium', 'high', 'xhigh', 'max'], default_effort: 'high', recommended: true });
+    expect(model('anthropic', 'claude-fable-5-1')).toEqual({ id: 'claude-fable-5-1', efforts: ['low', 'medium', 'high', 'xhigh', 'max'], default_effort: 'high' });
+    expect(model('gemini', 'gemini-4-carbon')).toEqual({ id: 'gemini-4-carbon', efforts: ['low', 'medium', 'high'], default_effort: 'medium', recommended: true });
+    for (const id of ['gemini-4-neon', 'gemini-4-hydrogen']) expect(model('gemini', id)).toEqual({ id, efforts: ['low', 'medium', 'high', 'xhigh'], default_effort: 'high' });
+    expect(p.gemini.efforts).toEqual(['minimal', 'low', 'medium', 'high', 'xhigh']);
+    expect(p.gemini.models.map(m => m.id)).not.toContain('gemini-4-argon');   // deprecated: reroutes to gemini-4-carbon from 2026-12-15
     expect(p.gemini.models.map(m => m.id)).not.toContain('gemini-3.8-pro');
     expect(p.openai.models.flatMap(m => m.efforts)).not.toContain('minimal');
     expect(p.openai.models.find(m => m.id === 'gpt-5.5')!.efforts).not.toContain('max');
