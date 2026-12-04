@@ -10,11 +10,12 @@ import { ApiError, type AdminApi, type Api } from '../api/index.ts';
 import { adminApi, teacherApi } from '../apis.ts';
 import { AccountMenu } from '../components/AccountMenu.tsx';
 import { AppShell } from '../components/AppShell.tsx';
-import { ChatHeader, ClassificationBlock, Composer, ProblemBox, QuickChips, SystemLine, Turn, TurnLog, type Speaker } from '../components/Chat.tsx';
+import { ChatHeader, ClassificationBlock, Composer, QuickChips, SystemLine, Turn, TurnLog, type Speaker } from '../components/Chat.tsx';
 import { Button } from '../components/Button.tsx';
 import { ErrorLine } from '../components/ErrorLine.tsx';
 import { InternalPanel, triggerText } from '../components/InternalPanel.tsx';
 import { Notice } from '../components/Notice.tsx';
+import { ScenarioBrief } from '../components/ScenarioBrief.tsx';
 import { SessionReport } from '../components/SessionReport.tsx';
 import { StudentDrawing } from '../components/StudentDrawing.tsx';
 import { errorText, useT, type T } from '../i18n/index.tsx';
@@ -24,7 +25,7 @@ type Detail = z.infer<typeof S.SessionDetail>;
 type AdminState = z.infer<typeof S.AdminState>;
 type Pub = z.infer<typeof S.ScenarioPublic>;
 /** 화면에 필요한 시나리오 열. 관리자는 내부 설정(패널용)도 받는다. */
-type View = Pick<Pub, 'name' | 'description' | 'problem' | 'student_prefix' | 'mentor_prefix' | 'classification'> & { lang: 'ko' | 'en'; internal?: z.infer<typeof S.Internal> };
+type View = Pick<Pub, 'name' | 'description' | 'problem' | 'situation' | 'student_solution' | 'student_prefix' | 'mentor_prefix' | 'classification'> & { lang: 'ko' | 'en'; internal?: z.infer<typeof S.Internal> };
 /** 지금 흐르는 한 턴(아직 기록 전): 낙관적 예비교사 말풍선 + 받은 이벤트. */
 interface Live { text: string; cls?: { leverage: string; object: string | null }; student?: string; drawing?: DrawingSpec; mentor?: string }
 
@@ -152,25 +153,27 @@ export function ChatScreen({ isAdminTest }: { isAdminTest: boolean }) {
     <AppShell account={account}>
       <div className={isAdminTest ? 'chat-grid' : undefined}>
         {panel && narrow && <details className="rail-d"><summary>{t('railSummary', triggerText(t, state!.last_trigger))}</summary>{panel}</details>}
-        <div className="chat">
-          <ChatHeader avatar={view.student_prefix} name={view.name} description={view.description} showCls={hasCls ? showCls : null} onShowCls={setShowCls}
-            onEnd={end} endDisabled={ended || busy} endPrimary={atLimit} onBack={() => navigate(isAdminTest ? '/admin/scenarios' : '/practice')} />
-          <ProblemBox problem={view.problem} />
-          <TurnLog>
-            <SystemLine>{t('sessStart')}</SystemLine>
-            {detail.turns.map(x => msg(x.seq, x.speaker, x.text, x, x.drawing))}
-            {live && <>
-              {msg('live-t', 'teacher', live.text, live.cls)}
-              {live.student !== undefined && msg('live-s', 'student', live.student, undefined, live.drawing)}
-              {live.mentor !== undefined && msg('live-m', 'mentor', live.mentor)}
-            </>}
-            {ended && detail.report && <><SessionReport report={detail.report} /><SystemLine>{t('endCls')}</SystemLine></>}
-            {ended && !detail.report && <SystemLine>{t('endNoCls')}</SystemLine>}
-            {atLimit && <SystemLine>{t('turnLimit', String(detail.turn_limit))}</SystemLine>}
-          </TurnLog>
-          <ErrorLine message={err?.(t)} />
-          <QuickChips lang={view.lang} disabled={locked} onPick={c => { setDraft(c); inputRef.current?.focus(); }} />
-          <Composer lang={view.lang} value={draft} onChange={setDraft} onSend={send} disabled={locked} inputRef={inputRef} />
+        <div className={isAdminTest ? 'chat-col' : 'chat-col beside'}>
+          <ScenarioBrief situation={view.situation} problem={view.problem} student_solution={view.student_solution} />
+          <div className="chat">
+            <ChatHeader avatar={view.student_prefix} name={view.name} description={view.description} showCls={hasCls ? showCls : null} onShowCls={setShowCls}
+              onEnd={end} endDisabled={ended || busy} endPrimary={atLimit} onBack={() => navigate(isAdminTest ? '/admin/scenarios' : '/practice')} />
+            <TurnLog>
+              <SystemLine>{t('sessStart')}</SystemLine>
+              {detail.turns.map(x => msg(x.seq, x.speaker, x.text, x, x.drawing))}
+              {live && <>
+                {msg('live-t', 'teacher', live.text, live.cls)}
+                {live.student !== undefined && msg('live-s', 'student', live.student, undefined, live.drawing)}
+                {live.mentor !== undefined && msg('live-m', 'mentor', live.mentor)}
+              </>}
+              {ended && detail.report && <><SessionReport report={detail.report} /><SystemLine>{t('endCls')}</SystemLine></>}
+              {ended && !detail.report && <SystemLine>{t('endNoCls')}</SystemLine>}
+              {atLimit && <SystemLine>{t('turnLimit', String(detail.turn_limit))}</SystemLine>}
+            </TurnLog>
+            <ErrorLine message={err?.(t)} />
+            <QuickChips lang={view.lang} disabled={locked} onPick={c => { setDraft(c); inputRef.current?.focus(); }} />
+            <Composer lang={view.lang} value={draft} onChange={setDraft} onSend={send} disabled={locked} inputRef={inputRef} />
+          </div>
         </div>
         {panel && !narrow && panel}
       </div>

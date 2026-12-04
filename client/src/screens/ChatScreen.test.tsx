@@ -10,7 +10,7 @@ vi.mock('../apis.ts', () => ({ teacherApi: api, adminApi: api }));
 vi.mock('../session.tsx', () => ({ useMe: () => ({ nickname: 'tester' }), useHomePath: () => '/practice' }));
 
 const AT = '2026-11-01T00:00:00.000Z';
-const scenario = { id: 'sc1', lang: 'en', name: 'Mina', description: 'd', problem: 'p', student_prefix: '🙂', mentor_prefix: '🧑‍🏫', classification: { leverage: [], object: [] } };
+const scenario = { id: 'sc1', lang: 'en', name: 'Mina', description: 'd', problem: 'p', situation: '', student_solution: '', student_prefix: '🙂', mentor_prefix: '🧑‍🏫', classification: { leverage: [], object: [] } };
 const turn = (seq: number, speaker: 'teacher' | 'student' | 'mentor', text: string) => ({ seq, speaker, text, leverage: null, object: null, trigger: null, drawing: null as object | null, created_at: AT });
 const detail = (turnCount: number, turnLimit: number, turns: ReturnType<typeof turn>[] = []) => ({
   session: { id: 's1', scenario_id: 'sc1', scenario_name: 'Mina', lang: 'en', user_id: 'u1', nickname: 'tester', started_at: AT, ended_at: null, goal_reached: false, turn_count: turnCount },
