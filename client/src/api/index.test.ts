@@ -13,7 +13,7 @@ describe('createApi', () => {
     expect(err).toBeInstanceOf(ApiError);
     expect(err.status).toBe(401);
   });
-  it('unset → HTTP implementation with all 38 methods', async () => {
+  it('unset → HTTP implementation with all 39 methods', async () => {
     const { createApi } = await import('./index.ts');
     const api = createApi('teacher', {});
     expect(Object.keys(api).sort()).toEqual(Object.keys(API_ROUTES).sort());

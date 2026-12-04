@@ -24,13 +24,13 @@ function keys(schema: z.ZodType, out = new Set<string>()): Set<string> {
 const routeKey = (r: Route) => `${r.method} ${r.path}`;
 
 describe('C-2 route table ↔ Api', () => {
-  it('API_ROUTES values equal the route table, 38 each, no duplicates', () => {
+  it('API_ROUTES values equal the route table, 39 each, no duplicates', () => {
     const table = Object.values(API_ROUTES);
-    expect(table).toHaveLength(38);
-    expect(new Set(table).size).toBe(38);
+    expect(table).toHaveLength(39);
+    expect(new Set(table).size).toBe(39);
     expect([...table].sort()).toEqual(routes.map(routeKey).sort());
   });
-  it('HTTP and mock implementations expose exactly the 38 methods', () => {
+  it('HTTP and mock implementations expose exactly the 39 methods', () => {
     const names = Object.keys(API_ROUTES).sort();
     const http = createHttpApi({ realm: 'teacher', fetch: (() => { throw new Error('no network'); }) as typeof fetch });
     const mock = createMockApi({ realm: 'teacher', store: new Store(memoryStorage(), () => seedDb('2026-10-28T00:00:00.000Z')), adminPassword: undefined });
