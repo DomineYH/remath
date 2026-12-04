@@ -52,15 +52,34 @@ export function mockClassify(text: string, lang: Lang, criteria: Criteria, name:
   return { leverage: pickCat(criteria.leverage, d.leverage, text), object: criteria.object.length ? pickCat(criteria.object, d.object, text) : null };
 }
 
-/** #118: 그림을 지금 보여 달라는 요청. 절마다 보고, 어느 한 절이라도 요청이면 true: 부정이나 의문사가 있는 절은 요청이 아니다. */
+const EN_NEG = String.raw`\b(?:don['’]?t|do not|no need|not now)\b`;
+const EN_AND_OR_NEG = new RegExp(String.raw`\band\b|${EN_NEG}`, 'g');
+const EN_NOT_REQUEST = new RegExp(String.raw`${EN_NEG}|\b(?:how|why|what|where|when)\b`);
+// 수식어는 정해 둔 한 단어뿐이다. 아무 단어나 받으면 "show me that each diagram matches …"의 절 주어를 그림 요청으로 읽는다.
+const EN_MODIFIER = 'quick|rough|little|small|big|simple|first|second|third|last|new|old|original|own|whole|final|finished|earlier|latest|best|favorite|favourite';
+const EN_REQUEST = new RegExp(String.raw`(?<!\w-)\b(show (me )?|(can|could|may) i see |let me see )((your|the|my|a|this|that) ((${EN_MODIFIER}) )?)?(drawing|picture|diagram|sketch)\b(?!-\w)|\bdraw (it|that|this|one|me)\b`);
+/** en 의 절: 문장부호·then 으로 나눈 구간을 다시 and 로 나누되, 구간 안에서 부정이 나온 뒤로는 자르지 않는다("Don't go ahead and show me"는 거절). */
+function enClauses(t: string): string[] {
+  return t.split(/[,.;?!]|\bthen\b/).flatMap(segment => {
+    const clauses: string[] = [];
+    let from = 0;
+    for (const m of segment.matchAll(EN_AND_OR_NEG)) {
+      if (m[0] !== 'and') break;
+      clauses.push(segment.slice(from, m.index));
+      from = m.index + m[0].length;
+    }
+    return [...clauses, segment.slice(from)];
+  });
+}
+/** #118: 그림을 지금 보여 달라는 요청. 절마다 보고, 어느 한 절이라도 요청이면 true: 부정이나 의문사가 있는 절은 요청이 아니다.
+ *  #122: en 은 그림 명사 앞에 지시어(this/that)와 정해 둔 수식어 한 단어를 받는다. */
 export function mockShowDrawing(text: string, lang: Lang): boolean {
   const ko = lang === 'ko', t = text.toLowerCase();
   // ko 의 그리고·그 다음은 문장부호 뒤에서만 자른다("그림 그리고 보여 줘"는 한 요청).
-  const clauses = ko ? t.split(/[.?!]\s*(?:그리고|그 다음)?|,\s*(?:그리고|그 다음)/) : t.split(/[,.;?!]|\b(?:then|and)\b/);
+  const clauses = ko ? t.split(/[.?!]\s*(?:그리고|그 다음)?|,\s*(?:그리고|그 다음)/) : enClauses(t);
   return clauses.some(c => ko
     ? !/않아도|말고|하지 ?마|보여 ?주지 ?마|안 ?보여|어떻게|왜|무엇|뭐|어디|언제/.test(c) && /(?:그림.{0,6}|그려서 ?)보여|그려 ?(줘|줄래|줄 수|주세요|볼래|봐)/.test(c)
-    : !/\b(don['’]?t|do not|no need|not now|how|why|what|where|when)\b/.test(c)
-      && /\b(show (me )?((your|the|my|a) )?|(can|could|may) i see ((your|the|my|a) )?|let me see ((your|the|my|a) )?)(drawing|picture|diagram|sketch)\b|\bdraw (it|that|this|one|me)\b/.test(c));
+    : !EN_NOT_REQUEST.test(c) && EN_REQUEST.test(c));
 }
 
 export function stdLeverage(text: string, lang: Lang, name: string): string { return (lang === 'en' ? detectEn : detectKo)(text, name).leverage; }
