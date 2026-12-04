@@ -190,7 +190,7 @@ pre.prompt{font-family:var(--mono);font-size:12px;line-height:1.6;background:var
 .rail-d{background:var(--surface);border:1px solid var(--line);border-radius:var(--r);padding:12px 16px}
 .rail-d summary{cursor:pointer;font-weight:600;font-size:14px}
 .rail-d[open] summary{margin-bottom:12px}
-.chat-h>div:nth-child(2){flex:1;min-width:0}
+.chat-h>div:nth-child(2){flex:1 1 160px;min-width:0}
 /* scenario brief panel (#110): one <details> beside the teacher chat when wide, above the chat at ≤900px and in the admin test chat */
 .chat-col{display:flex;flex-direction:column;gap:16px;min-width:0}
 @media (min-width:901px){.chat-col.beside{flex-direction:row;align-items:flex-start;gap:20px}.chat-col.beside>.chat{flex:1;min-width:0}.chat-col.beside>.brief[open]{flex:none;width:300px;max-height:calc(100vh - 140px);overflow-y:auto}}
