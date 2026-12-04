@@ -1,11 +1,14 @@
 // #25 · B-1 (no group → no scenario → visible), B-2 (account → chat → report → My history shows the same report),
-// B-3 (no internal panel DOM on the teacher chat). Both realms are signed in side by side in one browser (separate cookies).
+// B-3 (no internal panel DOM on the teacher chat), #110 (the scenario brief panel: gabriel's public texts, collapse kept over a reload). Both realms are signed in side by side in one browser (separate cookies).
 import { readFileSync } from 'node:fs';
 import { expect, test, type Page } from '@playwright/test';
 
 const PW = 'abcd1234';
 const MIS = ['하나의 분수로 합칠 필요성을 느끼지 못함', '2/4와 4/8이 같은 양임을 모름(조각 크기 비교)', '같은 크기 조각을 세어 합하는 절차를 모름'];
 const T3 = '좋은 발문이었어요. 가브리엘이 자기 그림을 바탕으로 2/4 = 4/8에 스스로 도달했네요.';
+const SITUATION = '초등학교 4학년 가브리엘이 아래 문제를 혼자 풀었습니다. 가브리엘과 일대일로 이야기하며 어떻게 생각했는지 알아보세요.';
+const SOLUTION = '팝타르트 4개를 각각 4조각으로 잘라 친구마다 2/4씩 주었습니다.\n마지막 1개는 8조각으로 잘라 친구마다 1/8씩 주었습니다.\n답: "2/4와 1/8"';
+const PROBLEM = '8명의 친구들이 5개의 팝타르트를 똑같이 나누어 먹으려고 합니다. 각 친구는 얼마만큼을 가져야 할까요?';
 const L1 = ['한 친구가 받는 걸 모두 합치면 얼마야?', '그러면 한 사람이 받는 게 전부 얼마인지 하나로 말해 볼래?', '4분의 1 조각을 반으로 자르면 어떻게 될까?', '그 조각을 더 작게 자르면 8분의 1이 몇 개야?', '8분의 1 조각이 다 해서 몇 개야?', '모두 몇 조각인지 세어 볼래?'];
 
 async function adminLogin(page: Page) {
@@ -130,6 +133,31 @@ test('B-2/B-3: create account → chat → goal → end → report; reload keeps
   await expect(page.locator('.rail, .rail-d, aside')).toHaveCount(0);
   await expect(page.getByText('Internal state')).toHaveCount(0);
 
+  // #110: the scenario brief panel, open on the first visit, beside the chat: gabriel's situation, the problem once, the solution line by line
+  const brief = page.locator('details.brief'), summary = brief.locator('summary');
+  await expect(brief).toHaveAttribute('open');
+  await expect(brief.getByRole('region', { name: 'Teaching situation' })).toContainText(SITUATION);
+  await expect(page.getByText(PROBLEM)).toHaveCount(1);
+  await expect(brief.getByRole('region', { name: 'Teaching situation' }).getByText(PROBLEM)).toBeVisible();
+  expect(await brief.getByRole('region', { name: 'Student’s solution' }).locator('p').innerText()).toBe(SOLUTION);
+  const [side, chat] = [await brief.boundingBox(), await page.locator('.chat').boundingBox()];
+  expect(side!.x + side!.width).toBeLessThanOrEqual(chat!.x);
+  // hidden stays hidden over a reload; shown again stays shown
+  await expect(summary).toHaveText('Hide scenario brief');
+  await summary.click();
+  await expect(brief).not.toHaveAttribute('open');
+  await expect(brief.getByRole('region', { name: 'Teaching situation' })).toBeHidden();
+  await page.reload();
+  await expect(students.first()).toContainText('안녕하세요… 저는 가브리엘이에요.');
+  await expect(brief).not.toHaveAttribute('open');
+  await expect(summary).toHaveText('Show scenario brief');
+  await summary.click();
+  await expect(brief).toHaveAttribute('open');
+  await page.reload();
+  await expect(students.first()).toContainText('안녕하세요… 저는 가브리엘이에요.');
+  await expect(brief).toHaveAttribute('open');
+  await expect(brief.getByRole('region', { name: 'Student’s solution' })).toBeVisible();
+
   await page.getByRole('button', { name: '안녕, 네 이름이 뭐야?' }).click();
   await expect(input).toHaveValue('안녕, 네 이름이 뭐야?');
   await send.click();
@@ -139,6 +167,10 @@ test('B-2/B-3: create account → chat → goal → end → report; reload keeps
   await expect(own).toHaveText(['You']);
   await page.getByRole('group', { name: 'Interface language' }).getByRole('button', { name: '한' }).click();
   await expect(own).toHaveText(['나']);
+  // #110: section titles and the control follow the screen language; the content stays in the chatbot edition
+  await expect(brief.getByRole('region', { name: '수업 상황' })).toContainText(SITUATION);
+  await expect(brief.getByRole('region', { name: '학생의 풀이' })).toBeVisible();
+  await expect(summary).toHaveText('시나리오 안내 접기');
   await page.getByRole('group', { name: '화면 언어' }).getByRole('button', { name: 'EN' }).click();
   await expect(own).toHaveText(['You']);
   const blocks = log.getByText('[CLASSIFICATION]');

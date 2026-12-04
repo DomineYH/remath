@@ -1,7 +1,8 @@
 // #28 · B-4: at 400×800 every screen fits the viewport (no document-level horizontal scroll) with a one-line top bar;
-// the ⋯ menu, the account dropdown and the panel <details> open and close by keyboard; dark mode flips data-theme;
+// the ⋯ menu, the account dropdown and the panel <details> open and close by keyboard; the scenario brief panel (#110) sits above the chat
+// and never overlaps the internal panel; dark mode flips data-theme;
 // EN↔한 changes the interface copy but not the chatbot lines.
-import { expect, test, type Page } from '@playwright/test';
+import { expect, test, type Locator, type Page } from '@playwright/test';
 
 // Headless Chromium hides scrollbars; drop that flag so long screens get a 15px classic scrollbar (only 385px of content).
 test.use({ viewport: { width: 400, height: 800 }, launchOptions: { ignoreDefaultArgs: ['--hide-scrollbars'] } });
@@ -10,6 +11,13 @@ const PW = 'abcd1234';
 /** A 16-character nickname (the maximum) in the widest script, so the account button must shrink. */
 const NICK = '가나다라마바사아자차카타파하거너';
 const GREET = '안녕하세요… 저는 가브리엘이에요.';
+
+/** `a` ends above `b` and the two boxes do not intersect. */
+async function above(a: Locator, b: Locator) {
+  const [p, q] = [await a.boundingBox(), await b.boundingBox()];
+  if (!p || !q) throw new Error('above: a box is missing');
+  expect(p.y + p.height).toBeLessThanOrEqual(q.y);
+}
 
 /** No document-level horizontal scroll (I-54), the top bar on one line (ticket 17 #3 / #33: all bar items share one centre line
  *  and the bar is no taller than one row of its tallest item)
@@ -160,11 +168,19 @@ test('B-4: 400px smoke over every screen, menus by keyboard, dark mode, EN↔한
   const details = page.locator('details.rail-d');
   await expect(details).not.toHaveAttribute('open');
   expect(await details.evaluate(d => !!(d.compareDocumentPosition(document.querySelector('.chat')!) & Node.DOCUMENT_POSITION_FOLLOWING))).toBe(true);
+  await expect(page.locator('details.rail-d')).toHaveCount(1);
+  const brief = page.locator('details.brief');
+  await expect(brief).toHaveAttribute('open');
+  await expect(brief.getByRole('region', { name: 'Teaching situation' })).toBeVisible();
   await details.locator('summary').focus();
   await page.keyboard.press('Enter');
   await expect(details).toHaveAttribute('open');
   await expect(page.getByRole('complementary', { name: 'Internal state' })).toBeVisible();
   await fits(page, 'admin test chat, panel open');
+  // #110: internal panel, then the brief panel, then the chat, one under the other
+  await above(details, brief);
+  await above(page.getByRole('complementary', { name: 'Internal state' }), brief);
+  await above(brief, page.locator('.chat'));
   await page.keyboard.press('Enter');
   await expect(details).not.toHaveAttribute('open');
   await expect(page.locator('.chat-h .tools')).toBeHidden();
@@ -206,6 +222,16 @@ test('B-4: 400px smoke over every screen, menus by keyboard, dark mode, EN↔한
   const students = page.getByRole('log').locator('.msg.student');
   await expect(students.first()).toContainText(GREET);
   await fits(page, 'teacher chat');
+  // #110: the brief panel is a <details> above the chat (open, as the admin left it: one key for both screens); closed by keyboard it still fits
+  await expect(brief).toHaveAttribute('open');
+  await expect(brief.getByRole('region', { name: 'Teaching situation' })).toBeVisible();
+  await expect(brief.getByRole('region', { name: 'Student’s solution' })).toBeVisible();
+  await above(brief, page.locator('.chat'));
+  await brief.locator('summary').focus();
+  await page.keyboard.press('Enter');
+  await expect(brief).not.toHaveAttribute('open');
+  await above(brief, page.locator('.chat'));
+  await fits(page, 'teacher chat, brief closed');
   await menuByKeyboard(page, page.getByRole('button', { name: 'Chat tools' }));
   await page.getByRole('button', { name: '안녕, 네 이름이 뭐야?' }).click();
   await page.getByRole('button', { name: 'Send' }).click();

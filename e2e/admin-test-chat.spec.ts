@@ -1,11 +1,18 @@
 // #24 · B-3: the admin test chat. The internal-state panel updates every turn; Gabriel reaches the goal → report;
-// a reload keeps the ended session; a reloaded live session is recovered and ends with END SESSION.
-import { expect, test, type Page } from '@playwright/test';
+// a reload keeps the ended session; a reloaded live session is recovered and ends with END SESSION; #110 the scenario brief panel sits above the chat, clear of the internal panel.
+import { expect, test, type Locator, type Page } from '@playwright/test';
 
 const GREET = '안녕하세요… 저는 가브리엘이에요.';
 const MIS = ['하나의 분수로 합칠 필요성을 느끼지 못함', '2/4와 4/8이 같은 양임을 모름(조각 크기 비교)', '같은 크기 조각을 세어 합하는 절차를 모름'];
 const T3 = '좋은 발문이었어요. 가브리엘이 자기 그림을 바탕으로 2/4 = 4/8에 스스로 도달했네요.';
 const L1 = ['한 친구가 받는 걸 모두 합치면 얼마야?', '그러면 한 사람이 받는 게 전부 얼마인지 하나로 말해 볼래?', '4분의 1 조각을 반으로 자르면 어떻게 될까?', '그 조각을 더 작게 자르면 8분의 1이 몇 개야?', '8분의 1 조각이 다 해서 몇 개야?', '모두 몇 조각인지 세어 볼래?'];
+
+/** The two boxes do not intersect (#110: the scenario brief panel and the internal-state panel). */
+async function apart(a: Locator, b: Locator) {
+  const [p, q] = [await a.boundingBox(), await b.boundingBox()];
+  if (!p || !q) throw new Error('apart: a box is missing');
+  expect(p.x + p.width <= q.x || q.x + q.width <= p.x || p.y + p.height <= q.y || q.y + q.height <= p.y).toBe(true);
+}
 
 async function openGabrielTest(page: Page) {
   await page.goto('/admin/scenarios');
@@ -26,7 +33,16 @@ test('admin test chat: panel per turn, goal → report, reload keeps it, recover
   const panel = page.getByRole('complementary', { name: 'Internal state' }), track = panel.getByRole('listitem');
   const input = page.getByRole('textbox', { name: 'Message' }), send = page.getByRole('button', { name: 'Send' });
   const lastTrigger = panel.getByRole('region', { name: 'Last mentor trigger' });
-  await expect(page.getByText('8명의 친구들이 5개의 팝타르트를 똑같이 나누어 먹으려고 합니다.', { exact: false })).toBeVisible();   // ProblemBox
+  await expect(page.getByText('8명의 친구들이 5개의 팝타르트를 똑같이 나누어 먹으려고 합니다.', { exact: false })).toBeVisible();   // in the scenario brief panel
+  // #110: the brief panel is open above the chat, the internal panel keeps the right column, the two do not overlap
+  const brief = page.locator('details.brief');
+  await expect(brief).toHaveAttribute('open');
+  await expect(brief.getByRole('region', { name: 'Student’s solution' })).toBeVisible();
+  await expect(panel).toBeVisible();
+  await expect(page.locator('details.rail-d')).toHaveCount(0);
+  await apart(brief, panel);
+  const [top, chat] = [await brief.boundingBox(), await page.locator('.chat').boundingBox()];
+  expect(top!.y + top!.height).toBeLessThanOrEqual(chat!.y);
   await expect(students.first()).toContainText(GREET);
   await expect(panel).toContainText('Internal state for admin test chats');
   await expect(track).toHaveText(MIS.map(m => `0/2${m}`));
