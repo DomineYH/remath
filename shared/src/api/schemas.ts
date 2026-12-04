@@ -49,7 +49,7 @@ export const Translation = z.object({
   greet: z.string().default(''), aha: z.string().default(''), t1: z.string().default(''), t2: z.string().default(''), t3: z.string().default(''),
   confused: z.array(z.string()).default([]), elicit: z.array(z.string()).default([]),
   misconceptions: z.array(z.object({ kw: z.string(), h: z.string(), c: z.string() })).default([]),
-  situation: z.string().default(''), student_solution: z.string().default(''),   // 수업 상황·학생의 초기 풀이: 예비교사에게 보이는 문구(#110). 프롬프트에는 넣지 않는다
+  situation: z.string().default(''), student_solution: z.string().default(''),   // 수업 상황·학생 풀이: 예비교사에게 보이는 문구(#110). 프롬프트에는 넣지 않는다
 });
 /** 위자드 저장 본문(초안 저장·게시 전 상태). 두 언어판을 항상 함께 보낸다(SCN-2). */
 const ScenarioBase = z.object({

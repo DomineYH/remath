@@ -5,12 +5,12 @@ import presets from '@remath/seed/emoji-presets.json';
 import type * as S from '@remath/shared';
 import type { z } from 'zod';
 import { useLang, useT } from '../i18n/index.tsx';
+import { fillPublicDraft } from '../publicDraft.ts';
 import { Button } from './Button.tsx';
 import { CompiledPrompt } from './CompiledPrompt.tsx';
 import { DrawingPreview } from './DrawingPreview.tsx';
 import { Field } from './Field.tsx';
 import { Notice } from './Notice.tsx';
-import { fillPublicDraft } from '../publicDraft.ts';
 import { StatusChip } from './StatusChip.tsx';
 
 export type Draft = z.infer<typeof S.ScenarioInput>;
