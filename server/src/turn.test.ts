@@ -653,18 +653,20 @@ describe('withTurn drawing on request, mock mode (#118)', () => {
 describe('withTurn drawing on request, live mode (#118)', () => {
   const DRAW = own('drawing', 'gemini', 'sk-draw-3', 'gem-d');
   /** 그림 역할만 draw 로 답하고 나머지는 MOCK. 그림 요청을 남긴다. */
-  function drawProviders(draw: (req: CompleteRequest) => AsyncIterable<never> | Promise<never>, o: { student?: (req: CompleteRequest) => Promise<never> } = {}) {
-    const called: string[] = [], drawReqs: CompleteRequest[] = [];
+  function drawProviders(draw: (req: CompleteRequest) => AsyncIterable<never> | Promise<never>, o: { student?: (req: CompleteRequest) => Promise<never>; analysis?: () => Promise<void> } = {}) {
+    const called: string[] = [], drawReqs: CompleteRequest[] = [], studentReqs: CompleteRequest[] = [];
     const providersFor: ProvidersFor = (provider, _key, { role }) => ({
       id: provider, listModels: async () => [],
       async *complete(req) {
         called.push(role!);
         if (role === 'drawing') { drawReqs.push(req); const r = draw(req); if (Symbol.asyncIterator in r) yield* r; else await r; return; }
+        if (role === 'student') studentReqs.push(req);
         if (role === 'student' && o.student) await o.student(req);
+        if (role === 'analysis' && o.analysis) await o.analysis();
         yield* mockProvider.complete(req);
       },
     });
-    return { called, drawReqs, providersFor };
+    return { called, drawReqs, studentReqs, providersFor };
   }
   const go = (ai: AiRow[], p: { providersFor: ProvidersFor }, timeoutMs = 120_000) => {
     const f = fakeDb({ ai });
@@ -740,7 +742,7 @@ describe('withTurn drawing on request, live mode (#118)', () => {
    * 문맥 읽기가 setupMs 걸리는 턴을 가짜 시계로 돌린다(AbortSignal.timeout 도 가짜 setTimeout 으로, R1-F2 재현).
    * checkAt(턴 시작부터 ms)에 끝났는지 보고, 턴 기한을 넘겨 마저 돌린다.
    */
-  async function slowSetup(setupMs: number, p: { providersFor: ProvidersFor }, o: { text?: string; live?: boolean; checkAt?: number } = {}) {
+  async function slowSetup(setupMs: number, p: { providersFor: ProvidersFor }, o: { text?: string; live?: boolean; checkAt?: number; at?: 'select sessions' | 'select ai_settings'; wallMs?: number; timeoutMs?: number } = {}) {
     vi.useFakeTimers();
     const timeout = vi.spyOn(AbortSignal, 'timeout').mockImplementation(ms => {
       const c = new AbortController();
@@ -748,10 +750,12 @@ describe('withTurn drawing on request, live mode (#118)', () => {
       return c.signal;
     });
     try {
+      const at = o.at ?? 'select sessions';
       const f = fakeDb({ ai: [...AI.slice(0, 3), DRAW],
-        before: (label, cols) => label === 'select sessions' && String(cols).startsWith('ended_at') ? new Promise(r => setTimeout(r, setupMs)) : undefined });
+        before: (label, cols) => label === at && (at !== 'select sessions' || String(cols).startsWith('ended_at'))
+          ? new Promise<void>(r => setTimeout(r, setupMs)).then(() => { if (o.wallMs) vi.setSystemTime(Date.now() + o.wallMs); }) : undefined });
       let settled = false;
-      const result = withTurn({ ...opts(f.db), log: liveLog, ...o.live === false ? {} : { live: { providersFor: p.providersFor, secret: SECRET } } },
+      const result = withTurn({ ...opts(f.db), log: liveLog, ...o.timeoutMs ? { timeoutMs: o.timeoutMs } : {}, ...o.live === false ? {} : { live: { providersFor: p.providersFor, secret: SECRET } } },
         session, o.text ?? ASK, collect).finally(() => { settled = true; }) as Promise<AdminSseEvent[]>;
       await vi.advanceTimersByTimeAsync(o.checkAt ?? 0);
       const early = settled;
@@ -772,6 +776,34 @@ describe('withTurn drawing on request, live mode (#118)', () => {
     expect(labels(f.calls).filter(l => l.endsWith('_turn'))).toEqual(['claim_turn', 'record_turn']);
     expect(p.called).not.toContain('drawing');
     expect(warned()).toEqual([[{ role: 'drawing', code: 'timeout' }, 'turn drawing skipped']]);
+  });
+  /** 몫이 다 지나 그림을 시작하지 않은 요청 턴: done·기록, 그림 호출도 학생 그림 지시도 없고, timeout 'skipped' 한 번. */
+  const skippedForTime = (r: Awaited<ReturnType<typeof slowSetup>>, p: ReturnType<typeof drawProviders>) => {
+    doneWithoutDrawing(r.events, r.f);
+    expect(labels(r.f.calls).filter(l => l.endsWith('_turn'))).toEqual(['claim_turn', 'record_turn']);
+    expect(p.called).not.toContain('drawing');
+    expect(p.studentReqs[0].system).not.toMatch(/^그림: /m);
+    expect(warned()).toEqual([[{ role: 'drawing', code: 'timeout' }, 'turn drawing skipped']]);
+  };
+  it('S6f the wall clock is set back 65 s during a 65 s context read: the cutoff still counts from the turn start, so no drawing', async () => {
+    lines.length = 0;
+    const p = drawProviders(hang);
+    skippedForTime(await slowSetup(65_000, p, { wallMs: -65_000 }), p);
+  });
+  it('S6g the AI settings read takes 65 s: the drawing is skipped at its start point', async () => {
+    lines.length = 0;
+    const p = drawProviders(hang);
+    skippedForTime(await slowSetup(65_000, p, { at: 'select ai_settings' }), p);
+  });
+  it('S6h analysis takes 65 s: the drawing is skipped at its start point', async () => {
+    lines.length = 0;
+    const p = drawProviders(hang, { analysis: () => new Promise(r => setTimeout(r, 65_000)) });
+    skippedForTime(await slowSetup(0, p), p);
+  });
+  it.each([29_999, 30_000])('S6i timeoutMs %i leaves no drawing time: no drawing call, no drawing line', async timeoutMs => {
+    lines.length = 0;
+    const p = drawProviders(hang);
+    skippedForTime(await slowSetup(0, p, { timeoutMs }), p);
   });
   it('S6c no drawing time left on a turn that is not a request: nothing is logged about the drawing', async () => {
     lines.length = 0;
