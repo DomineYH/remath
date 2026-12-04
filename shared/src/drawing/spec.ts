@@ -17,8 +17,10 @@ const Sw = z.number().min(L.sw[0]).max(L.sw[1]);
 const Rect = z.strictObject({ kind: z.literal('rect'), x: Coord, y: Coord, w: Length, h: Length, stroke: Color.optional(), fill: Color.optional(), sw: Sw.optional() });
 const Circle = z.strictObject({ kind: z.literal('circle'), cx: Coord, cy: Coord, r: Radius, stroke: Color.optional(), fill: Color.optional(), sw: Sw.optional() });
 const Line = z.strictObject({ kind: z.literal('line'), x1: Coord, y1: Coord, x2: Coord, y2: Coord, stroke: Color.optional(), sw: Sw.optional() });
+// 라벨은 유일한 자유 문자열이다. PostgreSQL jsonb 가 저장하지 못하는 NUL 과 짝 없는 서러게이트는 받지 않는다(#118 R1-F1).
+const Label = z.string().min(1).max(L.text).refine(s => !s.includes('\0') && !/\p{Cs}/u.test(s), 'no NUL or unpaired surrogate');
 const Text = z.strictObject({
-  kind: z.literal('text'), x: Coord, y: Coord, text: z.string().min(1).max(L.text),
+  kind: z.literal('text'), x: Coord, y: Coord, text: Label,
   size: z.number().min(L.size[0]).max(L.size[1]).optional(), fill: Color.optional(), anchor: z.enum(['start', 'middle', 'end']).optional(),
 });
 const Mark = z.strictObject({ kind: z.literal('mark'), mark: z.enum(['x', 'dot']), x: Coord, y: Coord, size: z.number().min(L.mark[0]).max(L.mark[1]).optional(), stroke: Color.optional() });

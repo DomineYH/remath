@@ -720,6 +720,15 @@ describe('withTurn drawing on request, live mode (#118)', () => {
     expect(p.drawReqs).toHaveLength(2);
     expect(warned()).toEqual([[{ role: 'drawing', code: 'invalid_spec' }, 'turn drawing failed']]);
   });
+  it.each([['NUL', '\u0000'], ['a lone surrogate', '\uD800']])('S5b both replies label a shape with %s (jsonb cannot store it): done, both rows recorded without a drawing, code invalid_spec', async (_, bad) => {
+    lines.length = 0;
+    const reply = JSON.stringify({ v: 1, w: 100, h: 100, shapes: [{ kind: 'text', x: 5, y: 5, text: `1/4${bad}` }] });
+    const p = drawProviders(async function* () { yield* [{ type: 'delta', text: reply }, { type: 'done', model: 'gem-d', stopReason: 'end' }] as never[]; });
+    const { f, run } = go([...AI.slice(0, 3), DRAW], p);
+    doneWithoutDrawing(await run, f);
+    expect(p.drawReqs).toHaveLength(2);
+    expect(warned()).toEqual([[{ role: 'drawing', code: 'invalid_spec' }, 'turn drawing failed']]);
+  });
   it('S6 a drawing that outlives its budget (TURN_TIMEOUT_MS − 30 s) is cut: done without a drawing, code timeout', async () => {
     lines.length = 0;
     const p = drawProviders(req => new Promise((_, rej) => req.signal!.addEventListener('abort', () => rej(new AdapterError('gemini', 'provider_unavailable', 'aborted')))));

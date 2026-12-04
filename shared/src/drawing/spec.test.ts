@@ -133,6 +133,11 @@ describe('DrawingSpec contract (#116)', () => {
     expect(shape({ ...base('mark'), mark: 'star' })).toBe(false);
   });
 
+  it('S10b a label PostgreSQL jsonb cannot store is rejected: NUL and lone surrogates (#118 R1-F1); Korean and emoji pass', () => {
+    for (const text of ['a\u0000b', '\u0000', 'a\uD800', '\uDC00b', '\uDE00\uD83D']) expect(shape({ ...base('text'), text }), JSON.stringify(text)).toBe(false);
+    for (const text of ['1/4', '절반이야', '🍕 2/4', '\uD83D\uDE00']) expect(shape({ ...base('text'), text }), text).toBe(true);
+  });
+
   it('S11 rejects non-finite and non-numeric numbers', () => {
     for (const n of [NaN, Infinity, -Infinity, '10', null]) {
       expect(shape({ ...base('rect'), x: n })).toBe(false);
