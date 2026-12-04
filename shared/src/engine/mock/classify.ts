@@ -52,4 +52,11 @@ export function mockClassify(text: string, lang: Lang, criteria: Criteria, name:
   return { leverage: pickCat(criteria.leverage, d.leverage, text), object: criteria.object.length ? pickCat(criteria.object, d.object, text) : null };
 }
 
+/** #118: 그림을 지금 보여 달라는 요청. 그림에 관한 질문(어떻게·왜·무엇…)은 요청이 아니다. */
+export function mockShowDrawing(text: string, lang: Lang): boolean {
+  if (lang === 'ko') return !/어떻게|왜|무엇|뭐|어디|언제/.test(text) && /그림.{0,6}보여|그려 ?(줘|줄래|줄 수|주세요|볼래|봐)/.test(text);
+  const l = text.toLowerCase();
+  return !/\b(how|why|what|where|when)\b/.test(l) && (/\b(show|see)\b.{0,20}\b(drawing|picture|diagram|sketch)\b/.test(l) || /\bdraw (it|that|this|one|me)\b/.test(l));
+}
+
 export function stdLeverage(text: string, lang: Lang, name: string): string { return (lang === 'en' ? detectEn : detectKo)(text, name).leverage; }
