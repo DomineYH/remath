@@ -50,7 +50,7 @@ export function copyText(table: string, rows: Record<string, unknown>[], cols = 
 
 export type Step = { sql: string } | { table: string; cols: string[]; data: string };
 
-/** 트랜잭션 안에서 돌 단계들: 대상이 비었는지 확인 → 테이블마다 COPY. psql 과 테스트(PGlite)가 같은 단계를 쓴다. 파일에 없는 OPTIONAL 열은 COPY 에서 빠져 NULL 이 된다. */
+/** 트랜잭션 안에서 돌 단계들: 대상이 비었는지 확인 → 테이블마다 COPY. psql 과 테스트(PGlite)가 같은 단계를 쓴다. 파일에 없는 OPTIONAL 열은 COPY 에서 빠져 열 기본값이 된다. */
 export function restoreSteps(file: string): Step[] {
   const { sq, cols } = open(file);
   try {

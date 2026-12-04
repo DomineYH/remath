@@ -9,7 +9,7 @@ type Count = { count: number }[];   // PostgREST `rel(count)`
 const count = (c: Count) => c[0]?.count ?? 0;
 type Ref = { id: string; name: string };
 
-const TR_COLS = 'lang, name, description, problem, chars, greet, aha, t1, t2, t3, confused, elicit, misconceptions';
+const TR_COLS = 'lang, name, description, problem, chars, greet, aha, t1, t2, t3, confused, elicit, misconceptions, situation, student_solution';
 export const SCENARIO_SELECT = `id, slug, status, lang, student_prefix, mentor_prefix, grade, internal, classification, compiled_prompt, created_at, updated_at,
   scenario_translations(${TR_COLS}), group_scenarios(groups(id, name)), sessions(count)`;
 export type ScenarioDbRow = Omit<z.infer<typeof S.ScenarioAdmin>, 'translations' | 'groups' | 'session_count'> & {

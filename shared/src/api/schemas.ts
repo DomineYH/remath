@@ -49,6 +49,7 @@ export const Translation = z.object({
   greet: z.string().default(''), aha: z.string().default(''), t1: z.string().default(''), t2: z.string().default(''), t3: z.string().default(''),
   confused: z.array(z.string()).default([]), elicit: z.array(z.string()).default([]),
   misconceptions: z.array(z.object({ kw: z.string(), h: z.string(), c: z.string() })).default([]),
+  situation: z.string().default(''), student_solution: z.string().default(''),   // 수업 상황·학생의 초기 풀이: 예비교사에게 보이는 문구(#110). 프롬프트에는 넣지 않는다
 });
 /** 위자드 저장 본문(초안 저장·게시 전 상태). 두 언어판을 항상 함께 보낸다(SCN-2). */
 const ScenarioBase = z.object({
@@ -84,14 +85,15 @@ export const ScenarioPublic = z.object({
   id: Uuid, slug: z.string(), status: z.literal('published'), lang: Lang, student_prefix: z.string(), mentor_prefix: z.string(), grade: z.string(),
   classification: Classification,     // [CLASSIFICATION] 토글·분석 여부 표시용. 분류명·설명·예시는 공개 정보(목업과 동일)
   name: z.string(), description: z.string(), problem: z.string(), chars: z.string(), greet: z.string(), elicit: z.array(z.string()),
-  created_at: Iso, updated_at: Iso,
+  created_at: Iso, updated_at: Iso, situation: z.string(), student_solution: z.string(),
 });
 type ScenarioCols = z.infer<typeof ScenarioBase> & { id: string; slug: string; created_at: string; updated_at: string };
 /** scenarios_public 뷰의 한 행: 시나리오 열 + 한 언어판의 공개 문구(기본은 활성 언어판). 내부 설정·나머지 대사는 빠진다. status 는 뷰가 게시본만 담아 상수. */
 export function scenarioPublic(s: ScenarioCols, lang: z.infer<typeof Lang> = s.lang): z.infer<typeof ScenarioPublic> {
   const t = s.translations[lang];
   return { id: s.id, slug: s.slug, status: 'published', lang, student_prefix: s.student_prefix, mentor_prefix: s.mentor_prefix, grade: s.grade, classification: s.classification,
-    name: t.name, description: t.description, problem: t.problem, chars: t.chars, greet: t.greet, elicit: t.elicit, created_at: s.created_at, updated_at: s.updated_at };
+    name: t.name, description: t.description, problem: t.problem, chars: t.chars, greet: t.greet, elicit: t.elicit, created_at: s.created_at, updated_at: s.updated_at,
+    situation: t.situation, student_solution: t.student_solution };
 }
 export const PracticeHome = z.object({
   groups: z.array(z.object({ id: Uuid, name: z.string() })),              // 0개면 "그룹 없음" 안내
