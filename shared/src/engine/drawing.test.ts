@@ -67,24 +67,17 @@ describe('G generateDrawing', () => {
     expect(s.reqs).toHaveLength(1);
     expect(JSON.stringify(r)).not.toContain('sk-ant');
   });
-  it('G6 any other throw → null (never throws), reported as error with only a well-formed name and never the thrown value', async () => {
+  it('G6 any other throw → null (never throws), reported as a bare error: no name, no message, never the thrown value', async () => {
     const named = (name: string) => Object.assign(new Error('sk-ant-secretKEY'), { name });
-    const cases: [unknown, object][] = [
-      [new TypeError('fetch failed sk-ant-secretKEY'), { reason: 'error', name: 'TypeError' }],
-      [new DOMException('sk-ant-secretKEY', 'TimeoutError'), { reason: 'error', name: 'TimeoutError' }],
-      [new (class Weird_1 {})(), { reason: 'error', name: 'Weird_1' }],
-      [named('A' + 'b'.repeat(39)), { reason: 'error', name: 'A' + 'b'.repeat(39) }],
-      [named('A' + 'b'.repeat(40)), { reason: 'error' }],
-      [named('Error: sk-ant-secretKEY'), { reason: 'error' }],
-      [named('1Error'), { reason: 'error' }],
-      ['sk-ant-secretKEY', { reason: 'error' }],
-      [undefined, { reason: 'error' }],
-      [{ get name() { throw new Error('sk-ant-secretKEY'); } }, { reason: 'error' }],
+    const cases: unknown[] = [
+      new TypeError('fetch failed sk-ant-secretKEY'), new DOMException('sk-ant-secretKEY', 'TimeoutError'), new (class Weird_1 {})(),
+      named('SYNTHETIC_KEY_MARKER'), named('A' + 'b'.repeat(40)), named('Error: sk-ant-secretKEY'),
+      'sk-ant-secretKEY', undefined, { get name() { throw new Error('sk-ant-secretKEY'); } },
     ];
-    for (const [thrown, failure] of cases) {
+    for (const thrown of cases) {
       const r = await run(scripted([thrown]).bot);
-      expect(r, String(thrown)).toStrictEqual({ drawing: null, failure });
-      expect(JSON.stringify(r)).not.toContain('sk-ant');
+      expect(r, String(thrown)).toStrictEqual({ drawing: null, failure: { reason: 'error' } });
+      expect(JSON.stringify(r)).not.toMatch(/sk-ant|SYNTHETIC|Weird_1|TypeError|TimeoutError/);
     }
   });
   it('G7 MOCK_LLM: the mock provider answers a seed slug with its fixture and anything else with MOCK_DRAWING', async () => {

@@ -1,4 +1,4 @@
-// 그림 미리보기 (#117) D1–D10: POST /api/admin/drawing/preview → { drawing: DrawingSpec | null }. 관리자만, 저장·감사 없음.
+// 그림 미리보기 (#117) D1–D12: POST /api/admin/drawing/preview → { drawing: DrawingSpec | null }. 관리자만, 저장·감사 없음.
 // MOCK_LLM=1 은 ai_settings 를 읽지 않고 시드 픽스처(또는 MOCK_DRAWING), MOCK_LLM=0 은 drawing 역할의 키·모델로 생성한다.
 // 실패(미설정·공급자 오류·스펙 무효·예상 밖 오류)는 200 { drawing: null } 이고, 로그에는 역할·공급자·코드·상태·종류·오류 이름만 남는다.
 import { readFileSync } from 'node:fs';
@@ -102,7 +102,7 @@ describe('D3 MOCK_LLM=1', () => {
   });
 });
 
-describe('D4–D10 MOCK_LLM=0', () => {
+describe('D4–D12 MOCK_LLM=0', () => {
   it('D4 no drawing row, no model or a ciphertext the vault cannot open → { drawing: null }, no provider call, one warn with the code', async () => {
     const bad = seal(ANT, Buffer.alloc(32, 9).toString('base64'));
     for (const [ai, code] of [
@@ -146,7 +146,7 @@ describe('D4–D10 MOCK_LLM=0', () => {
     expect(s.warns()).toEqual([{ role: 'drawing', code: 'invalid_spec' }]);
     expect(s.logs()).not.toContain('secret-colour');
   });
-  it('D8 a provider that throws a plain Error carrying the key, description, reply and provider text → { drawing: null }; the log has only the fixed code and the error name', async () => {
+  it('D8 a provider that throws a plain Error carrying the key, description, reply and provider text → { drawing: null }; the log has only the fixed code', async () => {
     const DESC_ = 'SENTINEL_DESCRIPTION', REPLY = 'SENTINEL_REPLY', TEXT = 'SENTINEL_PROVIDER_TEXT';
     const providersFor: ProvidersFor = (provider, key) => ({ id: provider, listModels: async () => [], async *complete(req) {
       yield { type: 'delta', text: REPLY };
@@ -155,7 +155,7 @@ describe('D4–D10 MOCK_LLM=0', () => {
     const s = await setup({ live: true, ai: [own('drawing', 'anthropic', ANT, 'claude-d')], providersFor });
     const r = await s.post({ description: DESC_, lang: 'en' });
     expect([r.statusCode, r.json()]).toEqual([200, { drawing: null }]);
-    expect(s.warns()).toEqual([{ role: 'drawing', code: 'unexpected', name: 'Error' }]);
+    expect(s.warns()).toEqual([{ role: 'drawing', code: 'unexpected' }]);
     for (const secret of [ANT, DESC_, REPLY, TEXT]) expect(s.logs() + r.body, secret).not.toContain(secret);
   });
   it('D9 a providersFor that throws while building the bot → { drawing: null }, one unexpected warn, no key or message in the log', async () => {
@@ -163,8 +163,29 @@ describe('D4–D10 MOCK_LLM=0', () => {
     const s = await setup({ live: true, ai: [own('drawing', 'anthropic', ANT, 'claude-d')], providersFor });
     const r = await s.post({ description: DESC, lang: 'ko' });
     expect([r.statusCode, r.json()]).toEqual([200, { drawing: null }]);
-    expect(s.warns()).toEqual([{ role: 'drawing', code: 'unexpected', name: 'RangeError' }]);
+    expect(s.warns()).toEqual([{ role: 'drawing', code: 'unexpected' }]);
     for (const secret of [ANT, 'SENTINEL_BUILD_TEXT', DESC]) expect(s.logs() + r.body, secret).not.toContain(secret);
+  });
+  it('D11 an identifier-shaped error name thrown while building the bot never reaches the log', async () => {
+    const MARK = 'SYNTHETIC_KEY_MARKER';
+    const providersFor: ProvidersFor = () => { throw Object.assign(new Error('construction failed'), { name: MARK }); };
+    const s = await setup({ live: true, ai: [own('drawing', 'anthropic', ANT, 'claude-d')], providersFor });
+    const r = await s.post({ description: DESC, lang: 'en' });
+    expect([r.statusCode, r.json()]).toEqual([200, { drawing: null }]);
+    expect(s.warns()).toEqual([{ role: 'drawing', code: 'unexpected' }]);
+    expect(s.logs() + r.body).not.toContain(MARK);
+  });
+  it('D12 an identifier-shaped error name thrown during generation never reaches the log', async () => {
+    const MARK = 'SYNTHETIC_PROVIDER_MESSAGE_MARKER';
+    const providersFor: ProvidersFor = provider => ({ id: provider, listModels: async () => [], async *complete() {
+      yield { type: 'delta', text: '' };
+      throw Object.assign(new Error('completion failed'), { name: MARK });
+    } });
+    const s = await setup({ live: true, ai: [own('drawing', 'anthropic', ANT, 'claude-d')], providersFor });
+    const r = await s.post({ description: DESC, lang: 'en' });
+    expect([r.statusCode, r.json()]).toEqual([200, { drawing: null }]);
+    expect(s.warns()).toEqual([{ role: 'drawing', code: 'unexpected' }]);
+    expect(s.logs() + r.body).not.toContain(MARK);
   });
   it('D10 an ai_settings read error is still a 500, with no provider built', async () => {
     const p = fakeProviders([]), s = await setup({ live: true, ai: [own('drawing', 'anthropic', ANT, 'claude-d')], providersFor: p.providersFor, aiError: true });
