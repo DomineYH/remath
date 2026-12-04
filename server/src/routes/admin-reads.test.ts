@@ -221,7 +221,7 @@ const SCRIPT: Step[] = [
   ['analysis', { key_source: 'own', model: 'gpt-9-custom', effort: 'minimal' }],                          // 직접 입력: 공급자 집합
   ['analysis', { key_source: 'own', model: 'gpt-9-custom', effort: 'turbo' }],                            // enum 밖 = 400 validation
   ['analysis', { key_source: 'own', api_key: 'short', model: 'gpt-5.5', effort: null }],
-  ['student', { key_source: 'own', api_key: GEM, model: 'gemini-4-argon', effort: 'low' }],               // 공유하던 mentor 의 공급자도 바뀐다
+  ['student', { key_source: 'own', api_key: GEM, model: 'gemini-4-carbon', effort: 'low' }],              // 공유하던 mentor 의 공급자도 바뀐다
   ['student', { key_source: 'own', model: 'gemini-4-neon', effort: 'xhigh' }],                            // #115: Neon 은 xhigh 지원
   ['student', { key_source: 'own', model: 'gemini-4-carbon', effort: 'xhigh' }],                          // #115: Carbon 은 low·medium·high 만
   ['student', { key_source: 'own', model: 'gemini-9-custom', effort: 'max' }],                            // 직접 입력: Gemini 집합에 max 없음
@@ -363,7 +363,7 @@ describe('AI settings, MOCK_LLM=0: listModels check and key vault (Q5, Q6, Q23, 
 
   it('an AQ. Gemini auth key (#64) passes validation, reaches listModels as gemini and is stored as provider gemini', async () => {
     const AQ = 'AQ.Ab' + 'FAKEfakeFAKEfakeFAKEfakeFAKEfakeFAKEfake', f = fake(), s = await setup({ config: real, providersFor: f.providersFor });
-    const r = await s.req('PUT', '/api/admin/ai/student', { key_source: 'own', api_key: AQ, model: 'gemini-4-argon', effort: 'low' });
+    const r = await s.req('PUT', '/api/admin/ai/student', { key_source: 'own', api_key: AQ, model: 'gemini-4-carbon', effort: 'low' });
     expect(r.statusCode).toBe(200);
     expect(f.calls).toEqual([['gemini', AQ, 'student']]);
     expect(r.json()).toMatchObject({ provider: 'gemini', key_masked: 'AQ.…fake' });

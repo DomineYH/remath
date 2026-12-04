@@ -87,7 +87,7 @@ describe('A-10 AI settings', () => {
     expect(S.AiRoleSetting.strict().parse(a)).toMatchObject({ role: 'student', key_source: 'own', provider: 'anthropic', key_masked: 'sk-ant-…WXYZ', model: 'claude-haiku-5-5', effort: 'low' });
     S.Iso.parse(a.key_added_at);
     expect((await admin.updateAiRole('analysis', { key_source: 'own', api_key: OAI, model: 'gpt-6-astra', effort: 'high' })).key_masked).toBe('sk-proj-…9876');
-    expect((await admin.updateAiRole('mentor', { key_source: 'own', api_key: GEM, model: 'gemini-4-argon', effort: null })).provider).toBe('gemini');
+    expect((await admin.updateAiRole('mentor', { key_source: 'own', api_key: GEM, model: 'gemini-4-carbon', effort: null })).provider).toBe('gemini');
     expect((await admin.updateAiRole('mentor', { key_source: 'own', api_key: 'sk-plainopenai0000LAST', model: 'gpt-5.5', effort: null })).provider).toBe('openai');
     expect(await admin.getAiSettings()).toEqual(S.AiSettings.parse(await admin.getAiSettings()));
   });
@@ -121,10 +121,10 @@ describe('A-10 AI settings', () => {
     await rejects(admin.updateAiRole('analysis', { key_source: 'own', model: 'gpt-5.5', effort: 'max' }), 400, 'invalid_effort');        // gpt-5.5 has no max
     await rejects(admin.updateAiRole('analysis', { key_source: 'own', model: 'gpt-6-astra', effort: 'none' }), 400, 'invalid_effort');
     expect((await admin.updateAiRole('analysis', { key_source: 'own', model: 'gpt-9-custom', effort: 'minimal' })).model).toBe('gpt-9-custom'); // custom: OpenAI set
-    await admin.updateAiRole('student', { key_source: 'own', api_key: GEM, model: 'gemini-4-argon', effort: 'low' });
+    await admin.updateAiRole('student', { key_source: 'own', api_key: GEM, model: 'gemini-4-carbon', effort: 'low' });
     await rejects(admin.updateAiRole('student', { key_source: 'own', model: 'gemini-9-custom', effort: 'max' }), 400, 'invalid_effort'); // not in the Gemini set
-    for (const model of ['gemini-4-argon', 'gemini-9-custom']) expect((await admin.updateAiRole('student', { key_source: 'own', model, effort: null })).effort).toBeNull();
-    await rejects(admin.updateAiRole('student', { key_source: 'own', model: 'gemini-4-argon', effort: 'turbo' as never }), 400, 'validation_failed');
+    for (const model of ['gemini-4-carbon', 'gemini-9-custom']) expect((await admin.updateAiRole('student', { key_source: 'own', model, effort: null })).effort).toBeNull();
+    await rejects(admin.updateAiRole('student', { key_source: 'own', model: 'gemini-4-carbon', effort: 'turbo' as never }), 400, 'validation_failed');
   });
   it('the 2026-12 list (#115): new listed models take their own effort set; a de-listed model saves as a custom one', async () => {
     const { admin } = await setup();
@@ -166,7 +166,7 @@ describeMock('A-10 stored keys', () => {
     const m = mockTarget({ now: ticking() }), { admin } = await setup(m);
     expect((await admin.updateAiRole('student', { key_source: 'own', api_key: ANT, model: 'claude-haiku-5-5', effort: 'low' })).key_added_at).toMatch(/^2026-10-28T/);
     await admin.updateAiRole('analysis', { key_source: 'own', api_key: OAI, model: 'gpt-6-astra', effort: 'high' });
-    await admin.updateAiRole('mentor', { key_source: 'own', api_key: GEM, model: 'gemini-4-argon', effort: null });
+    await admin.updateAiRole('mentor', { key_source: 'own', api_key: GEM, model: 'gemini-4-carbon', effort: null });
     await admin.updateAiRole('mentor', { key_source: 'own', api_key: 'sk-plainopenai0000LAST', model: 'gpt-5.5', effort: null });
     const json = JSON.stringify(m.store.db) + JSON.stringify(m.store.storage.getItem('remath.mock.v1'));
     for (const k of [ANT, OAI, GEM, 'sk-plainopenai0000LAST']) expect(json).not.toContain(k);
