@@ -6,6 +6,7 @@ import seoyeon from '@remath/seed/scenarios/seoyeon.json';
 import { describe, expect, it } from 'vitest';
 import type { z } from 'zod';
 import { ApiError } from '../types.ts';
+import { memoryStorage, seedDb, Store, STORAGE_KEY } from './store.ts';
 import { ADMIN_PW, describeMock, mockTarget, T0, target, type Target } from '../seam.ts';
 
 async function admin(t: Target = target()) {
@@ -191,6 +192,47 @@ describe('A-4 delete', () => {
     await rejects(admin.getScenario(fresh.id), 404, 'not_found');
     expect((await admin.listGroups()).find(x => x.id === g.id)!.scenarios).toEqual([]);
     await rejects(admin.deleteScenario(fresh.id), 404, 'not_found');
+  });
+});
+
+describe('#110 public texts situation / student_solution', () => {
+  const both = (ko: [string, string], en: [string, string], base: Input = SEO): Input => ({ ...base, translations: {
+    ko: { ...base.translations.ko, situation: ko[0], student_solution: ko[1] }, en: { ...base.translations.en, situation: en[0], student_solution: en[1] } } });
+  async function published(input: Input) {
+    const { admin, teacher } = await env();
+    const s = await admin.publishScenario((await admin.createScenario(input)).id, { confirmed: [...ALL] });
+    const me = await teacher.signup({ nickname: 'Haneul', password: PW });
+    await admin.createGroup({ name: 'A', member_ids: [me.id], scenario_ids: [s.id] });
+    return { admin, id: s.id, row: (await teacher.getPractice()).scenarios.find(x => x.id === s.id)! };
+  }
+  it('both editions are saved and read back; the teacher row carries the active edition', async () => {
+    const input = both(['수업 상황', '풀이\n답: 0.65'], ['Situation', 'Steps\nAnswer: 0.65']);
+    const { admin, id, row } = await published(input);
+    const got = await admin.getScenario(id);
+    expect([got.translations.ko, got.translations.en].map(t => [t.situation, t.student_solution])).toEqual([['수업 상황', '풀이\n답: 0.65'], ['Situation', 'Steps\nAnswer: 0.65']]);
+    expect(row).toMatchObject({ lang: 'ko', situation: '수업 상황', student_solution: '풀이\n답: 0.65' });
+  });
+  it('a scenario saved and published with only baseline written has student_solution \'\' for the teacher (no silent fill)', async () => {
+    const input = both(['', ''], ['', '']);
+    expect(input.internal.baseline).not.toBe('');
+    const { row } = await published(input);
+    expect(row).toMatchObject({ situation: '', student_solution: '' });
+  });
+});
+
+describeMock('#110 stored mock DB', () => {
+  it('a store saved before the two public texts loads them as \'\' on both editions', async () => {
+    const storage = memoryStorage(), old = seedDb(T0);
+    for (const s of old.scenarios) for (const t of [s.translations.ko, s.translations.en]) {
+      delete (t as Partial<typeof t>).situation; delete (t as Partial<typeof t>).student_solution;
+    }
+    storage.setItem(STORAGE_KEY, JSON.stringify(old));
+    const { admin } = await env(mockTarget({ store: new Store(storage, () => seedDb(T0)) }));
+    for (const { id } of await admin.listScenarios()) {
+      const s = await admin.getScenario(id);
+      expect(S.ScenarioAdmin.strict().parse(s)).toEqual(s);
+      expect([s.translations.ko, s.translations.en].map(t => [t.situation, t.student_solution])).toEqual([['', ''], ['', '']]);
+    }
   });
 });
 

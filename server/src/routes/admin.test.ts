@@ -1,7 +1,7 @@
 // 관리자 쓰기 라우트 (#43): 메모리 Data API 스텁으로 검수 관문·끼어들기·재설정 인수·감사를 고정한다.
 // rpc 는 0002·0004 SQL 과 같은 규칙을 await 없이 한 번에 적용한다(= 한 트랜잭션). SQL 자체는 db/migrations/*.test.ts(PGlite).
 import { readFileSync } from 'node:fs';
-import { routes, ScenarioInput } from '@remath/shared';
+import { routes, ScenarioAdmin, ScenarioInput } from '@remath/shared';
 import { describe, expect, it } from 'vitest';
 import { buildApp } from '../app.ts';
 import { sha256 } from '../auth.ts';
@@ -207,6 +207,23 @@ describe('scenarios', () => {
     expect(r.json()).not.toHaveProperty('compiled_prompt');
     expect(s.calls.map(c => c.name)).toEqual(['save_scenario']);
     expect(s.t.audit_log).toEqual([expect.objectContaining({ actor_id: ADMIN, action: 'scenario.create', target: r.json().id, meta: { slug: r.json().slug } })]);
+  });
+
+  it('situation and student_solution round-trip per edition; a body without them (an older tab) stores \'\' (#110)', async () => {
+    const s = await setup();
+    const body = structuredClone(NOAH);
+    Object.assign(body.translations.ko, { situation: '수업 상황', student_solution: '풀이 한 줄\n답: B' });
+    Object.assign(body.translations.en, { situation: 'Teaching situation', student_solution: 'One step\nAnswer: B' });
+    const id = await s.createScenario(body);
+    const got = (await s.req('GET', `/api/admin/scenarios/${id}`)).json();
+    expect(ScenarioAdmin.strict().parse(got)).toEqual(got);
+    expect([got.translations.ko, got.translations.en].map(t => [t.situation, t.student_solution]))
+      .toEqual([['수업 상황', '풀이 한 줄\n답: B'], ['Teaching situation', 'One step\nAnswer: B']]);
+    const legacy = JSON.parse(JSON.stringify(body));
+    for (const t of [legacy.translations.ko, legacy.translations.en]) { delete t.situation; delete t.student_solution; }
+    expect((await s.req('PUT', `/api/admin/scenarios/${id}`, legacy)).statusCode).toBe(200);
+    const after = (await s.req('GET', `/api/admin/scenarios/${id}`)).json();
+    expect([after.translations.ko, after.translations.en].map(t => [t.situation, t.student_solution])).toEqual([['', ''], ['', '']]);
   });
 
   it('a failed save writes nothing and no audit', async () => {

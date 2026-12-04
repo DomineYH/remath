@@ -1,14 +1,14 @@
 // 투영 (E-19, M-10): Data API 조인 결과 → 목 projection.ts 와 같은 응답 모양.
 import * as S from '@remath/shared';
 import { describe, expect, it } from 'vitest';
-import { SESSION_SELECT, toAdmin, toSummary, userRow, type ScenarioDbRow } from './projection.ts';
+import { SCENARIO_SELECT, SESSION_SELECT, toAdmin, toSummary, userRow, type ScenarioDbRow } from './projection.ts';
 
 const G1 = '11111111-1111-4111-8111-111111111111', G2 = '22222222-2222-4222-8222-222222222222';
 const SA = 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa', SB = 'bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb';
 const T = '2026-10-28T00:00:00.000Z';
 const tr = (lang: 'ko' | 'en', name: string) => ({
   lang, name, description: '', problem: `${name} problem`, chars: '', greet: '', aha: '', t1: '', t2: '', t3: '',
-  confused: [], elicit: [], misconceptions: [{ kw: 'x', h: 'h', c: 'c' }],
+  confused: [], elicit: [], misconceptions: [{ kw: 'x', h: 'h', c: 'c' }], situation: `${name} situation`, student_solution: `${name} solution`,
 });
 const row: ScenarioDbRow = {
   id: SA, slug: 'scenario-aaaaaaaa', status: 'published', lang: 'ko', student_prefix: '🙂', mentor_prefix: '', grade: '3',
@@ -26,9 +26,15 @@ describe('scenario projection', () => {
       'session_count', 'slug', 'status', 'student_prefix', 'translations', 'updated_at']);
     expect(a.translations.ko.name).toBe('노아');
     expect(a.translations.en).not.toHaveProperty('lang');
+    expect(a.translations.ko).toMatchObject({ situation: '노아 situation', student_solution: '노아 solution' });
     expect(a.groups).toEqual([{ id: G1, name: 'A반' }]);
     expect(a.session_count).toBe(3);
     expect(S.ScenarioAdmin.strict().parse(a)).toEqual(a);
+  });
+
+  it('SCENARIO_SELECT reads every Translation key of each edition, so a save reads back what it wrote (#110)', () => {
+    const cols = SCENARIO_SELECT.match(/scenario_translations\(([^)]*)\)/)![1].split(', ');
+    expect(cols.sort()).toEqual(['lang', ...Object.keys(S.Translation.shape)].sort());
   });
 
   it('a scenario missing a translation row still projects, with an empty text set for that lang', () => {
