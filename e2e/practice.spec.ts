@@ -142,22 +142,25 @@ test('B-2/B-3: create account → chat → goal → end → report; reload keeps
   expect(await brief.getByRole('region', { name: 'Student’s solution' }).locator('p').innerText()).toBe(SOLUTION);
   const [side, chat] = [await brief.boundingBox(), await page.locator('.chat').boundingBox()];
   expect(side!.x + side!.width).toBeLessThanOrEqual(chat!.x);
-  // hidden stays hidden over a reload; shown again stays shown
+  // #110 F1: at 901px, the narrowest width with the panel beside the chat, the chat title keeps its width and the composer stays inside the chat
+  await page.setViewportSize({ width: 901, height: 800 });
+  const [chat901, title901, compose901] = await Promise.all(['.chat', '.chat-h > div:nth-child(2)', '.compose'].map(s => page.locator(s).boundingBox()));
+  expect(title901!.width).toBeGreaterThanOrEqual(150);
+  expect(compose901!.y + compose901!.height).toBeLessThanOrEqual(chat901!.y + chat901!.height + 1);
+  await page.setViewportSize({ width: 1280, height: 720 });
+  // hidden stays hidden over a reload right after the click; shown again stays shown (#110 F2: stored on the click itself)
   await expect(summary).toHaveText('Hide scenario brief');
   await summary.click();
+  await page.reload();
+  await expect(students.first()).toContainText('안녕하세요… 저는 가브리엘이에요.');
   await expect(brief).not.toHaveAttribute('open');
   await expect(summary).toHaveText('Show scenario brief');
   await expect(brief.getByRole('region', { name: 'Teaching situation' })).toBeHidden();
-  await page.reload();
-  await expect(students.first()).toContainText('안녕하세요… 저는 가브리엘이에요.');
-  await expect(brief).not.toHaveAttribute('open');
-  await expect(summary).toHaveText('Show scenario brief');
   await summary.click();
-  await expect(brief).toHaveAttribute('open');
-  await expect(summary).toHaveText('Hide scenario brief');   // the label changes in the toggle handler that stores the state
   await page.reload();
   await expect(students.first()).toContainText('안녕하세요… 저는 가브리엘이에요.');
   await expect(brief).toHaveAttribute('open');
+  await expect(summary).toHaveText('Hide scenario brief');
   await expect(brief.getByRole('region', { name: 'Student’s solution' })).toBeVisible();
 
   await page.getByRole('button', { name: '안녕, 네 이름이 뭐야?' }).click();
