@@ -273,3 +273,68 @@ describe('drawing on request inside the turn (#118)', () => {
     expect(s.seen.drawing).toEqual([]);
   });
 });
+
+describe('end-of-session turn makes no classification call (#158)', () => {
+  const REPORT = 'report text from the analysis bot';
+  /** 분석 공급자: 받은 요청의 purpose 를 기록한다. report 는 REPORT, turn 은 mode 대로(ok = 읽히는 분류 블록, garbage = 읽히지 않는 글, throw = 오류). */
+  const recording = (mode: 'ok' | 'garbage' | 'throw') => {
+    const purposes: string[] = [];
+    const provider: Provider = { ...mockProvider, async *complete(req) {
+      const purpose = req.context && 'purpose' in req.context ? req.context.purpose : '?';
+      purposes.push(purpose);
+      if (purpose === 'turn' && mode === 'throw') throw new Error('analysis turn call failed');
+      const text = purpose === 'report' ? REPORT : mode === 'garbage' ? 'garbage' : renderClassification({ leverage: 'Eliciting', object: 'Other' });
+      yield { type: 'delta', text }; yield { type: 'done', model: req.model, stopReason: 'end' };
+    } };
+    return { purposes, analysis: { ...mock, provider } };
+  };
+  const state: SessionState = { mis: [1, 0, 0], counts: { Eliciting: 2 }, goalReached: false, takeOverCount: 1 };
+  const run = (text: string, crit: Criteria | null, mode: 'ok' | 'garbage' | 'throw' = 'ok') => {
+    const a = recording(mode);
+    const evs = events(runTurn({ bots: { ...bots, analysis: a.analysis }, compiled, criteria: crit, tr: gabriel.translations.ko, lang: 'ko', state, history: [{ speaker: 'student', text: gabriel.translations.ko.greet }], text }));
+    return { purposes: a.purposes, evs };
+  };
+
+  for (const text of ['END SESSION', 'end session', '  END SESSION  ', '\tEnd Session\n']) {
+    it(`${JSON.stringify(text)} with criteria: one analysis call, purpose report; a single done(ended, input state, summary)`, async () => {
+      const r = run(text, criteria);
+      expect(await r.evs).toEqual([{ type: 'done', state, ended: true, summary: REPORT }]);
+      expect(r.purposes).toEqual(['report']);
+    });
+  }
+  it('END SESSION without criteria: no analysis call, done without a summary', async () => {
+    const r = run('END SESSION', null);
+    const evs = await r.evs;
+    expect(r.purposes).toEqual([]);
+    expect(evs).toEqual([{ type: 'done', state, ended: true }]);
+    expect(pick(evs, 'done')?.summary).toBeUndefined();
+  });
+  for (const mode of ['garbage', 'throw'] as const) {
+    it(`a ${mode === 'garbage' ? 'turn call answering unreadable text' : 'turn call that throws'} is never made: the end still finishes with done and the summary`, async () => {
+      const r = run('END SESSION', criteria, mode);
+      expect(await r.evs).toEqual([{ type: 'done', state, ended: true, summary: REPORT }]);
+      expect(r.purposes).toEqual(['report']);
+    });
+  }
+  it('an ordinary line: one turn call, classification event, not ended', async () => {
+    const r = run('어떻게 풀었는지 말해 줄래?', criteria);
+    const evs = await r.evs;
+    expect(r.purposes).toEqual(['turn']);
+    expect(pick(evs, 'classification')?.cls).toEqual({ leverage: 'Eliciting', object: 'Other' });
+    expect(pick(evs, 'done')).toMatchObject({ ended: false, state: { counts: { Eliciting: 3 } } });
+  });
+  it('an ordinary line with an unreadable turn reply: retried once, then Other', async () => {
+    const r = run('어떻게 풀었는지 말해 줄래?', criteria, 'garbage');
+    const evs = await r.evs;
+    expect(r.purposes).toEqual(['turn', 'turn']);
+    expect(pick(evs, 'classification')?.cls).toEqual({ leverage: 'Other', object: 'Other' });
+    expect(pick(evs, 'done')).toMatchObject({ ended: false });
+  });
+  it('"END SESSION please" is an ordinary turn: one turn call, classified, not ended', async () => {
+    const r = run('END SESSION please', criteria);
+    const evs = await r.evs;
+    expect(r.purposes).toEqual(['turn']);
+    expect(pick(evs, 'classification')?.cls).toEqual({ leverage: 'Eliciting', object: 'Other' });
+    expect(pick(evs, 'done')).toMatchObject({ ended: false });
+  });
+});

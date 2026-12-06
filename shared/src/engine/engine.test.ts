@@ -5,7 +5,7 @@ import jiwoo from '@remath/seed/scenarios/jiwoo.json';
 import noah from '@remath/seed/scenarios/noah.json';
 import seoyeon from '@remath/seed/scenarios/seoyeon.json';
 import { describe, expect, it } from 'vitest';
-import { isGreetingOnly, judgeTurn, mockProvider, mockText, runtimeBlock, runTurn, type Bots, type Lang, type SessionState, type Translation } from './index.ts';
+import { isEndSession, isGreetingOnly, judgeTurn, mockProvider, mockText, runtimeBlock, runTurn, type Bots, type Lang, type SessionState, type Translation } from './index.ts';
 
 const st = (mis: number[]): SessionState => ({ mis, counts: {}, goalReached: false, takeOverCount: 0 });
 /** 마지막 오개념(m[2])만 1회차인 상태에서 그 키워드가 맞는 발화. */
@@ -221,4 +221,16 @@ describe('runtimeBlock drawing line (#118)', () => {
       expect(withLine.slice(plain.length)).toMatch(new RegExp(`^${head}[^\\n]+\\n$`));
     });
   }
+});
+
+describe('isEndSession (#158): the one end-of-session rule', () => {
+  it('END SESSION exactly, any case, surrounding whitespace ignored', () => {
+    for (const t of ['END SESSION', 'end session', 'End Session', '  END SESSION  ', '\tend session\n']) expect(isEndSession(t), JSON.stringify(t)).toBe(true);
+  });
+  it('anything else is not the end command', () => {
+    for (const t of ['END SESSION please', 'ENDSESSION', 'END  SESSION', 'end', '', 'please END SESSION']) expect(isEndSession(t), JSON.stringify(t)).toBe(false);
+  });
+  it('judgeTurn ends exactly when isEndSession is true', () => {
+    for (const t of ['END SESSION', '  end session ', 'END SESSION please']) expect(judgeTurn(t, 'ko', null, gabriel.translations.ko, st([0, 0, 0])).kind === 'end').toBe(isEndSession(t));
+  });
 });
