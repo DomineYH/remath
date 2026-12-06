@@ -29,3 +29,48 @@ describe('feelingFor (#131)', () => {
   ];
   for (const [name, input, want] of cases) it(name, () => expect(feelingFor(input)).toBe(want));
 });
+
+// #135: a praise keyword in a question clause or right after a negation is not praise; 좋아하다 · 좋아 보여 · nice to see are not praise.
+describe('feelingFor praise keywords (#135)', () => {
+  const cases: [string, FeelingInput, ReturnType<typeof feelingFor>][] = [
+    // not praise (issue table): 🤔 with Eliciting/Extending, else 😐
+    ['ko 좋아 in a question → 🤔', ko('어느 쪽이 좋아?', { leverage: LEVERAGE.eliciting }), '🤔'],
+    ['ko 좋아 보여 in a question → 🤔', ko('어떤 방법이 더 좋아 보여?', { leverage: LEVERAGE.eliciting }), '🤔'],
+    ['ko negated 안 좋아 → 😐', ko('안 좋아', { leverage: 'Other' }), '😐'],
+    ['en great in a question → 🤔', en('How great is the difference between 3/4 and 3/6?', { leverage: LEVERAGE.extending }), '🤔'],
+    ['en nice to see, then a question → 🤔', en('Nice to see you! How did you solve it?', { leverage: LEVERAGE.eliciting }), '🤔'],
+    ['en not great → 😐', en("That's not great"), '😐'],
+    // not praise (more)
+    ['ko 좋아해 in a question → 🤔', ko('수학 좋아해?', { leverage: LEVERAGE.eliciting }), '🤔'],
+    ['ko 좋아해 statement → 😐', ko('나도 요리 좋아해.', { leverage: 'Other' }), '😐'],
+    ['ko 잘했어 in a question → 🤔', ko('숙제는 잘했어?', { leverage: LEVERAGE.eliciting }), '🤔'],
+    ['ko 멋져 보여 in a question → 🤔', ko('어느 그림이 더 멋져 보여?', { leverage: LEVERAGE.eliciting }), '🤔'],
+    ['ko 좋은 생각 in a question → 🤔', ko('더 좋은 생각이 있을까?', { leverage: LEVERAGE.extending }), '🤔'],
+    ['en nice to see you → 😐', en('Nice to see you'), '😐'],
+    ['en nice in a question → 🤔', en('Is that a nice way to split it?', { leverage: LEVERAGE.eliciting }), '🤔'],
+    ['en great in a question with decimals → 🤔', en('How great is 0.5 compared to 0.25?', { leverage: LEVERAGE.extending }), '🤔'],
+    ['en not so great → 😐', en('Not so great.', { leverage: 'Other' }), '😐'],
+    ["en isn't a good idea → 😐", en("That isn't a good idea."), '😐'],
+    ['en good idea in a question → 🤔', en('Do you think that is a good idea?', { leverage: LEVERAGE.eliciting }), '🤔'],
+    ['en not bad → 😐', en('Not bad'), '😐'],
+    // praise (issue table)
+    ['ko 잘 그렸어 → 😄', ko('잘 그렸어'), '😄'],
+    ['ko 잘 풀었어 → 😄', ko('잘 풀었어', { leverage: 'Other' }), '😄'],
+    ['ko 좋은 생각 → 😄', ko('좋은 생각이야', { leverage: LEVERAGE.extending }), '😄'],
+    ['ko 멋진 → 😄', ko('멋진 풀이네'), '😄'],
+    ['en good thinking → 😄', en('Good thinking!', { leverage: LEVERAGE.eliciting }), '😄'],
+    ['en good work → 😄', en('Good work!'), '😄'],
+    ['en good idea → 😄', en('Good idea!', { leverage: 'Other' }), '😄'],
+    // praise (more)
+    ['ko 좋아요 → 😄', ko('좋아요!'), '😄'],
+    ['ko 좋아, then a question → 😄', ko('좋아, 그럼 왜 그렇게 생각했어?', { leverage: LEVERAGE.eliciting }), '😄'],
+    ['ko 좋은 생각, then a question → 😄', ko('좋은 생각이야! 그럼 다음은?', { leverage: LEVERAGE.extending }), '😄'],
+    ['ko 잘 그렸네 → 😄', ko('잘 그렸네.', { leverage: 'Other' }), '😄'],
+    ['ko 잘 풀었어요 → 😄', ko('잘 풀었어요!'), '😄'],
+    ['en Great! → 😄', en('Great!'), '😄'],
+    ["en That's great! → 😄", en("That's great!", { leverage: 'Other' }), '😄'],
+    ['en a great idea mid-sentence → 😄', en("That's a great idea.", { leverage: LEVERAGE.extending }), '😄'],
+    ['en nice, then a question → 😄', en('Nice drawing! What does it show?', { leverage: LEVERAGE.eliciting }), '😄'],
+  ];
+  for (const [name, input, want] of cases) it(name, () => expect(feelingFor(input)).toBe(want));
+});
