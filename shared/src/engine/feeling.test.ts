@@ -34,7 +34,7 @@ describe('feelingFor (#131)', () => {
 const spaced = (head: string, tokenStart: number, distance: number, tail: string) => head + ' '.repeat(tokenStart + distance - head.length) + tail;
 const IDEAS = 'great ideas come up, write them down.';
 
-// #135: a praise keyword in a question clause or right after a negation is not praise; 좋아하다 · 좋아 보여 · nice to see are not praise.
+// #135: a praise keyword in a question clause or right after a negation is not praise; 좋아하다 · nice to see are not praise.
 describe('feelingFor praise keywords (#135)', () => {
   const cases: [string, FeelingInput, ReturnType<typeof feelingFor>][] = [
     // not praise (issue table): 🤔 with Eliciting/Extending, else 😐
@@ -172,6 +172,9 @@ describe('feelingFor ko 보여 after a praise word (#139)', () => {
     ['ko 안 멋져 보여 → 😐', ko('안 멋져 보여.', { leverage: 'Other' }), '😐'],
     ['ko 좋아 보여 in a question → 😐', ko('어떤 방법이 더 좋아 보여?', { leverage: 'Other' }), '😐'],
     ['ko 멋져 보여 in a question → 😐', ko('어느 그림이 더 멋져 보여?'), '😐'],
+    // with #138: a clause ending in ?! is a question clause
+    ['ko 좋아 보여?! → 🤔', ko('좋아 보여?!', { leverage: LEVERAGE.eliciting }), '🤔'],
+    ['ko 멋져 보여?! → 😐', ko('멋져 보여?!', { leverage: 'Other' }), '😐'],
   ];
   for (const [name, input, want] of cases) it(name, () => expect(feelingFor(input)).toBe(want));
 });
