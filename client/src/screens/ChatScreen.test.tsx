@@ -1,11 +1,13 @@
 // @vitest-environment jsdom
 // #101: after a turn the message input gets focus back, unless the session is locked (ended / turn limit).
+import { StrictMode } from 'react';
 import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
-import { MemoryRouter, Route, Routes } from 'react-router';
+import { MemoryRouter, Route, Routes, useLocation, useNavigationType } from 'react-router';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { ApiError } from '../api/index.ts';
 import { ChatScreen } from './ChatScreen.tsx';
 
-const api = vi.hoisted(() => ({ getSession: vi.fn(), getCurrentSession: vi.fn(), startSession: vi.fn(), getPractice: vi.fn(), sendTurn: vi.fn(), endSession: vi.fn() }));
+const api = vi.hoisted(() => ({ getSession: vi.fn(), getCurrentSession: vi.fn(), startSession: vi.fn(), getPractice: vi.fn(), sendTurn: vi.fn(), endSession: vi.fn(), getScenario: vi.fn(), getAdminSession: vi.fn(), getAiSettings: vi.fn() }));
 vi.mock('../apis.ts', () => ({ teacherApi: api, adminApi: api }));
 vi.mock('../session.tsx', () => ({ useMe: () => ({ nickname: 'tester' }), useHomePath: () => '/practice' }));
 
@@ -196,5 +198,133 @@ describe('ChatScreen student feeling (#131)', () => {
     await mount();
     expect(feelOf('s-greet-ko')).toBeNull();
     expect(feelOf('s-praise-ko')).toEqual({ emoji: '😄', said: 'Pleased' });
+  });
+});
+
+// #160: one entry (the screen mounts or the scenario id changes) runs initialisation once; the ?session=<id> the screen writes
+// itself (replace, no new history entry) does not run it again, so a turn sent once the input shows stays on screen.
+describe('ChatScreen initialisation runs once per entry (#160)', () => {
+  const tr = { name: 'Mina', description: 'd', problem: 'p', chars: '', greet: '', aha: '', t1: '', t2: '', t3: '', confused: [], elicit: [], misconceptions: [], situation: '', student_solution: '' };
+  const adminScenario = {
+    id: 'sc1', slug: 'mina', status: 'published', lang: 'en', student_prefix: '🙂', mentor_prefix: '🧑‍🏫', grade: '3',
+    internal: { baseline: '', drawing: '', reasoning: '', never: '', goal: 'g', prog: '', misconceptions: [] }, classification: { leverage: [], object: [] },
+    translations: { ko: tr, en: tr }, created_at: AT, updated_at: AT, groups: [], session_count: 0,
+  };
+  const DONE = [{ type: 'student', text: 'hi teacher', final: true }, { type: 'done', ended: false, turns: [turn(1, 'teacher', 'hello'), turn(2, 'student', 'hi teacher')] }];
+  const old = () => detail(1, 10, [turn(1, 'teacher', 'old question'), turn(2, 'student', 'old answer')]);
+  const other = () => ({ ...detail(0, 10), session: { ...detail(0, 10).session, scenario_id: 'sc2' } });
+  const sessionActive = () => new ApiError(409, { error: { code: 'session_active', message: 'x', details: { session_id: 's1' } } });
+
+  function Where() { const l = useLocation(), how = useNavigationType(); return <output data-testid="where" data-how={how}>{l.pathname + l.search}</output>; }
+  const where = () => screen.getByTestId('where');
+  async function enter(url: string, o: { strict?: boolean; admin?: boolean } = {}) {
+    const tree = (
+      <MemoryRouter initialEntries={[url]}><Where /><Routes>
+        <Route path="/practice/:id" element={<ChatScreen isAdminTest={false} />} />
+        <Route path="/admin/scenarios/:id/test" element={<ChatScreen isAdminTest />} />
+      </Routes></MemoryRouter>
+    );
+    render(o.strict ? <StrictMode>{tree}</StrictMode> : tree);
+    await screen.findByRole('textbox', { name: 'Message' });
+  }
+  /** Lets every pending promise and timer-free effect run. */
+  const settle = () => act(async () => { await new Promise(r => setTimeout(r, 50)); });
+  /** A promise that stays pending until `open()`: stands in for a slow request. */
+  function held<V>(value: V) { let open!: () => void; const p = new Promise<V>(r => { open = () => r(value); }); return { p, open }; }
+  async function sendQuickTurn(text: string, events: object[]) {
+    api.sendTurn.mockReturnValue((async function* () { yield* events; })());
+    fireEvent.change(input(), { target: { value: text } });
+    fireEvent.submit(input().form!);
+    await waitFor(() => expect(screen.queryByText('hi teacher')).not.toBeNull());
+    await waitFor(() => expect(input().disabled).toBe(false));
+  }
+  const n = (f: { mock: { calls: unknown[] } }) => f.mock.calls.length;
+  const calls = () => ({ current: n(api.getCurrentSession), start: n(api.startSession), get: n(api.getSession), practice: n(api.getPractice) });
+
+  beforeEach(() => {
+    vi.resetAllMocks();
+    globalThis.matchMedia = vi.fn(() => ({ matches: false, addEventListener() {}, removeEventListener() {} })) as unknown as typeof matchMedia;
+    api.getSession.mockResolvedValue(detail(0, 10));
+    api.getPractice.mockResolvedValue({ groups: [], scenarios: [scenario] });
+    api.getCurrentSession.mockResolvedValueOnce(null).mockResolvedValue(detail(0, 10));   // none yet, then the one just started
+    api.startSession.mockResolvedValue(detail(0, 10));
+    api.getScenario.mockResolvedValue(adminScenario);
+    api.getAdminSession.mockResolvedValue({ ...detail(0, 10), state: { mis: [], counts: {}, goal_reached: false, last_trigger: null } });
+    api.getAiSettings.mockReturnValue(new Promise(() => {}));   // the admin panel's model list is not under test
+  });
+
+  it('new session without ?session=: one current-session lookup, one start, one scenario view, and the URL becomes ?session=<id> by replace', async () => {
+    await enter('/practice/sc1'); await settle();
+    expect(calls()).toEqual({ current: 1, start: 1, get: 0, practice: 1 });
+    expect(where().textContent).toBe('/practice/sc1?session=s1');
+    expect(where().dataset.how).toBe('REPLACE');
+  });
+
+  it('resumed session without ?session=: one current-session lookup, no start, one scenario view', async () => {
+    api.getCurrentSession.mockReset().mockResolvedValue(old());
+    await enter('/practice/sc1'); await settle();
+    expect(calls()).toEqual({ current: 1, start: 0, get: 0, practice: 1 });
+    expect(where().textContent).toBe('/practice/sc1?session=s1');
+  });
+
+  it('new session: a turn sent as soon as the input shows stays on screen after all async work settles', async () => {
+    const slow = held({ groups: [], scenarios: [scenario] });
+    api.getPractice.mockReset().mockResolvedValueOnce({ groups: [], scenarios: [scenario] }).mockReturnValue(slow.p);   // any later view load ends after the turn
+    await enter('/practice/sc1');
+    await sendQuickTurn('hello', DONE);
+    await act(async () => slow.open()); await settle();
+    expect(screen.queryByText('hello')).not.toBeNull();
+    expect(screen.queryByText('hi teacher')).not.toBeNull();
+  });
+
+  it('resumed session: a quick turn stays on screen after all async work settles, and the earlier turns stay too', async () => {
+    api.getCurrentSession.mockReset().mockResolvedValue(old());
+    const slow = held({ groups: [], scenarios: [scenario] });
+    api.getPractice.mockReset().mockResolvedValueOnce({ groups: [], scenarios: [scenario] }).mockReturnValue(slow.p);
+    await enter('/practice/sc1');
+    expect(screen.queryByText('old question')).not.toBeNull();
+    await sendQuickTurn('hello', [{ type: 'student', text: 'hi teacher', final: true }, { type: 'done', ended: false, turns: [turn(3, 'teacher', 'hello'), turn(4, 'student', 'hi teacher')] }]);
+    await act(async () => slow.open()); await settle();
+    for (const text of ['old question', 'old answer', 'hello', 'hi teacher']) expect(screen.queryByText(text)).not.toBeNull();
+  });
+
+  it('admin test chat without ?session=: initialises once and a quick turn stays on screen', async () => {
+    const slow = held(adminScenario);
+    api.getScenario.mockReset().mockResolvedValueOnce(adminScenario).mockReturnValue(slow.p);
+    await enter('/admin/scenarios/sc1/test');
+    await sendQuickTurn('hello', DONE);
+    await act(async () => slow.open()); await settle();
+    expect(screen.queryByText('hello')).not.toBeNull();
+    expect(screen.queryByText('hi teacher')).not.toBeNull();
+    expect({ current: n(api.getCurrentSession), start: n(api.startSession), scenario: n(api.getScenario), state: n(api.getAdminSession) }).toEqual({ current: 1, start: 1, scenario: 1, state: 1 });
+    expect(where().textContent).toBe('/admin/scenarios/sc1/test?session=s1');
+  });
+
+  it('StrictMode: the screen still shows, the URL becomes ?session=<id>, at most two current-session lookups, and a 409 session_active start reuses that session', async () => {
+    api.getCurrentSession.mockReset().mockResolvedValue(null);
+    api.startSession.mockReset().mockResolvedValueOnce(detail(0, 10)).mockRejectedValue(sessionActive());
+    await enter('/practice/sc1', { strict: true }); await settle();
+    expect(where().textContent).toBe('/practice/sc1?session=s1');
+    expect(n(api.getCurrentSession)).toBeLessThanOrEqual(2);
+    expect(api.getSession).toHaveBeenCalledWith('s1');
+  });
+
+  it('entry with ?session= is unchanged: one session read, no current-session lookup, no start', async () => {
+    await enter('/practice/sc1?session=s1'); await settle();
+    expect(calls()).toEqual({ current: 0, start: 0, get: 1, practice: 1 });
+    expect(where().textContent).toBe('/practice/sc1?session=s1');
+  });
+
+  it('another scenario in progress: shows the notice, and "go to the session in progress" initialises that scenario once', async () => {
+    api.getCurrentSession.mockReset().mockResolvedValue(other());
+    api.getPractice.mockResolvedValue({ groups: [], scenarios: [scenario, { ...scenario, id: 'sc2', name: 'Jun' }] });
+    render(<MemoryRouter initialEntries={['/practice/sc1']}><Where /><Routes><Route path="/practice/:id" element={<ChatScreen isAdminTest={false} />} /></Routes></MemoryRouter>);
+    const go = await screen.findByRole('button', { name: 'Go to the session in progress' });
+    expect(screen.getByText(/A practice session is already in progress\./)).not.toBeNull();
+    expect(calls()).toEqual({ current: 1, start: 0, get: 0, practice: 0 });
+    fireEvent.click(go);
+    await screen.findByRole('textbox', { name: 'Message' }); await settle();
+    expect(where().textContent).toBe('/practice/sc2?session=s1');
+    expect(calls()).toEqual({ current: 2, start: 0, get: 0, practice: 1 });
   });
 });
