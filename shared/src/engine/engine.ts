@@ -13,8 +13,6 @@ export interface SessionState { mis: number[]; counts: Record<string, number>; g
 const END_SESSION_RE = /^end session$/i;
 /** 종료 명령 판정의 단일 출처(ADR-0002 순서 1, D-15): 앞뒤 공백을 뗀 문장이 END SESSION(대소문자 무시)과 정확히 같다. */
 export const isEndSession = (text: string) => END_SESSION_RE.test(text.trim());
-/** 도움 요청은 시나리오 데이터가 아니라 서버 상수(ADR-0002). 목업 detectStd/detectEn 의 help 패턴. */
-export const HELP_RE: Record<Lang, RegExp> = { ko: /도와|힌트|어떻게 물어|어떤 질문|뭐라고 물|질문 추천/, en: /\bhelp\b|\bhint\b|what should i ask|which question|suggest a question/i };
 /** 도움 요청 턴의 학생 고정 문구: LLM 을 부르지 않는다(실 LLM·MOCK 공통). */
 export const HELP_LINE: Record<Lang, string> = { ko: '음… 저 아직 생각 중이에요.', en: "Um… I'm still thinking." };
 /**
@@ -52,6 +50,24 @@ export function isGreetingOnly(text: string, lang: Lang, name: string): boolean 
   return social;
 }
 
+/**
+ * 도움 요청(#155, GLOSSARY "도움 요청"): 예비교사가 멘토에게 자기가 할 발문·도움·힌트를 달라고 하는 요청 꼴이 발화 어딘가에 있을 때만.
+ * "도와"·"힌트"·"help"·"hint" 같은 낱말만 있는 말(학생에게 돕겠다·힌트를 주겠다는 말, 학생에게 묻는 말)은 보통 턴이다.
+ * 시나리오 데이터가 아니라 서버 상수(ADR-0002): 실 모드·MOCK_LLM=1·클라이언트 목이 같은 판정을 쓴다. 닫힌 목록: 끝이 정해진 꼴만 두고
+ * 아무 낱말이나 받는 꼬리는 두지 않는다. lookbehind 없음(#135). 입력은 isGreetingOnly 와 같이 맞춘 뒤 본다(en 은 소문자·’→').
+ * 요청 꼴 그대로 학생에게 하는 말("네가 선생님이라면 뭐라고 물어보면 좋을까?")은 정규식으로 가를 수 없어 도움 요청으로 남는다.
+ */
+const HELP_FORMS: Record<Lang, string[]> = {
+  ko: ['도와 ?주(?:세요|실|시겠|십시오)', `도와 ?줘(?:요)?${END.ko}`,
+    `힌트 ?(?:좀 |를 |을 )?(?:주세요|주실|주시|부탁|줘(?:요)?${END.ko}|줄래(?:요)?${END.ko})`,
+    '(?:어떻게|뭐라고) 물어(?:봐야|야 |보면|볼까요|볼지)', '어떤 질문을 (?:하면|해야|던지면|던져야|할까요)', '질문 추천'],
+  en: ['^help(?: please)?[ .!?…]*$', '\\bhelp me\\b(?! (?:understand|see|figure out (?:what|how) you|follow|know|picture))', '\\bi need (?:some |a little |your )?help\\b',
+    '\\b(?:can|could|may) i (?:get|have) (?:a|another|some) hint\\b', '\\bgive me (?:a|another|some) hint\\b', "\\bi(?: need| want| would like|'d like) (?:a|another|some) hint\\b",
+    '\\bwhat should i ask\\b(?! you)', '\\bwhich question (?:should i|can i|could i|do i|would (?:work|be|help))\\b', '\\bsuggest a question'],
+};
+const HELP_FORM_RE: Record<Lang, RegExp> = { ko: new RegExp(HELP_FORMS.ko.join('|')), en: new RegExp(HELP_FORMS.en.join('|')) };
+export const isHelpRequest = (text: string, lang: Lang): boolean => HELP_FORM_RE[lang].test(normalize(text, lang));
+
 /** 목업 kwTest: 정규식으로 해석되지 않으면 부분 문자열. */
 export function kwTest(kw: string, m: string): boolean {
   try { return new RegExp(kw, 'i').test(m); } catch { return m.toLowerCase().includes(kw.toLowerCase()); }
@@ -70,7 +86,7 @@ export function judgeTurn(text: string, lang: Lang, cls: Classification | null, 
   if (isEndSession(t)) return { kind: 'end' };
   const state: SessionState = { ...prev, mis: [...prev.mis], counts: { ...prev.counts } };
   if (cls) state.counts[cls.leverage] = (state.counts[cls.leverage] ?? 0) + 1;
-  if (HELP_RE[lang].test(t)) return { kind: 'help', state };
+  if (isHelpRequest(t, lang)) return { kind: 'help', state };
   if (state.goalReached) return { kind: 'turn', directive: null, trigger: null, state };
   if (cls?.leverage === LEVERAGE.takingOver) {
     const n = state.takeOverCount++;
