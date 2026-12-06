@@ -7,6 +7,8 @@ import seoyeon from '@remath/seed/scenarios/seoyeon.json';
 import { DRAWING_COLORS, DRAWING_LIMITS } from '@remath/shared';
 import { describe, expect, it } from 'vitest';
 import { checkTemplates, compileScenario, drawingPrompt, TEMPLATES } from './index.ts';
+import { declaresHelpRequest, isHelpRequest, mockProvider, runTurn, type CompleteRequest, type Provider, type TurnEvent } from '@remath/shared/engine';
+import legacy from './fixtures/analysis-1441889.json';
 
 describe('C-1 checkTemplates', () => {
   it('passes for the shipped templates with 13 / 4 / 3 / 8 placeholders', () => {
@@ -166,4 +168,53 @@ describe('help_request in the analysis prompt (#156)', () => {
   it('H4 the two template editions keep the same structure (c7)', () => {
     expect(checkTemplates().every(c => c.ok)).toBe(true);
   });
+});
+
+// #156 R1-01: a compile stored before #156 (published at 1441889) never asked for help_request, so the flag is not honoured with it:
+// the closed list alone decides, as before. The legacy prompt is the fixture compiled by the 1441889 code (fixtures/analysis-1441889.json).
+describe('help_request is honoured only when the compiled analysis prompt asks for it (#156 R1-01)', () => {
+  const fresh = (lang: 'ko' | 'en') => compileScenario(gabriel, gabriel.translations[lang], lang, TEMPLATES);
+  const stored = (lang: 'ko' | 'en') => ({ ...fresh(lang), analysis: legacy.analysis[lang] });
+  const ASKS_MENTOR = { ko: '어떻게 질문하면 좋을까요?', en: "I'm stuck, what do I say?" };   // the brief's mentor sentences, outside the list
+  const IN_LIST = { ko: '힌트 좀 주세요.', en: 'Help' };
+  const FLAGGED = '[CLASSIFICATION]\n{\n  "leverage": "Other",\n  "object": "Other",\n  "show_drawing": false,\n  "help_request": true\n}';
+  const PLAIN = '[CLASSIFICATION]\n{\n  "leverage": "Other",\n  "object": "Other",\n  "show_drawing": false\n}';
+  const run = async (lang: 'ko' | 'en', compiled: ReturnType<typeof fresh>, text: string, reply: string) => {
+    const seen: Record<string, CompleteRequest[]> = { analysis: [], student: [], mentor: [] };
+    const provider: Provider = { ...mockProvider, async *complete(req) {
+      const role = req.context!.role; seen[role].push(req);
+      if (role !== 'analysis') { yield* mockProvider.complete(req); return; }
+      yield { type: 'delta', text: reply }; yield { type: 'done', model: req.model, stopReason: 'end' };
+    } };
+    const bot = { provider, model: 'mock', effort: null }, evs: TurnEvent[] = [];
+    for await (const e of runTurn({ bots: { student: bot, analysis: bot, mentor: bot }, compiled, criteria: gabriel.classification, tr: gabriel.translations[lang], lang,
+      state: { mis: [0, 0, 0], counts: {}, goalReached: false, takeOverCount: 0 }, history: [], text })) evs.push(e);
+    expect(seen.analysis[0].system).toBe(compiled.analysis);
+    return { seen, triggers: evs.flatMap(e => e.type === 'trigger' ? [e.trigger] : []) };
+  };
+  for (const lang of ['ko', 'en'] as const) {
+    it(`S1 ${lang}: the legacy compile has no help_request key; the fresh compile has it`, () => {
+      expect(legacy.revision).toBe('1441889');
+      expect(legacy.analysis[lang]).toContain('"show_drawing": <true | false>\n}');
+      expect(legacy.analysis[lang]).not.toContain('help_request');
+      expect(declaresHelpRequest(legacy.analysis[lang])).toBe(false);
+      for (const [slug, s] of Object.entries({ gabriel, jiwoo, noah, seoyeon }))
+        expect(declaresHelpRequest(compileScenario(s, s.translations[lang], lang, TEMPLATES).analysis!), slug).toBe(true);
+      expect(declaresHelpRequest(compileScenario(hajun, hajun.translations[lang], lang, TEMPLATES).analysis)).toBe(false);
+    });
+    it(`S2 ${lang}: the same flagged reply — legacy compile: the student answers, no trigger; fresh compile: trigger 2, no student call`, async () => {
+      expect(isHelpRequest(ASKS_MENTOR[lang], lang)).toBe(false);
+      const old = await run(lang, stored(lang), ASKS_MENTOR[lang], FLAGGED);
+      expect([old.seen.analysis.length, old.seen.student.length, old.seen.mentor.length, old.triggers]).toEqual([1, 1, 0, []]);
+      const now = await run(lang, fresh(lang), ASKS_MENTOR[lang], FLAGGED);
+      expect([now.seen.analysis.length, now.seen.student.length, now.seen.mentor.length, now.triggers]).toEqual([1, 0, 1, [2]]);
+    });
+    it(`S3 ${lang}: control — the closed list still fires with the legacy compile`, async () => {
+      expect(isHelpRequest(IN_LIST[lang], lang)).toBe(true);
+      for (const reply of [PLAIN, FLAGGED]) {
+        const old = await run(lang, stored(lang), IN_LIST[lang], reply);
+        expect([old.seen.student.length, old.seen.mentor.length, old.triggers]).toEqual([0, 1, [2]]);
+      }
+    });
+  }
 });
