@@ -234,3 +234,23 @@ describe('isEndSession (#158): the one end-of-session rule', () => {
     for (const t of ['END SESSION', '  end session ', 'END SESSION please']) expect(judgeTurn(t, 'ko', null, gabriel.translations.ko, st([0, 0, 0])).kind === 'end').toBe(isEndSession(t));
   });
 });
+
+// #159: a misconception whose correction keyword is unusable (matches '' or ' ', or is blank) is treated like one with no keyword.
+describe('judgeTurn with an unusable correction keyword (#159)', () => {
+  const base = seoyeon.translations.ko as Translation;
+  const tr: Translation = { ...base, misconceptions: base.misconceptions.map((m, i) => i ? m : { ...m, kw: '조각|' }) };
+  const fresh = (): SessionState => ({ mis: [0, 0, 0], counts: {}, goalReached: false, takeOverCount: 0 });
+  it('a greeting-only turn gets the greet directive and no misconception counter rises', () => {
+    expect(judgeTurn('안녕', 'ko', null, tr, fresh())).toEqual({ kind: 'turn', directive: { kind: 'greet', text: '' }, trigger: null, state: fresh() });
+  });
+  it('an ordinary sentence raises no counter and gets no directive', () => {
+    expect(judgeTurn('오늘 날씨 좋다', 'ko', null, tr, fresh())).toEqual({ kind: 'turn', directive: null, trigger: null, state: fresh() });
+  });
+  it('another misconception with a usable keyword still progresses on a matching question', () => {
+    const q = '0.7이랑 0.70은 같을까?';
+    const j1 = judgeTurn(q, 'ko', null, tr, fresh());
+    expect(j1).toEqual({ kind: 'turn', directive: { kind: 'hesitation', text: tr.misconceptions[1].h }, trigger: null, state: { ...fresh(), mis: [0, 1, 0] } });
+    if (j1.kind !== 'turn') throw new Error('expected a turn');
+    expect(judgeTurn(q, 'ko', null, tr, j1.state)).toEqual({ kind: 'turn', directive: { kind: 'correction', text: tr.misconceptions[1].c }, trigger: null, state: { ...fresh(), mis: [0, 2, 0] } });
+  });
+});

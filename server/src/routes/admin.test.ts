@@ -247,6 +247,21 @@ describe('scenarios', () => {
     expect(s.actions()).toEqual(['scenario.create', 'scenario.create']);
   });
 
+  it('a correction keyword with an empty alternative saves as a draft (201) but fails review c2 and publish is 422 (#159)', async () => {
+    const s = await setup();
+    const body = structuredClone(NOAH);
+    body.translations[NOAH.lang].misconceptions[0].kw = 'piece|';
+    const created = await s.req('POST', '/api/admin/scenarios', body);
+    expect(created.statusCode).toBe(201);
+    const id = created.json().id as string;
+    const review = (await s.req('GET', `/api/admin/scenarios/${id}/review`)).json();
+    expect([review.auto.filter((c: { status: string }) => c.status === 'fail').map((c: { id: string }) => c.id), review.publishable]).toEqual([['c2'], false]);
+    const pub = await s.req('POST', `/api/admin/scenarios/${id}/publish`, { confirmed: ALL });
+    expect(pub.statusCode).toBe(422);
+    expect(pub.json().error).toMatchObject({ code: 'review_failed', details: { publishable: false } });
+    expect(s.t.scenarios.map(x => x.status)).toEqual(['draft']);
+  });
+
   it('publish stores the compiled prompt of what was reviewed; PUT takes it back to draft/null', async () => {
     const s = await setup();
     const id = await s.createScenario();

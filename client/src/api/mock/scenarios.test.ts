@@ -167,6 +167,15 @@ describe('A-4 publish', () => {
     expect((await admin.getScenario(good.id)).status).toBe('draft');
     await rejects(admin.publishScenario(crypto.randomUUID(), { confirmed: [...ALL] }), 404, 'not_found');
   });
+  it('a correction keyword with an empty alternative (조각|) fails review c2 and publish is refused review_failed (#159)', async () => {
+    const { admin } = await env();
+    const s = await admin.createScenario(ko({ misconceptions: SEO.translations.ko.misconceptions.map((m, i) => i ? m : { ...m, kw: '조각|' }) }));
+    const r = await admin.reviewScenario(s.id);
+    expect([Object.entries(statuses(r)).filter(([, v]) => v === 'fail').map(([k]) => k), r.publishable]).toEqual([['c2'], false]);
+    const e = await rejects(admin.publishScenario(s.id, { confirmed: [...ALL] }), 422, 'review_failed');
+    expect(S.ReviewResult.parse(e.body.error.details)).toEqual(r);
+    expect((await admin.getScenario(s.id)).status).toBe('draft');
+  });
   it('success → published, getScenarioPrompt = compileScenario of the active edition', async () => {
     const { admin } = await env();
     const en = { ...SEO, lang: 'en' as const };
