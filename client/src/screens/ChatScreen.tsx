@@ -1,7 +1,7 @@
 // 대화 화면(C-12, I-50·I-51). 관리자 대화 테스트(`/admin/scenarios/:id/test`)와 예비교사 대화가 같은 화면을 쓴다.
 // 진입: ?session= 이 있으면 그 세션(새로고침), 없으면 진행 중 세션 복구, 그것도 없으면 시작. 관리자는 그 직후 getAdminSession 1회로 패널을 채운다.
 // 예비교사가 진행 중 세션과 다른 학생을 고르면 종료 안내만 그린다(세션은 사용자당 하나, session_active).
-import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore } from 'react';
 import { useNavigate, useParams, useSearchParams } from 'react-router';
 import * as S from '@remath/shared';
 import type { DrawingSpec } from '@remath/shared';
@@ -66,6 +66,9 @@ export function ChatScreen({ isAdminTest }: { isAdminTest: boolean }) {
   const [err, setErr] = useState<((t: T) => string) | null>(null), [loadErr, setLoadErr] = useState<unknown>(), [showCls, setShowCls] = useState(false);
   const [activeElsewhere, setActiveElsewhere] = useState<string>();   // 진행 중 세션의 시나리오 id
   const inputRef = useRef<HTMLInputElement>(null), refocus = useRef(false);
+  // 주소 설정 함수는 search 가 바뀔 때마다 새것이다(React Router). 초기화가 넣은 ?session= 이 초기화를 다시 돌리지 않게 최신 함수를 ref 로 든다(#160).
+  const setParamsRef = useRef(setParams);
+  useLayoutEffect(() => { setParamsRef.current = setParams; });
 
   useEffect(() => {
     let alive = true;
@@ -81,10 +84,10 @@ export function ChatScreen({ isAdminTest }: { isAdminTest: boolean }) {
       const st = isAdminTest ? (await adminApi.getAdminSession(d.session.id)).state : undefined;
       if (!alive) return;
       setDetail(d); setView(v); setState(st);
-      if (!sid0) setParams({ session: d.session.id }, { replace: true });
+      if (!sid0) setParamsRef.current({ session: d.session.id }, { replace: true });
     })().catch(e => alive && setLoadErr(e));
     return () => { alive = false; };
-  }, [api, isAdminTest, scenarioId, sid0, setParams]);
+  }, [api, isAdminTest, scenarioId, sid0]);
 
   // 턴이 끝나면(busy 해제) 입력란에 포커스를 돌려준다. 종료·턴 한도로 계속 잠겨 있으면(disabled) 옮기지 않는다(#101).
   useEffect(() => {
