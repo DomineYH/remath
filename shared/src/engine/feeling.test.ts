@@ -30,6 +30,10 @@ describe('feelingFor (#131)', () => {
   for (const [name, input, want] of cases) it(name, () => expect(feelingFor(input)).toBe(want));
 });
 
+/** head, then spaces so the text after them starts `distance` characters after head[tokenStart]. */
+const spaced = (head: string, tokenStart: number, distance: number, tail: string) => head + ' '.repeat(tokenStart + distance - head.length) + tail;
+const IDEAS = 'great ideas come up, write them down.';
+
 // #135: a praise keyword in a question clause or right after a negation is not praise; 좋아하다 · 좋아 보여 · nice to see are not praise.
 describe('feelingFor praise keywords (#135)', () => {
   const cases: [string, FeelingInput, ReturnType<typeof feelingFor>][] = [
@@ -64,6 +68,11 @@ describe('feelingFor praise keywords (#135)', () => {
     ['en nice to + a name starting with See is praise → 😄', en('You were nice to Seema when she got stuck.', { leverage: 'Other' }), '😄'],
     ['en nice to talk with you → 😐', en('Nice to talk with you!'), '😐'],
     ['en not with several fillers before great → 😐', en('That is not so very great.', { leverage: 'Other' }), '😐'],
+    // the negation check looks back 64 characters from the praise word: distance = praise start − negation-word start
+    ['en never inside Whenever, 64 before great, is not a negation → 😄', en(spaced('Whenever', 3, 64, IDEAS), { leverage: 'Other' }), '😄'],
+    ['en not inside knot, 64 before great, is not a negation → 😄', en(spaced('a knot', 3, 64, IDEAS), { leverage: 'Other' }), '😄'],
+    ['en never starting exactly 64 before great negates → 😐', en(spaced('never', 0, 64, IDEAS), { leverage: 'Other' }), '😐'],
+    ['en never starting 65 before great is out of reach → 😄', en(spaced('never', 0, 65, IDEAS), { leverage: 'Other' }), '😄'],
     // praise (issue table)
     ['ko 잘 그렸어 → 😄', ko('잘 그렸어'), '😄'],
     ['ko 잘 풀었어 → 😄', ko('잘 풀었어', { leverage: 'Other' }), '😄'],
