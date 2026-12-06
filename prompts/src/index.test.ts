@@ -179,7 +179,7 @@ describe('help_request is honoured only when the compiled analysis prompt asks f
   const IN_LIST = { ko: '힌트 좀 주세요.', en: 'Help' };
   const FLAGGED = '[CLASSIFICATION]\n{\n  "leverage": "Other",\n  "object": "Other",\n  "show_drawing": false,\n  "help_request": true\n}';
   const PLAIN = '[CLASSIFICATION]\n{\n  "leverage": "Other",\n  "object": "Other",\n  "show_drawing": false\n}';
-  const run = async (lang: 'ko' | 'en', compiled: ReturnType<typeof fresh>, text: string, reply: string) => {
+  const run = async (lang: 'ko' | 'en', compiled: ReturnType<typeof fresh>, text: string, reply: string, criteria = gabriel.classification) => {
     const seen: Record<string, CompleteRequest[]> = { analysis: [], student: [], mentor: [] };
     const provider: Provider = { ...mockProvider, async *complete(req) {
       const role = req.context!.role; seen[role].push(req);
@@ -187,7 +187,7 @@ describe('help_request is honoured only when the compiled analysis prompt asks f
       yield { type: 'delta', text: reply }; yield { type: 'done', model: req.model, stopReason: 'end' };
     } };
     const bot = { provider, model: 'mock', effort: null }, evs: TurnEvent[] = [];
-    for await (const e of runTurn({ bots: { student: bot, analysis: bot, mentor: bot }, compiled, criteria: gabriel.classification, tr: gabriel.translations[lang], lang,
+    for await (const e of runTurn({ bots: { student: bot, analysis: bot, mentor: bot }, compiled, criteria, tr: gabriel.translations[lang], lang,
       state: { mis: [0, 0, 0], counts: {}, goalReached: false, takeOverCount: 0 }, history: [], text })) evs.push(e);
     expect(seen.analysis[0].system).toBe(compiled.analysis);
     return { seen, triggers: evs.flatMap(e => e.type === 'trigger' ? [e.trigger] : []) };
@@ -209,6 +209,24 @@ describe('help_request is honoured only when the compiled analysis prompt asks f
       const now = await run(lang, fresh(lang), ASKS_MENTOR[lang], FLAGGED);
       expect([now.seen.analysis.length, now.seen.student.length, now.seen.mentor.length, now.triggers]).toEqual([1, 0, 1, [2]]);
     });
+    it(`S4 ${lang} (R2-01): a legacy compile whose criterion description mentions the marker inline still uses the closed list`, async () => {
+      const inline = { ...fresh(lang), analysis: legacy.inlineMention.analysis[lang] };
+      expect(inline.analysis).toContain('"help_request": <true | false>.');   // the inline mention, in section A
+      expect(inline.analysis).toContain('"show_drawing": <true | false>\n}');   // the legacy output rule, in section B
+      const old = await run(lang, inline, ASKS_MENTOR[lang], FLAGGED);
+      expect([old.seen.analysis.length, old.seen.student.length, old.seen.mentor.length, old.triggers]).toEqual([1, 1, 0, []]);
+      expect(declaresHelpRequest(inline.analysis)).toBe(false);
+      const listed = await run(lang, inline, IN_LIST[lang], FLAGGED);
+      expect([listed.seen.student.length, listed.triggers]).toEqual([0, [2]]);
+    });
+    it(`S5 ${lang} (R2-01): leverage-only criteria (no object line) — the fresh compile declares the flag and honours it`, async () => {
+      const classification = { ...gabriel.classification, object: [] };
+      const compiled = compileScenario({ ...gabriel, classification }, gabriel.translations[lang], lang, TEMPLATES);
+      expect(compiled.analysis).not.toContain('  "object": "<');
+      expect(declaresHelpRequest(compiled.analysis)).toBe(true);
+      const now = await run(lang, compiled, ASKS_MENTOR[lang], FLAGGED.replace('  "object": "Other",\n', ''), classification);
+      expect([now.seen.student.length, now.seen.mentor.length, now.triggers]).toEqual([0, 1, [2]]);
+    });
     it(`S3 ${lang}: control — the closed list still fires with the legacy compile`, async () => {
       expect(isHelpRequest(IN_LIST[lang], lang)).toBe(true);
       for (const reply of [PLAIN, FLAGGED]) {
@@ -217,4 +235,12 @@ describe('help_request is honoured only when the compiled analysis prompt asks f
       }
     });
   }
+  it('S6 (R2-01) only the whole rendered output-rule tail counts: show_drawing line, help_request line, closing brace', () => {
+    const tail = '  "show_drawing": <true | false>,\n  "help_request": <true | false>\n}';
+    expect(declaresHelpRequest(`[CLASSIFICATION]\n{\n  "leverage": "<A | B>",\n${tail}\n"show_drawing" ...`)).toBe(true);
+    expect(declaresHelpRequest(`x\n${tail}`)).toBe(true);
+    for (const p of ['- A: see "help_request": <true | false> here.', '  "help_request": <true | false>', '  "help_request": <true | false>\n}',
+      `x ${tail}`, `${tail} x`, `  "show_drawing": <true | false>,\n  "help_request": <true | false>,\n}`, '', null])
+      expect(declaresHelpRequest(p), String(p)).toBe(false);
+  });
 });
