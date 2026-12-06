@@ -82,7 +82,7 @@ describe('drawing on request (#118)', () => {
     it(`T1 ${lang}: the compiled analysis prompt asks for show_drawing with a request example and a question-about-the-drawing example`, () => {
       const a = compileScenario(gabriel, gabriel.translations[lang], lang, TEMPLATES).analysis!;
       expect(a).toContain('[CLASSIFICATION]\n{\n  "leverage": "<');
-      expect(a).toMatch(/"object": "<[^>]+>",\n {2}"show_drawing": <true \| false>\n\}/);
+      expect(a).toMatch(/"object": "<[^>]+>",\n {2}"show_drawing": <true \| false>,\n {2}"help_request": <true \| false>\n\}/);
       const rule = a.slice(a.indexOf('"show_drawing" '));
       expect(rule.split('\n').find(l => l.includes(cases[lang].request))).toMatch(/^- true/);
       expect(rule.split('\n').find(l => l.includes(cases[lang].question))).toMatch(/^- false/);
@@ -124,4 +124,46 @@ describe('language rule: the [CLASSIFICATION] line is in the analysis prompt onl
       });
     }
   }
+});
+
+// #156: the analysis bot also answers help_request (the teacher asks the MENTOR what to ask or say next, or for help, a hint or advice);
+// a line to the student that offers help or a hint, or asks the student something, is false. Examples come from the brief's lists:
+// true = the issue's mentor-directed sentences, false = #155's must-not-detect sentences.
+describe('help_request in the analysis prompt (#156)', () => {
+  const TRUE = {
+    ko: ['어떻게 질문하면 좋을까요?', '팁 좀 주세요.', '막혔어요, 무슨 말을 해야 할까요?', '조언 좀 해 주세요.', '다음에 무슨 말을 꺼내야 할지 감이 안 와요.', '가이드를 좀 받을 수 있을까요?', '방향을 못 잡겠어요. 조언 부탁해요.', '지금 아이한테 무슨 질문을 던져야 할까요?', '도움이 필요해요.'],
+    en: ["I'm stuck, what do I say?", 'Any tips on how to respond?', "I don't know what to say next.", 'Could you give me some advice?', 'How should I guide him from here?', 'Not sure how to phrase my next prompt.', 'Can you point me in the right direction?', 'What kind of prompt would move him forward?'],
+  };
+  const FALSE = {
+    ko: ['선생님이 도와줄게, 그림을 같이 보자.', '친구를 도와주려면 팝타르트를 어떻게 나눠야 할까?', '친구가 서로 도와서 나누면 몇 조각이 될까?', '조금만 더 생각할 수 있게 선생님이 작은 힌트를 줄게, 조각 크기를 봐 봐.', '친구들이 다 같이 도와서 먹으면 어떻게 나눌까?', '아까 네가 말한 힌트를 다시 떠올려 볼래?', '이 문제는 선생님이 도와주지 않아도 네가 풀 수 있어.', '이 문제에서 어떤 질문이 제일 중요할지 네가 한번 생각해 볼래?', '선생님이 아까 뭐라고 물어봤지?', '친구한테 어떻게 물어볼 거야?', '선생님이 도와줄까?', '도와줘서 고마워.', '친구를 도와줘야 해.', '힌트 줄까?'],
+    en: ['Can I help you draw it?', 'Let me help you look at Table A first.', 'How can your drawing help us compare the two tables?', 'Will cutting the bars help each kid get the same amount?', "I'll give you a small hint: look at the size of one piece.", 'Did that hint make you think about Table B differently?', 'Which question on your worksheet are you working on right now?', 'Think about how sharing equally can help both tables.', 'Can you help me understand how you cut the bars?', 'Help me see what you did here.', 'Do you need help?', 'Does the picture help?', 'Would a hint be useful?', 'What should I ask you about first, the picture or the numbers?'],
+  };
+  const UNSURE = { ko: '확실하지 않으면 false', en: 'When unsure, false' };
+  /** The help_request paragraph: from its first mention in prose (after the output block) to the next section bar. */
+  const paragraph = (a: string) => { const from = a.indexOf('"help_request" '); return from < 0 ? '' : a.slice(from, a.indexOf('====', from)); };
+  const quoted = (line: string | undefined) => [...(line ?? '').matchAll(/"([^"]+)"/g)].map(m => m[1]);
+  for (const lang of ['ko', 'en'] as const) {
+    for (const [slug, s] of Object.entries({ gabriel, jiwoo, noah, seoyeon })) {
+      it(`H1 ${lang} ${slug}: the output block asks for help_request after show_drawing`, () => {
+        const a = compileScenario(s, s.translations[lang], lang, TEMPLATES).analysis!;
+        expect(a).toMatch(/\n {2}"show_drawing": <true \| false>,\n {2}"help_request": <true \| false>\n\}/);
+      });
+    }
+    it(`H2 ${lang}: the help_request paragraph has mentor-directed true examples and student-directed false examples, and says unsure is false`, () => {
+      const p = paragraph(compileScenario(gabriel, gabriel.translations[lang], lang, TEMPLATES).analysis!);
+      const lines = p.split('\n');
+      const t = quoted(lines.find(l => l.startsWith('- true'))), f = quoted(lines.find(l => l.startsWith('- false')));
+      expect(t.length).toBeGreaterThanOrEqual(3);
+      expect(f.length).toBeGreaterThanOrEqual(3);
+      for (const x of t) expect(TRUE[lang], x).toContain(x);
+      for (const x of f) expect(FALSE[lang], x).toContain(x);
+      expect(p).toContain(UNSURE[lang]);
+    });
+    it(`H3 ${lang}: no criteria, still no analysis prompt`, () => {
+      expect(compileScenario(hajun, hajun.translations[lang], lang, TEMPLATES).analysis).toBeNull();
+    });
+  }
+  it('H4 the two template editions keep the same structure (c7)', () => {
+    expect(checkTemplates().every(c => c.ok)).toBe(true);
+  });
 });
