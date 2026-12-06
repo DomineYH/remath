@@ -2,7 +2,7 @@
 // 턴은 공유 runTurn + mockProvider 를 그대로 돌린다(#24).
 import { drawingPrompt } from '@remath/prompts';
 import * as S from '@remath/shared';
-import { END_SESSION_RE, mockProvider, runTurn, sessionReport, type SessionState } from '@remath/shared/engine';
+import { isEndSession, mockProvider, runTurn, sessionReport, type SessionState } from '@remath/shared/engine';
 import type { z } from 'zod';
 import type { AdminSseEvent, Api } from '../types.ts';
 import { fail, type Ctx } from './context.ts';
@@ -43,7 +43,7 @@ export function sessions(c: Ctx, p: Projection) {
     if (s.ended_at) fail('session_ended');
     if (s.turn_started_at) fail('turn_in_progress', 'turn in progress', { turn_started_at: s.turn_started_at });
     const history = turnsOf(s.id), turn_count = teacherCount(history);
-    if (!END_SESSION_RE.test(text.trim()) && turn_count >= turnLimit) fail('turn_limit_reached', 'turn limit reached', { turn_count, turn_limit: turnLimit });   // END SESSION 은 상한 앞(D-15)
+    if (!isEndSession(text) && turn_count >= turnLimit) fail('turn_limit_reached', 'turn limit reached', { turn_count, turn_limit: turnLimit });   // END SESSION 은 상한 앞(D-15)
     const sc = scenario(s.scenario_id), t = sc.translations[s.lang], criteria = sc.classification.leverage.length ? sc.classification : null;
     const description = sc.internal.drawing.trim(), drawing = description ? { bot: bots.student, system: drawingPrompt(s.lang, templates), description, slug: sc.slug } : null;
     const state: SessionState = { mis: s.progress.mis, counts: s.counts, goalReached: s.goal_reached, takeOverCount: history.filter(h => h.trigger === S.TRIGGER.takingOver).length };
