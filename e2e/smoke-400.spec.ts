@@ -463,6 +463,86 @@ test('B-4 · #146: saved long unbroken scenario and group names stay inside the 
   await docFits(page, 'teacher chat');
 });
 
+// #167: at 400px the typing bubble and the "preparing the report" line fit without horizontal scroll, read in light and dark
+// (dots and line text on --fg-2), and the dots stop under prefers-reduced-motion. The mock answers within microtasks, so the
+// test holds every async-generator step (the mock turn stream included) until it lets go: test-only, in the page.
+declare global { interface Window { __hold167?: Promise<void> | null; __let167?: () => void } }
+
+/** Contrast ratio (WCAG) of an element's colour property against the background of `bgOf`. */
+const contrast = (page: Page, sel: string, prop: 'color' | 'background-color', bgOf: string) => page.evaluate(([sel, prop, bgOf]) => {
+  const rgb = (c: string) => (c.match(/[\d.]+/g) ?? []).slice(0, 3).map(Number);
+  const lum = (c: string) => {
+    const [r, g, b] = rgb(c).map(v => { const x = v / 255; return x <= 0.03928 ? x / 12.92 : ((x + 0.055) / 1.055) ** 2.4; });
+    return 0.2126 * r + 0.7152 * g + 0.0722 * b;
+  };
+  const fg = getComputedStyle(document.querySelector(sel)!).getPropertyValue(prop), bg = getComputedStyle(document.querySelector(bgOf)!).backgroundColor;
+  const [a, b] = [lum(fg), lum(bg)].sort((x, y) => y - x);
+  return (a + 0.05) / (b + 0.05);
+}, [sel, prop, bgOf] as const);
+
+test('#167: typing bubble and report line at 400px, light and dark, reduced motion', async ({ page }) => {
+  await page.addInitScript(() => {
+    const proto = Object.getPrototypeOf(Object.getPrototypeOf((async function* () {})())) as AsyncGenerator;
+    const next = proto.next;
+    proto.next = async function (this: AsyncGenerator, ...a: [] | [unknown]) { while (window.__hold167) await window.__hold167; return next.apply(this, a); };
+  });
+  const hold = () => page.evaluate(() => { window.__hold167 = new Promise(r => { window.__let167 = r; }); });
+  const release = () => page.evaluate(() => { const go = window.__let167; window.__hold167 = null; go?.(); });
+
+  await page.goto('/admin');
+  await page.getByLabel('Admin ID').fill('admin');
+  await page.getByLabel('Password', { exact: true }).fill('E2eAdmin123');
+  await page.getByRole('button', { name: 'Sign in as admin' }).click();
+  await expect(page).toHaveURL('/admin/scenarios');
+  await page.getByRole('article').filter({ has: page.getByRole('heading', { name: '가브리엘' }) }).getByRole('button', { name: 'Test chat' }).click();
+  const log = page.getByRole('log');
+  await expect(log.locator('.msg.student').first()).toContainText(GREET);
+
+  await hold();
+  await page.getByRole('button', { name: '안녕, 네 이름이 뭐야?' }).click();
+  await page.getByRole('button', { name: 'Send' }).click();
+  const typing = log.locator('.msg.student').last();
+  await expect(typing.locator('.dots')).toBeVisible();
+  await expect(typing.locator('.dots')).toHaveAttribute('aria-hidden', 'true');
+  await expect(typing.locator('.nm')).toHaveText('🧑 가브리엘');
+  await expect(typing.locator('.sr')).toHaveText('Typing…');
+  await fits(page, 'chat, typing bubble');
+  const html = page.locator('html');
+  /** The theme button names the theme it switches to; with no data-theme yet the page follows the OS, so it can take two clicks. */
+  const setTheme = async (theme: 'light' | 'dark') => {
+    for (let i = 0; i < 2 && (await html.getAttribute('data-theme')) !== theme; i++) await page.getByRole('banner').getByRole('button', { name: /^(Dark|Light) mode$/ }).click();
+    await expect(html).toHaveAttribute('data-theme', theme);
+  };
+  for (const theme of ['light', 'dark'] as const) {
+    await setTheme(theme);
+    expect(await contrast(page, '.log .msg.student .dots i', 'background-color', '.log .msg.student:last-child .bub'), `${theme}: dots vs bubble`).toBeGreaterThanOrEqual(3);
+    await fits(page, `chat, typing bubble (${theme})`);
+  }
+  const dot = typing.locator('.dots i').first();
+  await expect(dot).toHaveCSS('animation-name', 'dot-bounce');
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  await expect(dot).toHaveCSS('animation-name', 'none');
+  await page.emulateMedia({ reducedMotion: 'no-preference' });
+  await release();
+  await expect(log.locator('.dots')).toHaveCount(0);
+  await expect(log.locator('.msg.student')).toHaveCount(2);
+
+  await hold();
+  await page.getByRole('button', { name: 'Chat tools' }).click();
+  await page.getByRole('menuitem', { name: 'End session' }).click();
+  const wait = log.locator('.sys.wait');
+  await expect(wait).toHaveText('Preparing the session report…');
+  await expect(wait.locator('.dots')).toHaveAttribute('aria-hidden', 'true');
+  for (const theme of ['dark', 'light'] as const) {
+    await setTheme(theme);
+    expect(await contrast(page, '.log .sys.wait', 'color', '.log .sys.wait'), `${theme}: report line text`).toBeGreaterThanOrEqual(4.5);
+    await fits(page, `chat, report line (${theme})`);
+  }
+  await release();
+  await expect(log.getByRole('region', { name: 'Session analysis · question types' })).toBeVisible();
+  await expect(wait).toHaveCount(0);
+});
+
 test.describe('1280px', () => {
   test.use({ viewport: { width: 1280, height: 800 } });
 
