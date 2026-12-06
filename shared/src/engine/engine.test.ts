@@ -364,3 +364,18 @@ describe('bare request sentences with please, commas and emoji (#155 verifier F2
     }
   });
 });
+
+// #155 review R2: an emoji ends a bare Help only when the emoji run is followed by the turn end or .!?…; every ko form ends in a complete request + boundary.
+describe('emoji runs and ko subordinate fragments (#155 review R2)', () => {
+  const kind = (text: string, lang: Lang) => judgeTurn(text, lang, null, gabriel.translations[lang], st([0, 0, 0])).kind;
+  const yes = (t: string, lang: Lang) => { expect(isHelpRequest(t, lang), t).toBe(true); expect(kind(t, lang), t).toBe('help'); };
+  const no = (t: string, lang: Lang) => { expect(isHelpRequest(t, lang), t).toBe(false); expect(kind(t, lang), t).toBe('turn'); };
+  it('R2-01 an emoji run after a bare Help ends the request only at the turn end or a sentence boundary', () => {
+    for (const t of ['Please help 🙏', 'Help!🙏', 'Help 🙏', 'Help, please!', 'Please help 👍🏽', 'Help 👩‍🏫', 'Help 🙏 🙏', 'Help 🙏. I am stuck.', 'Help 🙏! What now?']) yes(t, 'en');
+    for (const t of ['Please help 🙏 your friend draw the bars.', 'Please help🙏your friend draw the bars.', 'Help 🙏 me see your drawing.']) no(t, 'en');
+  });
+  it('R2-02 ko question forms that are subordinate or conditional fragments are not help', () => {
+    for (const t of ['네가 친구한테 뭐라고 물어볼지 모르겠으면, 먼저 그림을 보여 줘.', '어떤 질문을 하면 좋을지 네가 한번 생각해 봐.', '어떻게 물어봐야 할지 친구랑 이야기해 봐.', '도와주세요라고 말하면 돼.', '힌트 부탁드려요라고 써 볼래?']) no(t, 'ko');
+    for (const t of ['지금 뭐라고 물어봐야 할지 모르겠어요.', '뭐라고 물어볼지 모르겠어.', '어떤 질문을 하면 좋을지 모르겠어요.', '어떻게 물어보면 좋을까요? 지금 막혔어요.', '힌트 좀 주세요, 어떻게 이어가야 할지 모르겠어요.', '도와주시겠어요? 애가 안 넘어가요.']) yes(t, 'ko');
+  });
+});
