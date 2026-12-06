@@ -1,4 +1,5 @@
 // 어댑터 3종 픽스처 테스트(#56). 픽스처 = docs/research/llm-providers-2026-10.md 의 실제 응답 형태를 손으로 적은 SSE.
+import { maskKey } from '@remath/shared';
 import { AdapterError, collect, type CompleteRequest, type Provider, type Role, type StreamEvent } from '@remath/shared/engine';
 import { describe, expect, it, vi } from 'vitest';
 import { anthropicProvider } from './anthropic.ts';
@@ -469,6 +470,22 @@ describe('provider text that echoes the key is masked before truncation (#55)', 
       expect(e.message).toContain('ppp');
       expect(e.message.length).toBeLessThanOrEqual(300);
       expect(leaksKey(e.message, LONG_KEY)).toBe(false);
+    }
+  });
+});
+
+// #162 (R1 F2): the mask is inserted literally. A key whose last 4 characters hold a replacement pattern ($&, $', $`) must not
+// put the raw key (or the text around it) back into the message.
+describe('a key ending in replacement syntax is still masked literally (#162)', () => {
+  const keys = ['sk-ant-api03-abcdefghijklmnopqrstuvwxyz01x$&y', "sk-proj-abcdefghijklmnopqrstuvwxyz01x$'y", 'AIzaSyabcdefghijklmnopqrstuvwxyz01x$`y'];
+  it.each(Object.entries(CASES))('%s: HTTP error body (listModels and complete) echoing the key', async (_, c) => {
+    for (const key of keys) {
+      const echo = `invalid key ${key} given`, make = () => c.make(key, { log: memLog().log, fetch: fakeFetch(() => jsonResponse(c.errorBody(echo), 401)).fetch });
+      for (const e of [await make().listModels().catch((x: unknown) => x), await collect(make().complete(REQ)).catch((x: unknown) => x)] as AdapterError[]) {
+        expect(e).toBeInstanceOf(AdapterError);
+        expect(e.message, key).toContain(`invalid key ${maskKey(key)} given`);
+        expect(leaksKey(e.message, key), key).toBe(false);
+      }
     }
   });
 });
