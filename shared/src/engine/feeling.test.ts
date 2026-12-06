@@ -147,3 +147,31 @@ describe('feelingFor en negation past a state verb (#145)', () => {
   ];
   for (const [name, input, want] of cases) it(name, () => expect(feelingFor(input)).toBe(want));
 });
+
+// #139: a "~해 보여" statement is praise; 보이지 않 right after the praise word negates it.
+describe('feelingFor ko 보여 after a praise word (#139)', () => {
+  const cases: [string, FeelingInput, ReturnType<typeof feelingFor>][] = [
+    // praise
+    ['ko 좋아 보여. → 😄', ko('좋아 보여.', { leverage: LEVERAGE.eliciting }), '😄'],
+    ['ko 좋아 보여! → 😄', ko('좋아 보여!'), '😄'],
+    ['ko 네 풀이 좋아 보여. → 😄', ko('네 풀이 좋아 보여.', { leverage: 'Other' }), '😄'],
+    ['ko 좋아 보이네. → 😄', ko('좋아 보이네.', { leverage: LEVERAGE.extending }), '😄'],
+    ['ko 좋아 보여요. → 😄', ko('좋아 보여요.'), '😄'],
+    ['ko 좋아 보여, then a question → 😄', ko('좋아 보여. 왜 그렇게 나눴어?', { leverage: LEVERAGE.eliciting }), '😄'],
+    ['ko 좋아 보자, then a question → 😄', ko('좋아 보자, 어떻게 풀었어?', { leverage: LEVERAGE.eliciting }), '😄'],
+    ['ko 그림이 멋져 보여. → 😄', ko('그림이 멋져 보여.', { leverage: 'Other' }), '😄'],
+    ['ko 훌륭해 보여. → 😄', ko('훌륭해 보여.'), '😄'],
+    ['ko 대단해 보여! → 😄', ko('대단해 보여!', { leverage: LEVERAGE.extending }), '😄'],
+    ['ko 멋져 보이네 → 😄', ko('멋져 보이네'), '😄'],
+    ['ko 멋져 보여!, then a question → 😄', ko('그림이 멋져 보여! 어떻게 그렸어?', { leverage: LEVERAGE.eliciting }), '😄'],
+    // not praise: 🤔 with Eliciting/Extending, else 😐
+    ['ko 멋져 보이지는 않아 → 😐', ko('그렇게 멋져 보이지는 않아.', { leverage: 'Other' }), '😐'],
+    ['ko 좋아 보이지 않아 → 🤔', ko('그건 별로 좋아 보이지 않아.', { leverage: LEVERAGE.eliciting }), '🤔'],
+    ['ko 좋아 보이진 않아 → 😐', ko('좋아 보이진 않아.'), '😐'],
+    ['ko 안 좋아 보여 → 🤔', ko('안 좋아 보여.', { leverage: LEVERAGE.extending }), '🤔'],
+    ['ko 안 멋져 보여 → 😐', ko('안 멋져 보여.', { leverage: 'Other' }), '😐'],
+    ['ko 좋아 보여 in a question → 😐', ko('어떤 방법이 더 좋아 보여?', { leverage: 'Other' }), '😐'],
+    ['ko 멋져 보여 in a question → 😐', ko('어느 그림이 더 멋져 보여?'), '😐'],
+  ];
+  for (const [name, input, want] of cases) it(name, () => expect(feelingFor(input)).toBe(want));
+});
