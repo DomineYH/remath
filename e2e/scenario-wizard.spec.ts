@@ -300,6 +300,9 @@ test('public texts: labels and hint, fill draft fills only empty fields, languag
 test('a scenario with non-preset emojis opens with them selected and keeps them after save', async ({ page }) => {
   await adminLogin(page);
   await page.getByRole('button', { name: '＋ New scenario' }).click();
+  const values = (id: string) => page.locator(`#${id} option`).evaluateAll(os => os.map(o => (o as HTMLOptionElement).value));
+  expect(await values('f-prefix')).toEqual(['👧', '👦', '🧑', '👱‍♂️', '👩‍🦱']);
+  expect(await values('f-mprefix')).toEqual(['👩‍💼']);
   await page.locator('#f-name').fill('도윤');
   await page.getByRole('button', { name: 'Save draft' }).click();
   await expect(page).toHaveURL('/admin/scenarios');
@@ -315,6 +318,8 @@ test('a scenario with non-preset emojis opens with them selected and keeps them 
   await card.getByRole('button', { name: 'Edit' }).click();
   await expect(page.locator('#f-prefix')).toHaveValue('🐰');
   await expect(page.locator('#f-mprefix')).toHaveValue('🦉');
+  expect(await values('f-prefix')).toEqual(['🐰', '👧', '👦', '🧑', '👱‍♂️', '👩‍🦱']);
+  expect(await values('f-mprefix')).toEqual(['🦉', '👩‍💼']);
   await page.getByRole('button', { name: 'Save draft' }).click();
   await expect(page).toHaveURL('/admin/scenarios');
   await page.reload();
