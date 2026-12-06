@@ -3,6 +3,7 @@
 // and modal titles (prompt view, transcript view, group edit, group delete). Names that fit stay on one line; nothing is cut.
 // Scenario name, grade and description are replaced in the page (no length limit); group names are saved for real (≤40).
 // #150: the admin scenario card's group line wraps a group name wider than the line inside the card padding.
+// #165: the scenario brief's problem box wraps a long unbroken problem text inside its padding (teacher chat, admin test chat).
 import { expect, test, type Page } from '@playwright/test';
 import { apart, chatHead, docFits, inside, install, modalTitle, pickCard, TOL, type Box } from './text-in-box';
 
@@ -76,6 +77,13 @@ const accessLines = (page: Page) => page.evaluate(async () => {
       text: { text: node?.textContent ?? '', lines: new Set(rects.map(x => Math.round(x.top))).size, rects },
     };
   });
+});
+
+/** The scenario brief's problem box: its content box and the problem text (the paragraph after the eyebrow). */
+const problemBox = (page: Page) => page.evaluate(async () => {
+  await window.t146settle();
+  const box = document.querySelector('.brief .problem')!;
+  return { box: window.t146content(box), text: window.t146text(box.querySelector(':scope > p:not(.eyebrow)')!) };
 });
 
 async function teacher(page: Page) {
@@ -252,6 +260,36 @@ for (const width of [400, 1280]) {
         }
         await docFits(page, at);
       }
+    });
+
+    test('scenario brief problem box: a long unbroken problem text wraps inside the box (#165)', async ({ page }) => {
+      await setup(page);
+      // twoLines: the 48-char text is wider than the box (teacher chat at both widths, admin test chat at 400; the admin panel
+      // at 1280 sits above the chat and is wide enough for it)
+      const check = async (at: string, twoLines: boolean) => {
+        await expect(page.getByRole('log').locator('.msg.student').first()).toBeVisible();
+        await expect(page.locator('details.brief[open] .problem')).toBeVisible();
+        const seed = await problemBox(page);
+        inside(seed.text, seed.box, `${at}: seed problem`);
+        // a problem that fits the box on one line stays on one line
+        await put(page, '.brief .problem > p:not(.eyebrow)', FITS);
+        const fits = await problemBox(page);
+        expect(fits.text.text, `${at}: 20-char problem text`).toBe(FITS);
+        expect.soft(fits.text.lines, `${at}: 20-char problem lines`).toBe(1);
+        await put(page, '.brief .problem > p:not(.eyebrow)', LONG);
+        const m = await problemBox(page);
+        expect(m.text.text, `${at}: 48-char problem text`).toBe(LONG);
+        inside(m.text, m.box, `${at}: 48-char problem`);
+        if (twoLines) expect.soft(m.text.lines, `${at}: 48-char problem lines`).toBeGreaterThanOrEqual(2);
+        await docFits(page, at);
+      };
+      await page.goto('/admin/scenarios');
+      await lang(page, 'en');
+      await page.getByRole('article').filter({ has: page.getByRole('heading', { name: '가브리엘' }) }).getByRole('button', { name: 'Test chat' }).click();
+      await check(`admin test chat ${width}px`, width === 400);
+      await teacher(page);
+      await page.locator('.pick button').first().click();
+      await check(`teacher chat ${width}px`, true);
     });
   });
 }

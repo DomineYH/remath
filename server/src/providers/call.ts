@@ -99,7 +99,8 @@ function asAdapterError(id: RealProviderId, err: unknown, signal?: AbortSignal):
  * kind 는 로그로 가므로(#89) 이 공급자의 LOGGED_KINDS 에 없으면 지운다. 그래서 어떤 공급자 글·메시지·키 조각도 kind 로는 로그에 닿지 않는다.
  */
 function outbound(e: AdapterError, key: string): AdapterError {
-  if (key) e.message = e.message.replaceAll(key, maskKey(key));
+  // 가린 값은 함수로 넣는다: 문자열이면 키 끝 4자의 $& 같은 치환 문법이 키 원문을 되살린다(#162).
+  if (key) { const masked = maskKey(key); e.message = e.message.replaceAll(key, () => masked); }
   e.message = e.message.slice(0, 300);
   if (e.kind !== undefined && (e.provider === 'mock' || !LOGGED_KINDS[e.provider].has(e.kind))) e.kind = undefined;
   return e;

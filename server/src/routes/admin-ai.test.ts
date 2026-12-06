@@ -138,6 +138,27 @@ describe('PUT /api/admin/ai/:role rejection log carries the provider error kind 
   });
 });
 
+// #162 (R1 F2): the route's own masking inserts the mask literally. A key whose last 4 characters hold a replacement pattern
+// ($&, $', $`) echoed in a provider error leaves no raw key in the response details or the log, directly and through the adapter.
+describe('PUT /api/admin/ai/:role provider error echoing a key that ends in replacement syntax (#162)', () => {
+  const keys = ['sk-ant-api03-abcdefghijklmnopqrstuvwxyz01x$&y', "sk-ant-api03-abcdefghijklmnopqrstuvwxyz01x$'y", 'sk-ant-api03-abcdefghijklmnopqrstuvwxyz01x$`y'];
+  it.each(keys)('a rejected listModels whose message holds the key (%s): details carry the literal mask, nothing leaks', async key => {
+    const fail = () => new AdapterError('anthropic', 'provider_rejected', `401 invalid key ${key} given`, { status: 401 });
+    const { err, all, upserts, audits } = await put({ providersFor: fakeProviders(fail).providersFor, body: { key_source: 'own', api_key: key, model: 'claude-haiku-5-5', effort: null } });
+    expect(err?.code).toBe('provider_rejected');
+    expect(err!.details).toEqual({ status: 401, message: `401 invalid key ${S.maskKey(key)} given` });
+    expect([upserts, audits]).toEqual([[], []]);
+    expect(leaksKey(JSON.stringify([err!.details, err!.message, all]), key)).toBe(false);
+  });
+  it.each(keys)('through the real adapter (%s): the provider body echoes the key; the response details and logs hold no raw key', async key => {
+    const via: ProvidersFor = (_, k, o) => anthropicProvider(k, { ...o, fetch: fakeFetch(() => jsonResponse({ type: 'error', error: { type: 'authentication_error', message: `invalid key ${key} given` } }, 401)).fetch });
+    const { err, all } = await put({ providersFor: via, body: { key_source: 'own', api_key: key, model: 'claude-haiku-5-5', effort: null } });
+    expect(err?.code).toBe('provider_rejected');
+    expect((err!.details as { message: string }).message).toContain(`invalid key ${S.maskKey(key)} given`);
+    expect(leaksKey(JSON.stringify([err!.details, err!.message, all]), key)).toBe(false);
+  });
+});
+
 describe('PUT /api/admin/ai/:role key probe: one minimal paid call after listModels (#94)', () => {
   const rejected: [string, string, string, () => AdapterError][] = [
     ['openai 429 credit_balance_exhausted', OA, 'gpt-6.1-sol', () => new AdapterError('openai', 'provider_rejected', `429 You exceeded your current quota ${OA}`, { status: 429, kind: 'credit_balance_exhausted' })],

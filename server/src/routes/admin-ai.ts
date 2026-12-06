@@ -61,7 +61,7 @@ export function adminAiHandlers({ db, config, now, providersFor }: Deps): Handle
       if (key && secret) {
         const provider = row.provider as RealProviderId;   // 키가 있으면 updateAi 가 detectProvider 로 정했다('mock' 은 없다)
         const reject = (err: unknown): never => {
-          const status = (err as { status?: number }).status ?? null, message = String((err as Error)?.message ?? err).replaceAll(key, S.maskKey(key)).slice(0, 200);
+          const status = (err as { status?: number }).status ?? null, message = String((err as Error)?.message ?? err).replaceAll(key, () => S.maskKey(key)).slice(0, 200);   // 함수로 넣어 키 끝 4자의 $& 등이 치환 문법으로 읽히지 않게(#162)
           // Q32: 검증 실패는 로그만. kind = 공급자 오류 종류(#89, 어댑터가 문서의 종류 LOGGED_KINDS 만 남기고 그 밖의 값은 지운다). 메시지·키는 로그에 넣지 않는다.
           req.log.warn({ role, provider, status, kind: err instanceof AdapterError ? err.kind : undefined }, 'ai key rejected by provider');
           return no('provider_rejected', 'the provider rejected this key', { status, message });

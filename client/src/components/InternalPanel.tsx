@@ -57,7 +57,6 @@ export function ConnectedModels() {
         const s = ai?.[r];
         return <div className="ai-mini-row" key={r}><span>{t(label)}</span><b className="mono">{s?.model ? [s.provider, s.model, s.effort].filter(Boolean).join(' · ') : t('notSet')}</b></div>;
       })}
-      <p className="hint">{t('mockReplies')}</p>
     </Box>
   );
 }
