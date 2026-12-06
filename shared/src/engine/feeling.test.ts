@@ -34,7 +34,7 @@ describe('feelingFor (#131)', () => {
 const spaced = (head: string, tokenStart: number, distance: number, tail: string) => head + ' '.repeat(tokenStart + distance - head.length) + tail;
 const IDEAS = 'great ideas come up, write them down.';
 
-// #135: a praise keyword in a question clause or right after a negation is not praise; 좋아하다 · 좋아 보여 · nice to see are not praise.
+// #135: a praise keyword in a question clause or right after a negation is not praise; 좋아하다 · nice to see are not praise.
 describe('feelingFor praise keywords (#135)', () => {
   const cases: [string, FeelingInput, ReturnType<typeof feelingFor>][] = [
     // not praise (issue table): 🤔 with Eliciting/Extending, else 😐
@@ -91,6 +91,91 @@ describe('feelingFor praise keywords (#135)', () => {
     ["en That's great! → 😄", en("That's great!", { leverage: 'Other' }), '😄'],
     ['en a great idea mid-sentence → 😄', en("That's a great idea.", { leverage: LEVERAGE.extending }), '😄'],
     ['en nice, then a question → 😄', en('Nice drawing! What does it show?', { leverage: LEVERAGE.eliciting }), '😄'],
+  ];
+  for (const [name, input, want] of cases) it(name, () => expect(feelingFor(input)).toBe(want));
+});
+
+// #138: a clause whose trailing run of ! and ? holds a ? is a question clause; praise in another clause still counts.
+describe('feelingFor question clauses ending in ?! (#138)', () => {
+  const cases: [string, FeelingInput, ReturnType<typeof feelingFor>][] = [
+    // not praise: 🤔 with Eliciting/Extending, else 😐
+    ['ko 좋아?! → 🤔', ko('좋아?!', { leverage: LEVERAGE.eliciting }), '🤔'],
+    ['ko 잘했어?! → 😐', ko('잘했어?!', { leverage: 'Other' }), '😐'],
+    ['ko 좋아?!! → 😐', ko('좋아?!!'), '😐'],
+    ['ko 좋아?!?! → 🤔', ko('좋아?!?!', { leverage: LEVERAGE.extending }), '🤔'],
+    ['ko 좋아!?! → 😐', ko('좋아!?!', { leverage: 'Other' }), '😐'],
+    ['en Great?! → 😐', en('Great?!'), '😐'],
+    ['en Good job?! → 🤔', en('Good job?!', { leverage: LEVERAGE.eliciting }), '🤔'],
+    ['en Is that great?! → 🤔', en('Is that great?!', { leverage: LEVERAGE.extending }), '🤔'],
+    ['ko ?! clause mid-utterance → 🤔', ko('좋아?! 다음 문제 보자', { leverage: LEVERAGE.eliciting }), '🤔'],
+    ['en ?! clause mid-utterance → 😐', en('Great?! Tell me more.', { leverage: 'Other' }), '😐'],
+    ['ko 좋아!? → 😐', ko('좋아!?', { leverage: 'Other' }), '😐'],
+    ['ko 좋아?? → 🤔', ko('좋아??', { leverage: LEVERAGE.eliciting }), '🤔'],
+    ['en Great!? → 😐', en('Great!?'), '😐'],
+    // praise in another clause, or ! only
+    ['ko ?! clause, then 잘했어. → 😄', ko('좋아?! 잘했어.', { leverage: LEVERAGE.eliciting }), '😄'],
+    ['ko 정말?! then 잘했어! → 😄', ko('정말?! 잘했어!', { leverage: 'Other' }), '😄'],
+    ['en Really?! then Great job! → 😄', en('Really?! Great job!', { leverage: LEVERAGE.extending }), '😄'],
+    ['ko 좋아!! → 😄', ko('좋아!!'), '😄'],
+    ['en a long ?! run ending in another character is not a question → 😄', en('great ' + '?!'.repeat(1000) + 'x', { leverage: LEVERAGE.eliciting }), '😄'],
+  ];
+  for (const [name, input, want] of cases) it(name, () => expect(feelingFor(input)).toBe(want));
+});
+
+// #145: en negation also reaches past look/looking, seem/seeming, sound/sounding, like, be and to (mixed with the filler words) to the praise word.
+describe('feelingFor en negation past a state verb (#145)', () => {
+  const cases: [string, FeelingInput, ReturnType<typeof feelingFor>][] = [
+    // not praise: 🤔 with Eliciting/Extending, else 😐
+    ["en doesn't look great → 😐", en("That doesn't look great."), '😐'],
+    ['en does not look great → 🤔', en('It does not look great.', { leverage: LEVERAGE.eliciting }), '🤔'],
+    ["en doesn't seem great → 😐", en("That doesn't seem great.", { leverage: 'Other' }), '😐'],
+    ["en doesn't sound like a good idea → 🤔", en("It doesn't sound like a good idea.", { leverage: LEVERAGE.extending }), '🤔'],
+    ["en not looking great → 😐", en("It's not looking great."), '😐'],
+    ["en didn't look so great → 🤔", en("That didn't look so great.", { leverage: LEVERAGE.eliciting }), '🤔'],
+    ["en doesn't really look that great → 😐", en("It doesn't really look that great.", { leverage: 'Other' }), '😐'],
+    ["en doesn't seem like a great idea → 🤔", en("That doesn't seem like a great idea.", { leverage: LEVERAGE.extending }), '🤔'],
+    ['en doesn’t (curly) look great → 😐', en('That doesn’t look great.'), '😐'],
+    ["en wouldn't be a good idea → 🤔", en("That wouldn't be a good idea.", { leverage: LEVERAGE.eliciting }), '🤔'],
+    ["en won't be great → 😐", en("That won't be great.", { leverage: 'Other' }), '😐'],
+    ["en doesn't seem to be a good idea → 🤔", en("It doesn't seem to be a good idea.", { leverage: LEVERAGE.extending }), '🤔'],
+    // praise
+    ["en doesn't look great, then praise in another clause → 😄", en("That doesn't look great, it looks excellent!", { leverage: 'Other' }), '😄'],
+    ["en doesn't look right, then Nice try → 😄", en("That doesn't look right. Nice try, though.", { leverage: LEVERAGE.eliciting }), '😄'],
+    ["en Don't look at the answer, then Great start → 😄", en("Don't look at the answer yet. Great start!"), '😄'],
+    ['en never looked so great → 😄', en('Your drawing never looked so great!', { leverage: 'Other' }), '😄'],
+    ['en Never seen such great work → 😄', en('Never seen such great work!', { leverage: LEVERAGE.extending }), '😄'],
+    ['en That looks great → 😄', en('That looks great.'), '😄'],
+  ];
+  for (const [name, input, want] of cases) it(name, () => expect(feelingFor(input)).toBe(want));
+});
+
+// #139: a "~해 보여" statement is praise; 보이지 않 right after the praise word negates it.
+describe('feelingFor ko 보여 after a praise word (#139)', () => {
+  const cases: [string, FeelingInput, ReturnType<typeof feelingFor>][] = [
+    // praise
+    ['ko 좋아 보여. → 😄', ko('좋아 보여.', { leverage: LEVERAGE.eliciting }), '😄'],
+    ['ko 좋아 보여! → 😄', ko('좋아 보여!'), '😄'],
+    ['ko 네 풀이 좋아 보여. → 😄', ko('네 풀이 좋아 보여.', { leverage: 'Other' }), '😄'],
+    ['ko 좋아 보이네. → 😄', ko('좋아 보이네.', { leverage: LEVERAGE.extending }), '😄'],
+    ['ko 좋아 보여요. → 😄', ko('좋아 보여요.'), '😄'],
+    ['ko 좋아 보여, then a question → 😄', ko('좋아 보여. 왜 그렇게 나눴어?', { leverage: LEVERAGE.eliciting }), '😄'],
+    ['ko 좋아 보자, then a question → 😄', ko('좋아 보자, 어떻게 풀었어?', { leverage: LEVERAGE.eliciting }), '😄'],
+    ['ko 그림이 멋져 보여. → 😄', ko('그림이 멋져 보여.', { leverage: 'Other' }), '😄'],
+    ['ko 훌륭해 보여. → 😄', ko('훌륭해 보여.'), '😄'],
+    ['ko 대단해 보여! → 😄', ko('대단해 보여!', { leverage: LEVERAGE.extending }), '😄'],
+    ['ko 멋져 보이네 → 😄', ko('멋져 보이네'), '😄'],
+    ['ko 멋져 보여!, then a question → 😄', ko('그림이 멋져 보여! 어떻게 그렸어?', { leverage: LEVERAGE.eliciting }), '😄'],
+    // not praise: 🤔 with Eliciting/Extending, else 😐
+    ['ko 멋져 보이지는 않아 → 😐', ko('그렇게 멋져 보이지는 않아.', { leverage: 'Other' }), '😐'],
+    ['ko 좋아 보이지 않아 → 🤔', ko('그건 별로 좋아 보이지 않아.', { leverage: LEVERAGE.eliciting }), '🤔'],
+    ['ko 좋아 보이진 않아 → 😐', ko('좋아 보이진 않아.'), '😐'],
+    ['ko 안 좋아 보여 → 🤔', ko('안 좋아 보여.', { leverage: LEVERAGE.extending }), '🤔'],
+    ['ko 안 멋져 보여 → 😐', ko('안 멋져 보여.', { leverage: 'Other' }), '😐'],
+    ['ko 좋아 보여 in a question → 😐', ko('어떤 방법이 더 좋아 보여?', { leverage: 'Other' }), '😐'],
+    ['ko 멋져 보여 in a question → 😐', ko('어느 그림이 더 멋져 보여?'), '😐'],
+    // with #138: a clause ending in ?! is a question clause
+    ['ko 좋아 보여?! → 🤔', ko('좋아 보여?!', { leverage: LEVERAGE.eliciting }), '🤔'],
+    ['ko 멋져 보여?! → 😐', ko('멋져 보여?!', { leverage: 'Other' }), '😐'],
   ];
   for (const [name, input, want] of cases) it(name, () => expect(feelingFor(input)).toBe(want));
 });
