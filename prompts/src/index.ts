@@ -19,8 +19,13 @@ export type Templates = Record<(typeof NAMES)[number], Record<Lang, string>>;
 export const TEMPLATES: Templates = { master: { ko: masterKo, en: masterEn }, analysis: { ko: analysisKo, en: analysisEn }, mentor: { ko: mentorKo, en: mentorEn }, drawing: { ko: drawingKo, en: drawingEn } };
 
 const LANG_RULE = {
-  ko: '- 학생과 멘토의 모든 대사는 한국어로 작성합니다.\n- 학생은 해당 학년 아이의 자연스러운 한국어 구어체를 사용합니다.\n- [CLASSIFICATION] 블록의 키와 분류명은 정의된 그대로 유지합니다.',
-  en: '- All student and mentor lines are in English only, even if the scenario setup is written in Korean.\n- The student uses the natural spoken English of a child in that grade.\n- If the user writes in Korean, the student and mentor still answer in English.\n- Keep the keys and category names of the [CLASSIFICATION] block exactly as defined.',
+  ko: '- 학생과 멘토의 모든 대사는 한국어로 작성합니다.\n- 학생은 해당 학년 아이의 자연스러운 한국어 구어체를 사용합니다.',
+  en: '- All student and mentor lines are in English only, even if the scenario setup is written in Korean.\n- The student uses the natural spoken English of a child in that grade.\n- If the user writes in Korean, the student and mentor still answer in English.',
+};
+// 분류 블록은 분석 챗봇만 낸다(ADR-0001, #163): 이 줄은 분석 프롬프트의 언어 규칙에만 붙인다.
+const CLS_LANG_RULE = {
+  ko: '- [CLASSIFICATION] 블록의 키와 분류명은 정의된 그대로 유지합니다.',
+  en: '- Keep the keys and category names of the [CLASSIFICATION] block exactly as defined.',
 };
 const MISSING = { ko: (k: string) => `(${k} 미입력)`, en: (k: string) => `(${k} not provided)` };
 const names = (rows: Row[]) => rows.map(r => r.name).join(' | ');
@@ -69,7 +74,7 @@ export function compileScenario(s: Pick<z.infer<typeof S.ScenarioInput>, 'studen
     CLS_SECTION: lev.length ? T[lang].cls(lev, obj) : '', CLS_RULE: lev.length ? T[lang].rule(lev, obj) : '', END_RULE: lev.length ? T[lang].end(lev) : '',
     MENTOR_TRIGGERS: tr.name && T[lang].trig(tr.name, tr), LANG_RULE: LANG_RULE[lang],
   };
-  return { student: fill(templates.master[lang], map, lang), analysis: lev.length ? fill(templates.analysis[lang], map, lang) : null, mentor: fill(templates.mentor[lang], map, lang) };
+  return { student: fill(templates.master[lang], map, lang), analysis: lev.length ? fill(templates.analysis[lang], { ...map, LANG_RULE: LANG_RULE[lang] + '\n' + CLS_LANG_RULE[lang] }, lang) : null, mentor: fill(templates.mentor[lang], map, lang) };
 }
 
 /** 그림 챗봇 system(#117). 시나리오 값은 없고 스펙의 한도·색(DRAWING_LIMITS·DRAWING_COLORS)만 채운다. 묘사는 사용자 메시지로 간다. */
