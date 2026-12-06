@@ -465,8 +465,9 @@ test('B-4 · #146: saved long unbroken scenario and group names stay inside the 
 
 // #167: at 400px the typing bubble and the "preparing the report" line fit without horizontal scroll, read in light and dark
 // (dots and line text on --fg-2), and the dots stop under prefers-reduced-motion. The mock answers within microtasks, so the
-// test holds every async-generator step (the mock turn stream included) until it lets go: test-only, in the page.
-declare global { interface Window { __hold167?: Promise<void> | null; __let167?: () => void } }
+// test holds async-generator steps (the mock turn stream included) until it lets go: every step, or only a step that yields a
+// given event type (to stop between the trigger and the mentor line). Test-only, in the page.
+declare global { interface Window { __hold167?: { gate: Promise<void>; type?: string } | null; __let167?: () => void } }
 
 /** Contrast ratio (WCAG) of an element's colour property against the background of `bgOf`. */
 const contrast = (page: Page, sel: string, prop: 'color' | 'background-color', bgOf: string) => page.evaluate(([sel, prop, bgOf]) => {
@@ -484,9 +485,14 @@ test('#167: typing bubble and report line at 400px, light and dark, reduced moti
   await page.addInitScript(() => {
     const proto = Object.getPrototypeOf(Object.getPrototypeOf((async function* () {})())) as AsyncGenerator;
     const next = proto.next;
-    proto.next = async function (this: AsyncGenerator, ...a: [] | [unknown]) { while (window.__hold167) await window.__hold167; return next.apply(this, a); };
+    proto.next = async function (this: AsyncGenerator, ...a: [] | [unknown]) {
+      while (window.__hold167 && !window.__hold167.type) await window.__hold167.gate;
+      const r = await next.apply(this, a);
+      while (window.__hold167?.type && (r.value as { type?: string } | undefined)?.type === window.__hold167.type) await window.__hold167.gate;
+      return r;
+    };
   });
-  const hold = () => page.evaluate(() => { window.__hold167 = new Promise(r => { window.__let167 = r; }); });
+  const hold = (type?: string) => page.evaluate(type => { let go!: () => void; window.__hold167 = { gate: new Promise(r => { go = r; }), type }; window.__let167 = go; }, type);
   const release = () => page.evaluate(() => { const go = window.__let167; window.__hold167 = null; go?.(); });
 
   await page.goto('/admin');
@@ -515,7 +521,8 @@ test('#167: typing bubble and report line at 400px, light and dark, reduced moti
   };
   for (const theme of ['light', 'dark'] as const) {
     await setTheme(theme);
-    expect(await contrast(page, '.log .msg.student .dots i', 'background-color', '.log .msg.student:last-child .bub'), `${theme}: dots vs bubble`).toBeGreaterThanOrEqual(3);
+    // dot and background from the same waiting row (R1 F2)
+    expect(await contrast(page, '.log .msg.student:has(.dots) .dots i', 'background-color', '.log .msg.student:has(.dots) .bub'), `${theme}: dots vs student bubble`).toBeGreaterThanOrEqual(3);
     await fits(page, `chat, typing bubble (${theme})`);
   }
   const dot = typing.locator('.dots i').first();
@@ -526,6 +533,21 @@ test('#167: typing bubble and report line at 400px, light and dark, reduced moti
   await release();
   await expect(log.locator('.dots')).toHaveCount(0);
   await expect(log.locator('.msg.student')).toHaveCount(2);
+
+  // help turn held between the trigger and the mentor line: the mentor seat waits, readable in both themes
+  await hold('mentor');
+  await page.getByRole('button', { name: '도와줘' }).click();
+  await page.getByRole('button', { name: 'Send' }).click();
+  const mentorWait = log.locator('.msg.mentor:has(.dots)');
+  await expect(mentorWait).toHaveCount(1);
+  await expect(mentorWait.locator('.sr')).toHaveText('Typing…');
+  for (const theme of ['dark', 'light'] as const) {
+    await setTheme(theme);
+    expect(await contrast(page, '.log .msg.mentor:has(.dots) .dots i', 'background-color', '.log .msg.mentor:has(.dots) .bub'), `${theme}: dots vs mentor bubble`).toBeGreaterThanOrEqual(3);
+    await fits(page, `chat, mentor typing bubble (${theme})`);
+  }
+  await release();
+  await expect(log.locator('.dots')).toHaveCount(0);
 
   await hold();
   await page.getByRole('button', { name: 'Chat tools' }).click();
