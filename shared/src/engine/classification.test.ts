@@ -4,7 +4,7 @@
 import { readFileSync } from 'node:fs';
 import gabriel from '@remath/seed/scenarios/gabriel.json';
 import { describe, expect, it } from 'vitest';
-import { mockText, parseClassification, parseShowDrawing, renderClassification, type Criteria, type Lang } from './index.ts';
+import { mockText, parseClassification, parseHelpRequest, parseShowDrawing, renderClassification, type Criteria, type Lang } from './index.ts';
 
 const criteria: Criteria = gabriel.classification;
 const block = (extra: string) => `[CLASSIFICATION]\n{\n  "leverage": "Eliciting",\n  "object": "Diagram"${extra}\n}`;
@@ -79,4 +79,23 @@ describe('C4 MOCK analysis: show_drawing only on a request to see the drawing', 
     it(`${lang}: requests → true`, () => { for (const t of requests[lang]) expect(flag(t, lang), t).toBe(true); });
     it(`${lang}: questions about the drawing and other turns → false`, () => { for (const t of others[lang]) expect(flag(t, lang), t).toBe(false); });
   }
+});
+
+// #156: help_request (the teacher asks the mentor) is read with show_drawing's rule: boolean true only, never a reason to retry.
+describe('C5 parseHelpRequest', () => {
+  it('is true only for boolean true inside the block', () => {
+    expect(parseHelpRequest(block(',\n  "help_request": true'))).toBe(true);
+    expect(parseHelpRequest(block(',\n  "show_drawing": false,\n  "help_request": true'))).toBe(true);
+    for (const extra of ['', ',\n  "help_request": false', ',\n  "help_request": "true"', ',\n  "help_request": 1', ',\n  "help_request": null', ',\n  "show_drawing": true'])
+      expect(parseHelpRequest(block(extra)), extra).toBe(false);
+  });
+  it('is false for broken JSON or a reply without the block', () => {
+    expect(parseHelpRequest('[CLASSIFICATION]\n{ "leverage": "Eliciting", "help_request": true')).toBe(false);
+    expect(parseHelpRequest('{ "leverage": "Eliciting", "help_request": true }')).toBe(false);
+  });
+  it('does not change the classification or the show_drawing flag', () => {
+    const out = block(',\n  "show_drawing": false,\n  "help_request": true');
+    expect(parseClassification(out, criteria)).toEqual({ leverage: 'Eliciting', object: 'Diagram' });
+    expect(parseShowDrawing(out)).toBe(false);
+  });
 });

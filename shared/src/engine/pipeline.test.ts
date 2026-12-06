@@ -3,7 +3,7 @@
 import gabriel from '@remath/seed/scenarios/gabriel.json';
 import { describe, expect, it } from 'vitest';
 import { SEED_DRAWINGS } from '../drawing/fixtures.ts';
-import { AdapterError, collect, judgeTurn, mockProvider, renderClassification, runtimeBlock, runTurn, TXT, type Bots, type CompleteRequest, type Criteria, type DrawingInput, type Provider, type SessionState, type Turn, type TurnEvent } from './index.ts';
+import { AdapterError, collect, isHelpRequest, judgeTurn, mockProvider, renderClassification, runtimeBlock, runTurn, TXT, type Bots, type CompleteRequest, type Criteria, type DrawingInput, type Provider, type SessionState, type Turn, type TurnEvent } from './index.ts';
 
 const criteria: Criteria = gabriel.classification;
 const mock = { provider: mockProvider, model: 'mock', effort: null };
@@ -446,5 +446,155 @@ describe('help detection over a whole turn (#155)', () => {
     expect(seen.student).toHaveLength(1);
     expect(seen.analysis).toEqual([]);
     expect(trigger(evs)).toBeUndefined();
+  });
+});
+
+// #156: the analysis reply's help_request flag. Help = the closed list (isHelpRequest) OR help_request: true from a reply whose classification
+// parsed. A help turn is the usual help turn: fixed student line, no student or drawing call, trigger 2. The flag is never recorded.
+describe('help request from the analysis flag (#156)', () => {
+  // The brief's mentor-directed sentences (the issue table + "도움이 필요해요."): none is in the closed list.
+  const ASKS_MENTOR = {
+    ko: ['어떻게 질문하면 좋을까요?', '팁 좀 주세요.', '막혔어요, 무슨 말을 해야 할까요?', '조언 좀 해 주세요.', '다음에 무슨 말을 꺼내야 할지 감이 안 와요.', '가이드를 좀 받을 수 있을까요?', '방향을 못 잡겠어요. 조언 부탁해요.', '지금 아이한테 무슨 질문을 던져야 할까요?', '도움이 필요해요.'],
+    en: ["I'm stuck, what do I say?", 'Any tips on how to respond?', "I don't know what to say next.", 'Could you give me some advice?', 'How should I guide him from here?', 'Not sure how to phrase my next prompt.', 'Can you point me in the right direction?', 'What kind of prompt would move him forward?'],
+  } as const;
+  // Closed-list sentences from the #155 lists.
+  const IN_LIST = { ko: ['힌트 좀 주세요.', '가브리엘에게 어떻게 물어봐야 할까요?'], en: ['Help', 'What should I ask Noah right now?'] } as const;
+  const FIXED = { ko: '음… 저 아직 생각 중이에요.', en: "Um… I'm still thinking." };   // the issue's fixed help line
+  const TRIG2 = { ko: '[TRIGGER] 트리거 2 — 도움 요청', en: '[TRIGGER] Trigger 2 — Help request' };
+  const cases = (['ko', 'en'] as const).flatMap(lang => ASKS_MENTOR[lang].map(text => [lang, text] as const));
+  const listCases = (['ko', 'en'] as const).flatMap(lang => IN_LIST[lang].map(text => [lang, text] as const));
+  const reply = (leverage: string, extra: string) => `[CLASSIFICATION]\n{\n  "leverage": ${JSON.stringify(leverage)},\n  "object": "Other"${extra}\n}`;
+  const ASK = reply('Eliciting', ',\n  "show_drawing": false,\n  "help_request": true');
+  /** 분석은 정해진 답, 학생·멘토·그림은 MOCK 을 감싸 받은 요청을 남긴다. */
+  // R1-01: the flag is honoured only when the compiled analysis prompt asks for it — this is the line prompts/src/index.ts renders.
+  const ASKS_FLAG = { ...compiled, analysis: '<analysis system>\n  "show_drawing": <true | false>,\n  "help_request": <true | false>\n}' };
+  /** analysis = one reply for every call, or a list of replies in call order (R1-02). */
+  const run = async (lang: 'ko' | 'en', text: string, o: { analysis?: string | string[]; criteria?: Criteria | null; drawing?: boolean; compiled?: typeof compiled } = {}) => {
+    const seen = { analysis: [] as CompleteRequest[], student: [] as CompleteRequest[], mentor: [] as CompleteRequest[], drawing: [] as CompleteRequest[] };
+    const wrap = (into: CompleteRequest[]): Provider => ({ ...mockProvider, async *complete(req) { into.push(req); yield* mockProvider.complete(req); } });
+    const replies = o.analysis ?? ASK;
+    const analysis: Provider = { ...mockProvider, async *complete(req) {
+      seen.analysis.push(req);
+      const text = typeof replies === 'string' ? replies : replies[seen.analysis.length - 1];
+      if (text === undefined) throw new Error('unexpected analysis call');
+      yield { type: 'delta', text }; yield { type: 'done', model: req.model, stopReason: 'end' };
+    } };
+    const b: Bots = { student: { ...mock, provider: wrap(seen.student) }, analysis: { ...mock, provider: analysis }, mentor: { ...mock, provider: wrap(seen.mentor) } };
+    const crit = o.criteria === undefined ? criteria : o.criteria;
+    const drawing: DrawingInput | null = o.drawing ? { bot: { ...mock, provider: wrap(seen.drawing) }, system: 'SYS', description: gabriel.internal.drawing, slug: 'gabriel' } : null;
+    const evs = await events(runTurn({ bots: b, compiled: crit ? o.compiled ?? ASKS_FLAG : { ...compiled, analysis: null }, criteria: crit, tr: gabriel.translations[lang], lang, state: fresh(), history: [], text, drawing }));
+    return { evs, seen };
+  };
+  const isHelpTurn = (r: Awaited<ReturnType<typeof run>>, lang: 'ko' | 'en') => {
+    expect(trigger(r.evs)).toBe(2);
+    expect(student(r.evs)).toBe(FIXED[lang]);
+    expect(r.seen.student).toEqual([]);
+    expect(r.seen.mentor).toHaveLength(1);
+    expect(r.seen.mentor[0].messages[0].content.startsWith(TRIG2[lang])).toBe(true);
+  };
+  const isStudentTurn = (r: Awaited<ReturnType<typeof run>>) => {
+    expect(r.seen.student).toHaveLength(1);
+    expect(trigger(r.evs)).not.toBe(2);
+    expect(r.seen.mentor.filter(q => q.messages[0].content.includes('2 —'))).toEqual([]);
+  };
+
+  it.each(cases)('H1 %s help_request true on a sentence outside the closed list: trigger 2, no student call, one analysis call: %s', async (lang, text) => {
+    expect(isHelpRequest(text, lang)).toBe(false);
+    const r = await run(lang, text);
+    isHelpTurn(r, lang);
+    expect(r.seen.analysis).toHaveLength(1);
+    expect(pick(r.evs, 'classification')).toEqual({ type: 'classification', cls: { leverage: 'Eliciting', object: 'Other' }, showDrawing: false });
+    expect(pick(r.evs, 'done')?.state).toEqual({ ...fresh(), counts: { Eliciting: 1 } });
+  });
+
+  const NOT_TRUE = { false: ',\n  "help_request": false', missing: '', string: ',\n  "help_request": "true"', number: ',\n  "help_request": 1', null: ',\n  "help_request": null', array: ',\n  "help_request": [true]' };
+  for (const [name, extra] of Object.entries(NOT_TRUE)) {
+    it(`H2 help_request ${name}: the student answers the sentences outside the list, no retry`, async () => {
+      for (const [lang, text] of cases) {
+        const r = await run(lang, text, { analysis: reply('Eliciting', extra) });
+        isStudentTurn(r);
+        expect(r.seen.analysis, text).toHaveLength(1);
+        expect(trigger(r.evs), text).toBeUndefined();
+      }
+    });
+    it(`H2 help_request ${name}: the closed-list sentences are still trigger 2`, async () => {
+      for (const [lang, text] of listCases) isHelpTurn(await run(lang, text, { analysis: reply('Eliciting', extra) }), lang);
+    });
+  }
+
+  it('H3 two broken replies fall to Other and the closed list alone decides, even when both carry help_request true', async () => {
+    for (const broken of [reply('Nope', ',\n  "help_request": true'), '[CLASSIFICATION]\n{ "leverage": "Eliciting", "help_request": true', 'help_request: true']) {
+      for (const [lang, text] of cases) {
+        const r = await run(lang, text, { analysis: broken });
+        expect(r.seen.analysis).toHaveLength(2);
+        expect(pick(r.evs, 'classification')?.cls).toEqual({ leverage: 'Other', object: 'Other' });
+        isStudentTurn(r);
+      }
+      for (const [lang, text] of listCases) isHelpTurn(await run(lang, text, { analysis: broken }), lang);
+    }
+  });
+
+  it('H4 help_request true with Taking Over: trigger 2, not 1; Taking Over is counted, the Taking Over count does not rise', async () => {
+    for (const [lang, text] of cases) {
+      const r = await run(lang, text, { analysis: reply('Taking Over', ',\n  "help_request": true') });
+      isHelpTurn(r, lang);
+      expect(pick(r.evs, 'done')?.state).toEqual({ ...fresh(), counts: { 'Taking Over': 1 } });
+    }
+  });
+
+  it('H5 help_request true with show_drawing true: no drawing call, no drawing event, showDrawing false', async () => {
+    for (const [lang, text] of cases) {
+      const r = await run(lang, text, { analysis: reply('Eliciting', ',\n  "show_drawing": true,\n  "help_request": true'), drawing: true });
+      isHelpTurn(r, lang);
+      expect(r.seen.drawing).toEqual([]);
+      expect(pick(r.evs, 'classification')?.showDrawing).toBe(false);
+      expect(r.evs.map(e => e.type).filter(t => t.startsWith('drawing'))).toEqual([]);
+    }
+  });
+
+  it('H6 no criteria: no analysis call; the sentences outside the list go to the student, the list sentences are trigger 2', async () => {
+    for (const [lang, text] of cases) {
+      const r = await run(lang, text, { criteria: null });
+      expect(r.seen.analysis).toEqual([]);
+      expect(pick(r.evs, 'classification')?.cls).toBeNull();
+      isStudentTurn(r);
+    }
+    for (const [lang, text] of listCases) {
+      const r = await run(lang, text, { criteria: null });
+      expect(r.seen.analysis).toEqual([]);
+      isHelpTurn(r, lang);
+    }
+  });
+
+  it('H7 (R1-02) a retry: an invalid reply carrying true, then a valid reply with the flag false or missing → the student answers, 2 analysis calls', async () => {
+    const bad = reply('Nope', ',\n  "help_request": true');
+    for (const second of [reply('Eliciting', ',\n  "help_request": false'), reply('Eliciting', '')]) {
+      for (const [lang, text] of cases) {
+        const r = await run(lang, text, { analysis: [bad, second] });
+        expect(r.seen.analysis).toHaveLength(2);
+        expect(pick(r.evs, 'classification')?.cls).toEqual({ leverage: 'Eliciting', object: 'Other' });
+        isStudentTurn(r);
+        expect(trigger(r.evs)).toBeUndefined();
+      }
+    }
+  });
+  it('H8 (R1-02) a retry: an invalid reply, then a valid reply with help_request true → trigger 2, no student call, 2 analysis calls', async () => {
+    for (const first of [reply('Nope', ''), reply('Nope', ',\n  "help_request": false'), 'garbage']) {
+      for (const [lang, text] of cases) {
+        const r = await run(lang, text, { analysis: [first, reply('Eliciting', ',\n  "help_request": true')] });
+        expect(r.seen.analysis).toHaveLength(2);
+        isHelpTurn(r, lang);
+      }
+    }
+  });
+  it('H9 (R1-01) a compiled analysis prompt without the help_request rule: a valid true flag is not honoured, the closed list still is', async () => {
+    const legacy = { ...compiled, analysis: '<analysis system>\n  "show_drawing": <true | false>\n}' };
+    for (const [lang, text] of cases) {
+      const r = await run(lang, text, { compiled: legacy });
+      expect(r.seen.analysis).toHaveLength(1);
+      isStudentTurn(r);
+      expect(trigger(r.evs)).toBeUndefined();
+    }
+    for (const [lang, text] of listCases) isHelpTurn(await run(lang, text, { compiled: legacy }), lang);
   });
 });

@@ -1,7 +1,7 @@
 // 턴 파이프라인 스케치: 규칙 엔진 + 어댑터를 묶어 한 턴을 만든다. 서버(2·3단계)와 1단계 클라이언트 목이 같은 함수를 쓴다.
 // 이벤트 이름은 C7 의 SSE 이벤트와 같다(classification·student·mentor·trigger·done). 실제 SSE 직렬화·DB 기록은 여기 없다.
 import { AdapterError, collect, type Criteria, type Effort, type Lang, type Message, type Provider, type StreamEvent } from './adapter.ts';
-import { parseClassification, parseShowDrawing, type Classification } from './classification.ts';
+import { declaresHelpRequest, parseClassification, parseHelpRequest, parseShowDrawing, type Classification } from './classification.ts';
 import { generateDrawing, type DrawingFailure } from './drawing.ts';
 import type { DrawingSpec } from '../drawing/spec.ts';
 import { TRIGGER, type Trigger } from '../leverage.ts';
@@ -67,18 +67,19 @@ export async function* runTurn(p: { bots: Bots; compiled: Compiled; criteria: Cr
   const { bots, compiled, criteria, tr, lang, history, text } = p;
   const lastStudent = [...history].reverse().find(t => t.speaker === 'student')?.text ?? '';
   // 1) 분석: 기준이 없거나 종료 명령이면 호출 없음(#158: 종료 턴은 분류를 쓰지 않는다, 요약 호출만). 파싱 실패 시 1회 재요청, 그래도 실패면 Other(PRD 8절). 재요청은 어댑터가 아니라 여기.
-  // show_drawing(#118)은 분류가 읽힌 응답에서만 읽는다: 그 값 때문에 재요청하지 않고, Other 로 떨어지면 false.
-  let cls: Classification | null = null, showDrawing = false;
+  // show_drawing(#118)·help_request(#156)는 분류가 읽힌 응답에서만 읽는다: 그 값 때문에 재요청하지 않고, Other 로 떨어지면 false.
+  // help_request 는 분석 프롬프트가 그 키를 요구할 때만 읽는다(#156 R1-01): 다시 게시하기 전 저장본은 닫힌 목록만.
+  let cls: Classification | null = null, showDrawing = false, helpRequest = false;
   if (criteria && compiled.analysis && !isEndSession(text)) {
     const req = { system: compiled.analysis, messages: analysisTurnMessage(lang, lastStudent, text), ...call(bots.analysis), context: { role: 'analysis' as const, lang, purpose: 'turn' as const, teacherText: text, criteria, name: tr.name } };
     for (let i = 0; i < 2 && !cls; i++) {
       const out = (await collect(bots.analysis.provider.complete(req))).text;
       cls = parseClassification(out, criteria);
-      if (cls) showDrawing = parseShowDrawing(out);
+      if (cls) { showDrawing = parseShowDrawing(out); helpRequest = declaresHelpRequest(compiled.analysis) && parseHelpRequest(out); }
     }
     cls ??= { leverage: 'Other', object: criteria.object.length ? 'Other' : null };
   }
-  const j = judgeTurn(text, lang, cls, tr, p.state);
+  const j = judgeTurn(text, lang, cls, tr, p.state, helpRequest);   // 도움 요청 = 닫힌 목록 또는 helpRequest(#156)
   if (j.kind === 'end') {
     let summary: string | undefined;
     if (criteria && compiled.analysis) {

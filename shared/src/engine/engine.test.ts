@@ -379,3 +379,47 @@ describe('emoji runs and ko subordinate fragments (#155 review R2)', () => {
     for (const t of ['지금 뭐라고 물어봐야 할지 모르겠어요.', '뭐라고 물어볼지 모르겠어.', '어떤 질문을 하면 좋을지 모르겠어요.', '어떻게 물어보면 좋을까요? 지금 막혔어요.', '힌트 좀 주세요, 어떻게 이어가야 할지 모르겠어요.', '도와주시겠어요? 애가 안 넘어가요.']) yes(t, 'ko');
   });
 });
+
+// #156: judgeTurn takes the analysis help_request flag as a trailing argument. Help = closed list OR flag; the flag never turns a list
+// sentence into an ordinary turn. Everything after a help judgement is as before (counts still rise, no Taking Over count).
+describe('judgeTurn with the analysis help flag (#156)', () => {
+  const tr = { ko: gabriel.translations.ko, en: gabriel.translations.en };
+  const OUTSIDE = { ko: '어떻게 질문하면 좋을까요?', en: "I'm stuck, what do I say?" } as const;   // the issue table: not in the closed list
+  for (const lang of ['ko', 'en'] as const) {
+    it(`${lang} a sentence outside the closed list is help when the flag is true, and an ordinary turn without it`, () => {
+      expect(isHelpRequest(OUTSIDE[lang], lang)).toBe(false);
+      expect(judgeTurn(OUTSIDE[lang], lang, { leverage: 'Other', object: 'Other' }, tr[lang], st([0, 0, 0]), true))
+        .toEqual({ kind: 'help', state: { ...st([0, 0, 0]), counts: { Other: 1 } } });
+      expect(judgeTurn(OUTSIDE[lang], lang, { leverage: 'Other', object: 'Other' }, tr[lang], st([0, 0, 0]), false).kind).toBe('turn');
+      expect(judgeTurn(OUTSIDE[lang], lang, { leverage: 'Other', object: 'Other' }, tr[lang], st([0, 0, 0])).kind).toBe('turn');
+    });
+    it.each(HELP_YES[lang])(`${lang} the flag false never overrides the closed list: %s`, text => {
+      expect(judgeTurn(text, lang, { leverage: 'Eliciting', object: 'Other' }, tr[lang], st([0, 0, 0]), false).kind).toBe('help');
+    });
+    it(`${lang} the flag decides alone for the student-directed sentences (#155 must-not list): false → turn, true → help`, () => {
+      for (const text of HELP_NO[lang]) {
+        expect(judgeTurn(text, lang, { leverage: 'Eliciting', object: 'Other' }, tr[lang], st([0, 0, 0]), false).kind, text).toBe('turn');
+        expect(judgeTurn(text, lang, { leverage: 'Eliciting', object: 'Other' }, tr[lang], st([0, 0, 0]), true).kind, text).toBe('help');
+      }
+    });
+  }
+  it('flag + Taking Over: help, the leverage is counted, the Taking Over count does not rise', () => {
+    expect(judgeTurn(OUTSIDE.en, 'en', { leverage: 'Taking Over', object: null }, tr.en, st([0, 0, 0]), true))
+      .toEqual({ kind: 'help', state: { ...st([0, 0, 0]), counts: { 'Taking Over': 1 } } });
+  });
+  it('flag + a correction keyword: help, the misconception counter does not rise', () => {
+    expect(judgeTurn('한 친구가 받는 걸 모두 합치면 얼마야?', 'ko', null, tr.ko, st([0, 0, 0]), true)).toEqual({ kind: 'help', state: st([0, 0, 0]) });
+  });
+  it('flag after the goal: help, as a closed-list sentence is', () => {
+    const done: SessionState = { mis: [2, 2, 2], counts: {}, goalReached: true, takeOverCount: 0 };
+    expect(judgeTurn(OUTSIDE.ko, 'ko', null, tr.ko, done, true)).toEqual({ kind: 'help', state: done });
+  });
+  it('END SESSION still ends the session with the flag true', () => {
+    expect(judgeTurn('END SESSION', 'en', null, tr.en, st([0, 0, 0]), true)).toEqual({ kind: 'end' });
+  });
+  it('does not change the input state', () => {
+    const prev = st([1, 0, 0]);
+    judgeTurn(OUTSIDE.ko, 'ko', { leverage: 'Taking Over', object: 'Other' }, tr.ko, prev, true);
+    expect(prev).toEqual(st([1, 0, 0]));
+  });
+});
