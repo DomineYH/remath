@@ -2,6 +2,7 @@
 // c7(두 판 템플릿 구조 일치)은 prompts 의 checkTemplates() 결과를 호출자가 넘긴다 — shared 는 prompts 에 의존하지 않는다.
 import type { z } from 'zod';
 import type { ReviewResult, ScenarioInput } from './api/schemas.ts';
+import { usableKw } from './engine/engine.ts';
 
 const ADULT_TERMS = /통분하면|공식은|알고리즘은|최소공배수|common denominator|least common multiple|the algorithm/i;
 
@@ -9,7 +10,7 @@ export function autoChecks(s: z.infer<typeof ScenarioInput>, templatesOk: boolea
   const t = s.translations[s.lang], i = s.internal, cls = s.classification;
   const checks: [string, boolean | 'info'][] = [
     ['c1', !!(t.name && t.problem && i.baseline && i.reasoning && i.goal)],
-    ['c2', t.misconceptions.length > 0 && t.misconceptions.every(m => m.kw && m.h && m.c)],
+    ['c2', t.misconceptions.length > 0 && t.misconceptions.every(m => usableKw(m.kw) && m.h && m.c)],
     ['c3', !!(t.t1 && t.t2 && t.t3)],
     ['c4', !!(i.never && t.confused.length)],
     ['c5', !ADULT_TERMS.test([t.aha, ...t.misconceptions.map(m => m.c)].join(' '))],

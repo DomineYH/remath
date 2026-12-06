@@ -56,6 +56,8 @@ export function isGreetingOnly(text: string, lang: Lang, name: string): boolean 
 export function kwTest(kw: string, m: string): boolean {
   try { return new RegExp(kw, 'i').test(m); } catch { return m.toLowerCase().includes(kw.toLowerCase()); }
 }
+/** 쓸 수 있는 교정 키워드(#159): 공백뿐이 아니고, kwTest 로 '' 에도 ' ' 에도 맞지 않는다(빈 대안이면 모든 발화에 맞는다). 검수 c2 와 judgeTurn 이 같이 쓴다. */
+export const usableKw = (kw: string): boolean => !!kw.trim() && !kwTest(kw, '') && !kwTest(kw, ' ');
 
 export type Judgement =
   | { kind: 'end' }
@@ -74,7 +76,7 @@ export function judgeTurn(text: string, lang: Lang, cls: Classification | null, 
     const n = state.takeOverCount++;
     return { kind: 'turn', directive: { kind: 'confused', text: lines.confused[n % lines.confused.length] }, trigger: TRIGGER.takingOver, state };
   }
-  const idx = lines.misconceptions.findIndex((mi, i) => state.mis[i] < 2 && mi.kw && kwTest(mi.kw, t));
+  const idx = lines.misconceptions.findIndex((mi, i) => state.mis[i] < 2 && usableKw(mi.kw) && kwTest(mi.kw, t));
   // 교정 키워드가 없고 인사만 있으면 greet 지시(#100): 정적 템플릿 규칙만으로는 모델이 인사 턴에 결론을 꺼낸다.
   if (idx < 0) return { kind: 'turn', directive: isGreetingOnly(t, lang, lines.name) ? { kind: 'greet', text: '' } : null, trigger: null, state };
   const n = ++state.mis[idx], mi = lines.misconceptions[idx];
