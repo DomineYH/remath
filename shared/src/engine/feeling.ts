@@ -7,9 +7,9 @@ export type Feeling = '🤩' | '😕' | '😄' | '🤔' | '😐';
 /** text = 그 턴의 예비교사 발화, leverage = 그 발화의 분류, trigger = 그 턴의 멘토 트리거, name = 학생 이름(언어판). */
 export interface FeelingInput { text: string; leverage: string | null; trigger: Trigger | null; lang: Lang; name: string }
 
-/** 칭찬 키워드(HELP_RE 처럼 언어별). 작게 두고 테스트로 고정한다. "좋아하다", 키워드 바로 뒤의 "보이지 않"(멋져 보이지는 않아), "nice to meet/see/talk" 는 칭찬이 아니다. "좋아 보여", "멋져 보여" 는 칭찬이다. */
+/** 칭찬 키워드(HELP_RE 처럼 언어별). 작게 두고 테스트로 고정한다. "좋아하다", 키워드 바로 뒤의 "보이지·보이진·보이질"(보이지에는 는·도·가·를·만은이 붙을 수 있다)+"않·못·안"(띄어쓰기는 선택: 멋져 보이지는 않아, 좋아 보이지않아, 좋아 보이질 못해), "nice to meet/see/talk" 는 칭찬이 아니다. "좋아 보이지만" 은 칭찬이다. "좋아 보여", "멋져 보여" 는 칭찬이다. */
 const PRAISE_KEYWORD_RE: Record<Lang, RegExp> = {
-  ko: /잘 ?(?:했|그렸|풀었)(?:어|네)|(?:훌륭해|멋져|대단해|좋아(?!하|해|했))(?! ?보이(?:지는?|진) 않)|멋진|좋은 생각/g,
+  ko: /잘 ?(?:했|그렸|풀었)(?:어|네)|(?:훌륭해|멋져|대단해|좋아(?!하|해|했))(?! ?보이(?:지(?:는|도|가|를|만은)?|진|질) ?(?:않|못|안))|멋진|좋은 생각/g,
   en: /\b(?:good job|great job|good work|good thinking|good idea|well done|great|nice(?! to (?:meet|see|talk)\b)|excellent|awesome)\b/gi,
 };
 
