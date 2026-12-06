@@ -301,6 +301,8 @@ test('a scenario with non-preset emojis opens with them selected and keeps them 
   await adminLogin(page);
   await page.getByRole('button', { name: '＋ New scenario' }).click();
   const values = (id: string) => page.locator(`#${id} option`).evaluateAll(os => os.map(o => (o as HTMLOptionElement).value));
+  await expect(page.locator('#f-prefix')).toHaveValue('👧');
+  await expect(page.locator('#f-mprefix')).toHaveValue('👩‍💼');
   expect(await values('f-prefix')).toEqual(['👧', '👦', '🧑', '👱‍♂️', '👩‍🦱']);
   expect(await values('f-mprefix')).toEqual(['👩‍💼']);
   await page.locator('#f-name').fill('도윤');
