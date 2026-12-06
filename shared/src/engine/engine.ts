@@ -53,17 +53,24 @@ export function isGreetingOnly(text: string, lang: Lang, name: string): boolean 
 /**
  * 도움 요청(#155, GLOSSARY "도움 요청"): 예비교사가 멘토에게 자기가 할 발문·도움·힌트를 달라고 하는 요청 꼴이 발화 어딘가에 있을 때만.
  * "도와"·"힌트"·"help"·"hint" 같은 낱말만 있는 말(학생에게 돕겠다·힌트를 주겠다는 말, 학생에게 묻는 말)은 보통 턴이다.
- * 시나리오 데이터가 아니라 서버 상수(ADR-0002): 실 모드·MOCK_LLM=1·클라이언트 목이 같은 판정을 쓴다. 닫힌 목록: 끝이 정해진 꼴만 두고
- * 아무 낱말이나 받는 꼬리는 두지 않는다. lookbehind 없음(#135). 입력은 isGreetingOnly 와 같이 맞춘 뒤 본다(en 은 소문자·’→').
- * 요청 꼴 그대로 학생에게 하는 말("네가 선생님이라면 뭐라고 물어보면 좋을까?")은 정규식으로 가를 수 없어 도움 요청으로 남는다.
+ * 시나리오 데이터가 아니라 서버 상수(ADR-0002): 실 모드·MOCK_LLM=1·클라이언트 목이 같은 판정을 쓴다. 닫힌 목록: 꼴마다 끝이 완결된 요청
+ * 어미("주실 수 있나요", "물어보면 좋을까요")나 낱말 경계로 끝나고, 열린 어간("주시"→주시면, "물어보면"→물어보면 대답해)이나 잘린 낱말
+ * ("question"→questionnaire)로 끝나지 않는다. 맨 "help"(please)는 발화 처음·끝이나 .!?… 뒤에서 시작해 그 앞에서 끝나는 한 문장일 때만.
+ * lookbehind 없음(#135). 입력은 isGreetingOnly 와 같이 맞춘 뒤 본다(en 은 소문자·’→').
+ * 요청 꼴 그대로 학생에게 하는 말("친구 좀 도와줘.", "Can you help me with the drawing?")은 정규식으로 가를 수 없어 도움 요청으로 남는다.
  */
+const KO_GIVE = '주(?:세요|십시오|시겠어요|시겠습니까|실 수 있(?:나요|을까요|어요|습니까))';   // 도와·힌트 뒤 존댓말 요청
+const KO_PLEASE = `부탁(?:해(?:요)?${END.ko}|드려요|드립니다|합니다)`;
+const KO_MUST = '(?:할까요|할지|하나요|해요|돼요|될까요)', KO_GOOD = '(?:좋을까요|좋을지|좋아요|될까요|돼요)';
 const HELP_FORMS: Record<Lang, string[]> = {
-  ko: ['도와 ?주(?:세요|실|시겠|십시오)', `도와 ?줘(?:요)?${END.ko}`,
-    `힌트 ?(?:좀 |를 |을 )?(?:주세요|주실|주시|부탁|줘(?:요)?${END.ko}|줄래(?:요)?${END.ko})`,
-    '(?:어떻게|뭐라고) 물어(?:봐야|야 |보면|볼까요|볼지)', '어떤 질문을 (?:하면|해야|던지면|던져야|할까요)', '질문 추천'],
-  en: ['^help(?: please)?[ .!?…]*$', '\\bhelp me\\b(?! (?:understand|see|figure out (?:what|how) you|follow|know|picture))', '\\bi need (?:some |a little |your )?help\\b',
+  ko: [`도와 ?${KO_GIVE}`, `도와 ?줘(?:요)?${END.ko}`,
+    `힌트 ?(?:좀 |를 |을 )?(?:${KO_GIVE}|${KO_PLEASE}|줘(?:요)?${END.ko}|줄래(?:요)?${END.ko})`,
+    `(?:어떻게|뭐라고) 물어(?:(?:봐야|야) ${KO_MUST}|보면 ${KO_GOOD}|볼까요|볼지 모르겠)`,
+    `어떤 질문을 (?:(?:해야|던져야) ${KO_MUST}|(?:하면|던지면) ${KO_GOOD}|할까요|던질까요)`,
+    `질문 추천(?: 좀)?(?: ${KO_PLEASE}| ?해 ?주세요| ?해 ?줘(?:요)?${END.ko})`],
+  en: ['(?:^|[.!?…] )help(?: please)?(?: ?[.!?…]+(?: |$)|$)', '\\bhelp me(?: out| please| here)?(?: ?[.!?…]|$)', '\\bhelp me with\\b', '\\bi need (?:some |a little |your )?help\\b',
     '\\b(?:can|could|may) i (?:get|have) (?:a|another|some) hint\\b', '\\bgive me (?:a|another|some) hint\\b', "\\bi(?: need| want| would like|'d like) (?:a|another|some) hint\\b",
-    '\\bwhat should i ask\\b(?! you)', '\\bwhich question (?:should i|can i|could i|do i|would (?:work|be|help))\\b', '\\bsuggest a question'],
+    '\\bwhat should i ask\\b(?! you\\b)', '\\bwhich question (?:should i|can i|could i|do i|would (?:work|be|help))\\b', '\\bsuggest a question\\b'],
 };
 const HELP_FORM_RE: Record<Lang, RegExp> = { ko: new RegExp(HELP_FORMS.ko.join('|')), en: new RegExp(HELP_FORMS.en.join('|')) };
 export const isHelpRequest = (text: string, lang: Lang): boolean => HELP_FORM_RE[lang].test(normalize(text, lang));
