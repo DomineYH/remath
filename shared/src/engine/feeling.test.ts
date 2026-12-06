@@ -94,3 +94,29 @@ describe('feelingFor praise keywords (#135)', () => {
   ];
   for (const [name, input, want] of cases) it(name, () => expect(feelingFor(input)).toBe(want));
 });
+
+// #138: a clause whose trailing run of ! and ? holds a ? is a question clause; praise in another clause still counts.
+describe('feelingFor question clauses ending in ?! (#138)', () => {
+  const cases: [string, FeelingInput, ReturnType<typeof feelingFor>][] = [
+    // not praise: 🤔 with Eliciting/Extending, else 😐
+    ['ko 좋아?! → 🤔', ko('좋아?!', { leverage: LEVERAGE.eliciting }), '🤔'],
+    ['ko 잘했어?! → 😐', ko('잘했어?!', { leverage: 'Other' }), '😐'],
+    ['ko 좋아?!! → 😐', ko('좋아?!!'), '😐'],
+    ['ko 좋아?!?! → 🤔', ko('좋아?!?!', { leverage: LEVERAGE.extending }), '🤔'],
+    ['ko 좋아!?! → 😐', ko('좋아!?!', { leverage: 'Other' }), '😐'],
+    ['en Great?! → 😐', en('Great?!'), '😐'],
+    ['en Good job?! → 🤔', en('Good job?!', { leverage: LEVERAGE.eliciting }), '🤔'],
+    ['en Is that great?! → 🤔', en('Is that great?!', { leverage: LEVERAGE.extending }), '🤔'],
+    ['ko ?! clause mid-utterance → 🤔', ko('좋아?! 다음 문제 보자', { leverage: LEVERAGE.eliciting }), '🤔'],
+    ['en ?! clause mid-utterance → 😐', en('Great?! Tell me more.', { leverage: 'Other' }), '😐'],
+    ['ko 좋아!? → 😐', ko('좋아!?', { leverage: 'Other' }), '😐'],
+    ['ko 좋아?? → 🤔', ko('좋아??', { leverage: LEVERAGE.eliciting }), '🤔'],
+    ['en Great!? → 😐', en('Great!?'), '😐'],
+    // praise in another clause, or ! only
+    ['ko ?! clause, then 잘했어. → 😄', ko('좋아?! 잘했어.', { leverage: LEVERAGE.eliciting }), '😄'],
+    ['ko 정말?! then 잘했어! → 😄', ko('정말?! 잘했어!', { leverage: 'Other' }), '😄'],
+    ['en Really?! then Great job! → 😄', en('Really?! Great job!', { leverage: LEVERAGE.extending }), '😄'],
+    ['ko 좋아!! → 😄', ko('좋아!!'), '😄'],
+  ];
+  for (const [name, input, want] of cases) it(name, () => expect(feelingFor(input)).toBe(want));
+});
