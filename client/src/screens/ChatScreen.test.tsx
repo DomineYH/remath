@@ -1,7 +1,8 @@
 // @vitest-environment jsdom
 // #101: after a turn the message input gets focus back, unless the session is locked (ended / turn limit).
 import { StrictMode } from 'react';
-import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { readFileSync } from 'node:fs';
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { MemoryRouter, Route, Routes, useLocation, useNavigationType } from 'react-router';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { ApiError } from '../api/index.ts';
@@ -326,5 +327,161 @@ describe('ChatScreen initialisation runs once per entry (#160)', () => {
     await screen.findByRole('textbox', { name: 'Message' }); await settle();
     expect(where().textContent).toBe('/practice/sc2?session=s1');
     expect(calls()).toEqual({ current: 2, start: 0, get: 0, practice: 1 });
+  });
+});
+
+// #167: while a reply is on its way the seat that will answer shows a typing bubble; an end waits with one "report being prepared" line.
+describe('ChatScreen typing indicator (#167)', () => {
+  /** A turn stream the test feeds one event at a time; `drop()` ends it with a network error, `close()` ends it normally. */
+  function channel() {
+    const queue: (object | Error | null)[] = [];
+    let wake: (() => void) | null = null;
+    const put = (x: object | Error | null) => { queue.push(x); wake?.(); };
+    async function* stream() {
+      for (;;) {
+        while (!queue.length) await new Promise<void>(r => { wake = r; });
+        const x = queue.shift()!;
+        if (x === null) return;
+        if (x instanceof Error) throw x;
+        yield x;
+      }
+    }
+    return { stream: stream(), push: (ev: object) => act(async () => put(ev)), drop: () => act(async () => put(new TypeError('network error'))), close: () => act(async () => put(null)) };
+  }
+  const log = () => screen.getByRole('log');
+  /** The bubble rows of one seat inside the conversation log. */
+  const rows = (seat: 'student' | 'mentor') => [...log().querySelectorAll(`.msg.${seat}`)] as HTMLElement[];
+  const typingIn = (row: HTMLElement | undefined) => !!row && row.textContent!.includes('Typing…');
+  const anyTyping = () => log().textContent!.includes('Typing…');
+  const report = { total: 1, reached: false, verdict: 'clean', rows: [{ name: 'Probing', desc: 'asks', count: 1, turns: [{ seq: 1, text: 'hello' }] }], summary: null };
+  const endedWithReport = () => ({ ...detail(1, 10), session: { ...detail(1, 10).session, ended_at: AT }, report });
+
+  async function sendText(text: string) {
+    fireEvent.change(input(), { target: { value: text } });
+    fireEvent.submit(input().form!);
+    await waitFor(() => expect(input().disabled).toBe(true));
+  }
+
+  it('right after sending, the student seat (avatar + name) shows a typing bubble; the first partial line replaces it', async () => {
+    await mount();
+    const c = channel();
+    api.sendTurn.mockReturnValue(c.stream);
+    await sendText('hello');
+    const seat = rows('student').at(-1);
+    expect(typingIn(seat)).toBe(true);
+    expect(seat!.querySelector('.pf')!.textContent).toBe('🙂');
+    expect(seat!.querySelector('.nm')!.textContent).toBe('🙂 Mina');
+    await c.push({ type: 'student', text: 'I think', final: false });
+    expect(anyTyping()).toBe(false);
+    expect(rows('student')).toHaveLength(1);
+    expect(rows('student')[0].querySelector('.bub')!.textContent).toBe('I think');
+    await c.push({ type: 'done', ended: false, turns: [turn(1, 'teacher', 'hello'), turn(2, 'student', 'I think so')] });
+    await c.close();
+    await waitFor(() => expect(input().disabled).toBe(false));
+    expect(anyTyping()).toBe(false);
+  });
+
+  it('help turn: after the fixed student line and the trigger, the mentor seat shows a typing bubble until the mentor line', async () => {
+    await mount();
+    const c = channel();
+    api.sendTurn.mockReturnValue(c.stream);
+    await sendText('Help');
+    await c.push({ type: 'student', text: 'Let me ask my mentor.', final: true });
+    expect(anyTyping()).toBe(false);
+    expect(rows('mentor')).toHaveLength(0);
+    await c.push({ type: 'trigger', trigger: 2 });
+    const seat = rows('mentor').at(-1);
+    expect(typingIn(seat)).toBe(true);
+    expect(seat!.querySelector('.pf')!.textContent).toBe('🧑‍🏫');
+    expect(seat!.querySelector('.nm')!.textContent).toBe('🧑‍🏫 Mentor');
+    expect(rows('student').some(typingIn)).toBe(false);
+    await c.push({ type: 'mentor', text: 'Try asking', final: false });
+    expect(anyTyping()).toBe(false);
+    expect(rows('mentor')).toHaveLength(1);
+    expect(rows('mentor')[0].querySelector('.bub')!.textContent).toBe('Try asking');
+    await c.close();
+  });
+
+  it('an error event leaves no typing bubble and returns the text to the input', async () => {
+    await mount();
+    const c = channel();
+    api.sendTurn.mockReturnValue(c.stream);
+    await sendText('hello');
+    expect(anyTyping()).toBe(true);
+    await c.push({ type: 'error', code: 'llm_failed', message: 'x', retryable: false });
+    await c.close();
+    await waitFor(() => expect(input().disabled).toBe(false));
+    expect(input().value).toBe('hello');
+    expect(anyTyping()).toBe(false);
+  });
+
+  it('a dropped stream (nothing recorded) leaves no typing bubble and returns the text to the input', async () => {
+    await mount();
+    const c = channel();
+    api.sendTurn.mockReturnValue(c.stream);
+    await sendText('hello');
+    expect(anyTyping()).toBe(true);
+    await c.drop();
+    await waitFor(() => expect(input().disabled).toBe(false));
+    expect(input().value).toBe('hello');
+    expect(anyTyping()).toBe(false);
+  });
+
+  it('a dropped trigger turn leaves no mentor typing bubble', async () => {
+    await mount();
+    const c = channel();
+    api.sendTurn.mockReturnValue(c.stream);
+    await sendText('Help');
+    await c.push({ type: 'student', text: 'Let me ask my mentor.', final: true });
+    await c.push({ type: 'trigger', trigger: 2 });
+    expect(anyTyping()).toBe(true);
+    await c.drop();
+    await waitFor(() => expect(input().disabled).toBe(false));
+    expect(anyTyping()).toBe(false);
+  });
+
+  it('the end button shows the "preparing the report" line until the report renders, then the line goes', async () => {
+    await mount();
+    let finish!: (r: typeof report) => void;
+    api.endSession.mockReturnValue(new Promise(r => { finish = r; }));
+    fireEvent.click(screen.getAllByRole('button', { name: 'End session' })[0]);
+    expect(await within(log()).findByText('Preparing the session report…')).toBeTruthy();
+    expect(anyTyping()).toBe(false);
+    api.getSession.mockResolvedValue(endedWithReport());
+    await act(async () => finish(report));
+    await screen.findByText('Session analysis · question types');
+    expect(within(log()).queryByText('Preparing the session report…')).toBeNull();
+  });
+
+  it('a typed END SESSION shows the "preparing the report" line, not a student typing bubble, until the report renders', async () => {
+    await mount();
+    const c = channel();
+    api.sendTurn.mockReturnValue(c.stream);
+    await sendText('END SESSION');
+    expect(within(log()).getByText('Preparing the session report…')).toBeTruthy();
+    expect(anyTyping()).toBe(false);
+    api.getSession.mockResolvedValue(endedWithReport());
+    await c.push({ type: 'done', ended: true, report });
+    await c.close();
+    await screen.findByText('Session analysis · question types');
+    expect(within(log()).queryByText('Preparing the session report…')).toBeNull();
+  });
+
+  it('the typing bubble carries screen-reader text once, its dots are aria-hidden, and reduced motion stops them', async () => {
+    await mount();
+    const c = channel();
+    api.sendTurn.mockReturnValue(c.stream);
+    await sendText('hello');
+    const seat = rows('student').at(-1)!;
+    expect(within(seat).getAllByText('Typing…')).toHaveLength(1);
+    const dots = seat.querySelector('.dots');
+    expect(dots).not.toBeNull();
+    expect(dots!.getAttribute('aria-hidden')).toBe('true');
+    expect(dots!.textContent).not.toContain('Typing');
+    // jsdom does not apply media queries: the stylesheet must stop the dots under prefers-reduced-motion: reduce
+    const css = readFileSync(new URL('../styles/components.css', import.meta.url), 'utf8').replace(/\s+/g, ' ');
+    expect(css).toMatch(/\.dots i\s*\{[^}]*animation:/);
+    expect(css).toMatch(/@media \(prefers-reduced-motion: ?reduce\) ?\{[^@]*\.dots i\s*\{[^}]*animation: ?none/);
+    await c.close();
   });
 });

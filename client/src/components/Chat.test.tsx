@@ -2,7 +2,7 @@
 // #102: TurnLog keeps the newest content in view, whatever changed inside it.
 import { cleanup, render, waitFor } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { TurnLog } from './Chat.tsx';
+import { Turn, TurnLog } from './Chat.tsx';
 
 // jsdom has no layout: scrollHeight is a stub, and every scrollTop write is recorded.
 let height = 0, writes: number[] = [];
@@ -48,6 +48,14 @@ describe('TurnLog scroll (#102)', () => {
     height = 950;
     rerender(<TurnLog>{lines(['a', 'b'], false)}</TurnLog>);
     await waitFor(() => expect(last()).toBe(950));
+  });
+
+  it('scrolls to the bottom when a typing bubble appears (#167)', async () => {
+    const { rerender, container } = render(<TurnLog>{lines(['a'])}</TurnLog>);
+    height = 1200;
+    rerender(<TurnLog>{lines(['a'])}<Turn speaker="student" avatar="🙂" name="🙂 Mina" text="" typing /></TurnLog>);
+    await waitFor(() => expect(last()).toBe(1200));
+    expect(container.querySelector('.msg.student .dots')).not.toBeNull();
   });
 
   it('stops observing on unmount', () => {
