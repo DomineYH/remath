@@ -14,9 +14,9 @@ describe('customPh example (#115)', () => {
   });
 });
 
-// #162: the Stage 1 MOCK notices are gone. The panel hint key is deleted; the AI settings notice says only what is true on a
-// mock and on a live server: the screen shows a masked key (prefix and last 4), and the raw key never reaches responses,
-// audit records or logs.
+// #162: the Stage 1 MOCK notices are gone. The panel hint key is deleted. The AI settings notice states only what the API key
+// field guarantees in every mode (T162-I3, option A): keys go in the key field; a saved key is masked on screen, in settings
+// responses and in audit records; the key field's raw input is never written to application logs.
 describe('MOCK notices (#162)', () => {
   it('the dictionary has no mockReplies key', () => {
     expect(Object.keys(dict)).not.toContain('mockReplies');
@@ -29,14 +29,26 @@ describe('MOCK notices (#162)', () => {
     }
   });
 
-  // R1 F3: the whole clause per locale (the raw-key subject with its negation), so a reversed sentence fails.
-  it('aiNotice ko states the masked key on screen and that the raw key does not stay in responses, audit records or logs', () => {
-    expect(dict.aiNotice.ko).toContain('앞부분과 끝 4자리로 마스킹한 값만 보입니다');
-    expect(dict.aiNotice.ko).toContain('키 원문은 응답·감사 기록·로그에 남지 않습니다');
-  });
-
-  it('aiNotice en states the masked key on screen and that the raw key never appears in responses, audit records or logs', () => {
-    expect(dict.aiNotice.en).toContain('shows only a masked key (prefix and last 4 characters)');
-    expect(dict.aiNotice.en).toContain('The raw key never appears in responses, audit records or logs');
+  // Each clause of the qualified guarantee, verbatim per locale: the field scope, the masked destinations, the log omission of the
+  // key field's input. Dropping the qualification, a destination or a clause, or reversing one, fails (R1 F3, T162-I3).
+  const CLAUSES = {
+    ko: ['API 키는 키 입력란에만 넣으세요.', '저장한 키는 화면·설정 응답·감사 기록에서 앞부분과 끝 4자리만 보이게 마스킹되고', '키 입력란의 원문은 앱 로그에 남지 않습니다.'],
+    en: ['Enter API keys only in the API key field.', 'A saved key is masked to its prefix and last 4 characters on screen, in settings responses and in audit records',
+      'the raw input of the key field is never written to application logs.'],
+  };
+  // the whole notice as the coordinator decided it (T162-I3)
+  const FULL = {
+    ko: 'API 키는 키 입력란에만 넣으세요. 저장한 키는 화면·설정 응답·감사 기록에서 앞부분과 끝 4자리만 보이게 마스킹되고, 키 입력란의 원문은 앱 로그에 남지 않습니다.',
+    en: 'Enter API keys only in the API key field. A saved key is masked to its prefix and last 4 characters on screen, in settings responses and in audit records, and the raw input of the key field is never written to application logs.',
+  };
+  for (const lang of ['ko', 'en'] as const) {
+    it(`aiNotice ${lang} states the field-scoped guarantee: key field only, masked on screen / settings responses / audit records, key field input not logged`, () => {
+      for (const clause of CLAUSES[lang]) expect(dict.aiNotice[lang]).toContain(clause);
+      expect(dict.aiNotice[lang]).toBe(FULL[lang]);
+    });
+  }
+  it('aiNotice keeps no unqualified raw-key claim (the whole-key promise of I1/I2)', () => {
+    expect(dict.aiNotice.ko).not.toContain('키 원문은 응답');
+    expect(dict.aiNotice.en).not.toContain('The raw key never appears in responses');
   });
 });
