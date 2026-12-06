@@ -169,11 +169,18 @@ describe('ChatScreen student feeling (#131)', () => {
     await mount();
     const g = gated([
       { type: 'classification', leverage: 'Eliciting', object: null }, { type: 'student', text: 's-aha', final: true }, { type: 'trigger', trigger: 3 }, { type: 'mentor', text: 'Goal reached.', final: true },
-      { type: 'done', ended: false, turns: loaded.slice(17) },
     ]);
-    api.sendTurn.mockReturnValue(g.stream);
+    let finish!: () => void;
+    const after = new Promise<void>(r => { finish = r; });
+    async function* stream() { yield* g.stream; await after; yield { type: 'done', ended: false, turns: loaded.slice(17) }; }
+    api.sendTurn.mockReturnValue(stream());
     await sendAndWaitBusy('Count the pieces again?');
     await act(async () => g.open());
+    expect((await screen.findByText('Goal reached.')).closest('.msg.mentor')).not.toBeNull();
+    expect(screen.getByText('s-aha').closest('.msg.student')).not.toBeNull();
+    expect(input().disabled).toBe(true);
+    expect(feelOf('s-aha')).toBeNull();
+    await act(async () => finish());
     await waitFor(() => expect(input().disabled).toBe(false));
     expect(feelOf('s-aha')).toEqual({ emoji: '🤩', said: 'Got it' });
     expect(feelOf('s-other')).toEqual({ emoji: '😐', said: 'Unsure' });
