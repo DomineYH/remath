@@ -179,3 +179,73 @@ describe('feelingFor ko 보여 after a praise word (#139)', () => {
   ];
   for (const [name, input, want] of cases) it(name, () => expect(feelingFor(input)).toBe(want));
 });
+
+// #151: 보이지/보이진/보이질 (보이지 may take 는·도·가·를·만은) then 않·못·안, spaces optional, right after the praise word negates it.
+describe('feelingFor ko 보이지 … 않/못/안 after a praise word (#151)', () => {
+  const cases: [string, FeelingInput, ReturnType<typeof feelingFor>][] = [
+    // not praise: 🤔 with Eliciting/Extending, else 😐
+    ['ko 좋아 보이지않아 → 😐', ko('좋아 보이지않아.'), '😐'],
+    ['ko 좋아 보이진않아 → 🤔', ko('좋아 보이진않아.', { leverage: LEVERAGE.eliciting }), '🤔'],
+    ['ko 좋아 보이지는않아 → 😐', ko('좋아 보이지는않아.', { leverage: 'Other' }), '😐'],
+    ['ko 좋아 보이지도 않아 → 🤔', ko('그렇게 좋아 보이지도 않아.', { leverage: LEVERAGE.extending }), '🤔'],
+    ['ko 좋아 보이질 않아 → 😐', ko('그렇게 좋아 보이질 않아.'), '😐'],
+    ['ko 좋아 보이지가 않아 → 🤔', ko('좋아 보이지가 않아.', { leverage: LEVERAGE.eliciting }), '🤔'],
+    ['ko 좋아 보이지를 않네 → 😐', ko('좋아 보이지를 않네.', { leverage: 'Other' }), '😐'],
+    ['ko 좋아 보이지만은 않아 → 🤔', ko('좋아 보이지만은 않아.', { leverage: LEVERAGE.extending }), '🤔'],
+    ['ko 멋져 보이지않아 → 😐', ko('멋져 보이지않아.'), '😐'],
+    ['ko 훌륭해 보이지도 않아 → 🤔', ko('훌륭해 보이지도 않아.', { leverage: LEVERAGE.eliciting }), '🤔'],
+    ['ko 대단해 보이질 않네 → 😐', ko('대단해 보이질 않네.', { leverage: 'Other' }), '😐'],
+    ['ko 좋아보이지않아 → 🤔', ko('좋아보이지않아', { leverage: LEVERAGE.extending }), '🤔'],
+    ['ko 좋아 보이지는 못해 → 😐', ko('좋아 보이지는 못해.'), '😐'],
+    ['ko 좋아 보이지 못해 → 🤔', ko('좋아 보이지 못해.', { leverage: LEVERAGE.eliciting }), '🤔'],
+    ['ko 좋아 보이진 못하네 → 😐', ko('좋아 보이진 못하네.', { leverage: 'Other' }), '😐'],
+    ['ko 좋아 보이지 안아 → 🤔', ko('좋아 보이지 안아.', { leverage: LEVERAGE.extending }), '🤔'],
+    ['ko 좋아 보이지는 안네 → 😐', ko('좋아 보이지는 안네.'), '😐'],
+    ['ko 좋아 보이지 않네 → 🤔', ko('좋아 보이지 않네', { leverage: LEVERAGE.eliciting }), '🤔'],
+    ['ko 별로 좋아 보이진 않는데 → 😐', ko('별로 좋아 보이진 않는데', { leverage: 'Other' }), '😐'],
+    ['ko 좋아 보이지 않아?, then 다시 봐 → 🤔', ko('좋아 보이지 않아? 다시 봐.', { leverage: LEVERAGE.extending }), '🤔'],
+    // praise
+    ['ko 좋아 보이지만 다시 해 보자 → 😄', ko('좋아 보이지만 다시 해 보자', { leverage: LEVERAGE.eliciting }), '😄'],
+    ['ko 좋아 보이는구나 → 😄', ko('좋아 보이는구나.'), '😄'],
+    ['ko 좋아 보이는걸! → 😄', ko('좋아 보이는걸!', { leverage: 'Other' }), '😄'],
+    ['ko 좋아 보여 틀린 데가 없어 → 😄', ko('좋아 보여 틀린 데가 없어', { leverage: LEVERAGE.extending }), '😄'],
+    ['ko 좋아 보이네 나쁘지 않아 → 😄', ko('좋아 보이네 나쁘지 않아'), '😄'],
+  ];
+  for (const [name, input, want] of cases) it(name, () => expect(feelingFor(input)).toBe(want));
+});
+
+// #152: a clause that opens with auxiliary+n't then that and ends in ! is an exclamation; that opening n't does not negate the praise word.
+describe("feelingFor en exclamation opening with n't that (#152)", () => {
+  const cases: [string, FeelingInput, ReturnType<typeof feelingFor>][] = [
+    // praise
+    ["en Doesn't that look great! → 😄", en("Doesn't that look great!", { leverage: LEVERAGE.eliciting }), '😄'],
+    ["en Wouldn't that be great! → 😄", en("Wouldn't that be great!"), '😄'],
+    ["en Won't that be great! → 😄", en("Won't that be great!", { leverage: 'Other' }), '😄'],
+    ["en Wouldn't that look great! → 😄", en("Wouldn't that look great!", { leverage: LEVERAGE.extending }), '😄'],
+    ["en Didn't that sound great! → 😄", en("Didn't that sound great!"), '😄'],
+    ["en Isn't that great! → 😄", en("Isn't that great!", { leverage: LEVERAGE.eliciting }), '😄'],
+    ["en Wasn't that a great idea! → 😄", en("Wasn't that a great idea!", { leverage: 'Other' }), '😄'],
+    ["en Isn't that nice! → 😄", en("Isn't that nice!"), '😄'],
+    ['en Isn’t (curly) that great! → 😄', en('Isn’t that great!', { leverage: LEVERAGE.extending }), '😄'],
+    ["en Doesn't that look really great!! → 😄", en("Doesn't that look really great!!"), '😄'],
+    ["en Doesn't that sound like a good idea! → 😄", en("Doesn't that sound like a good idea!", { leverage: LEVERAGE.eliciting }), '😄'],
+    ["en Wow, doesn't that look great! → 😄", en("Wow, doesn't that look great!", { leverage: 'Other' }), '😄'],
+    ["en leading spaces before Didn't that sound great! → 😄", en("  Didn't that sound great!"), '😄'],
+    ["en Doesn't it look great! → 😄", en("Doesn't it look great!"), '😄'],
+    ["en Don't they look nice! → 😄", en("Don't they look nice!", { leverage: LEVERAGE.extending }), '😄'],
+    ["en Aren't you great! → 😄", en("Aren't you great!", { leverage: 'Other' }), '😄'],
+    // not praise: 🤔 with Eliciting/Extending, else 😐
+    ["en That isn't that great! → 😐", en("That isn't that great!"), '😐'],
+    ["en It isn't that great! → 🤔", en("It isn't that great!", { leverage: LEVERAGE.eliciting }), '🤔'],
+    ["en Honestly wasn't that great! → 😐", en("Honestly wasn't that great!", { leverage: 'Other' }), '😐'],
+    ["en Doesn't look great! → 🤔", en("Doesn't look great!", { leverage: LEVERAGE.extending }), '🤔'],
+    ["en That doesn't look great! → 😐", en("That doesn't look great!"), '😐'],
+    ["en Wasn't that great tbh. → 🤔", en("Wasn't that great tbh.", { leverage: LEVERAGE.eliciting }), '🤔'],
+    ["en Wasn't that great, try again. → 😐", en("Wasn't that great, try again.", { leverage: 'Other' }), '😐'],
+    ["en Doesn't that look great?! → 🤔", en("Doesn't that look great?!", { leverage: LEVERAGE.extending }), '🤔'],
+    ["en Isn't that great? → 😐", en("Isn't that great?"), '😐'],
+    // only the opening n't is set aside: another negation in the clause still counts
+    ["en Isn't that not great! → 🤔", en("Isn't that not great!", { leverage: LEVERAGE.eliciting }), '🤔'],
+  ];
+  for (const [name, input, want] of cases) it(name, () => expect(feelingFor(input)).toBe(want));
+});
