@@ -3,6 +3,7 @@
 export * from './adapter.ts';
 export * from './classification.ts';
 export * from './engine.ts';
+export * from './feeling.ts';
 export * from './pipeline.ts';
 export * from './drawing.ts';
 export { mockProvider, mockText, TXT } from './mock/provider.ts';

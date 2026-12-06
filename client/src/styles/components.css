@@ -146,6 +146,10 @@ pre.prompt{font-family:var(--mono);font-size:12px;line-height:1.6;background:var
 .msg.mentor .nm{color:var(--accent)}
 .msg.me .bub{background:var(--accent);color:var(--on-accent);border-top-right-radius:4px}
 .msg .nm{font-size:12px;color:var(--fg-3);font-weight:600}
+.msg .b:has(> .feel){display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:end;gap:6px}
+.msg .b:has(> .feel) > :not(.feel){grid-column:1}
+.msg .feel{grid-column:2;grid-row:2;font-size:18px;line-height:1.5}
+.msg .feel .sr{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
 .cls{font-family:var(--mono);font-size:11px;color:var(--fg-3);background:var(--bg);border:1px solid var(--line);padding:6px 10px;border-radius:8px;white-space:pre}
 .cls .k{color:var(--accent)}
 .sys{align-self:center;font-size:12px;color:var(--fg-3);background:var(--surface-2);padding:4px 12px;border-radius:999px;text-align:center}

@@ -262,6 +262,12 @@ export const dict = {
   briefSolution: { ko: '학생의 풀이', en: 'Student’s solution' },
   me: { ko: '나', en: 'You' },
   mentor: { ko: '멘토', en: 'Mentor' },
+  // 학생 발화 옆 감정 이모지의 스크린리더 이름 (#131)
+  feelAha: { ko: '깨달음', en: 'Got it' },
+  feelConfused: { ko: '헷갈림', en: 'Confused' },
+  feelPleased: { ko: '기쁨', en: 'Pleased' },
+  feelThinking: { ko: '생각 중', en: 'Thinking' },
+  feelUnsure: { ko: '모름', en: 'Unsure' },
   sessStart: { ko: '세션 시작', en: 'Session started' },
   endCls: { ko: '세션 종료 · 레버리지 분석만 제공 (도달점·오개념 목록은 비공개)', en: 'Session ended · leverage analysis only (goal and misconception list stay hidden)' },
   endNoCls: { ko: '세션 종료 · 분류 기준 미설정으로 분석 생략', en: 'Session ended · analysis skipped (no classification criteria)' },
