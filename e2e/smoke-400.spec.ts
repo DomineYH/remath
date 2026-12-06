@@ -41,6 +41,7 @@ async function fits(page: Page, where: string) {
         const tallest = Math.max(...[...inner.children].map(e => e.getBoundingClientRect().height));
         return { height: top.getBoundingClientRect().height, oneLine: tallest + parseFloat(cs.paddingTop) + parseFloat(cs.paddingBottom) + parseFloat(getComputedStyle(top).borderBottomWidth) };
       })(),
+      small: [...top.querySelectorAll('button, a')].map(e => e.getBoundingClientRect()).filter(r => r.width < 24 || r.height < 24).map(r => `${r.width}×${r.height}`),
       // fractional widths: scrollWidth/clientWidth round both to whole pixels and miss a cut of under 1px (#128)
       brand: [...document.querySelectorAll('.brand b')].map(e => {
         const text = document.createRange();
@@ -60,6 +61,9 @@ async function fits(page: Page, where: string) {
   expect(m.lastRight, `${where}: last top-bar item inside the viewport`).toBeLessThanOrEqual(m.cw);
   expect(Math.max(...m.mids) - Math.min(...m.mids), `${where}: top bar on one line`).toBeLessThan(4);
   expect(m.bar.height, `${where}: top bar height = one line`).toBeLessThanOrEqual(m.bar.oneLine + 0.5);
+  // #130: the bar keeps its height at every width, and every control in it stays at least 24×24
+  expect(m.bar.height, `${where}: top bar height`).toBe(61);
+  expect(m.small, `${where}: top-bar controls under 24×24`).toEqual([]);
   for (const b of m.brand) expect(b.text, `${where}: the brand word "PReMTA" fits its box (text width vs box width)`).toBeLessThanOrEqual(b.box + 0.01);
   expect(m.demo, `${where}: mockup-only demo element (I-41)`).toBe(false);
   expect(m.unlabelled, `${where}: form controls without a label`).toEqual([]);
@@ -75,6 +79,81 @@ async function brandIntact(page: Page, wide: boolean) {
   await expect(brand.locator('> .sub')).toHaveCount(1);
   if (wide) await expect(brand.locator('> .sub')).toBeVisible();
   else await expect(brand.locator('> .sub')).toBeHidden();
+}
+
+/** #130: the account button shows its icon (✏️ teacher, 🔑 admin) whole inside its border, clipped by nothing, and sits
+ *  between the brand and the language toggle without covering either. */
+async function acctFits(page: Page, where: string) {
+  await expect(page.getByRole('button', { name: 'Account menu' })).toBeVisible();
+  const m = await page.evaluate(() => {
+    const box = (s: string) => document.querySelector(s)!.getBoundingClientRect();
+    const btn = document.querySelector('.top .acct-name')!, b = btn.getBoundingClientRect(), cs = getComputedStyle(btn);
+    // the icon glyph wherever the markup puts it, with the box of every element between it and the button that clips it
+    const walk = document.createTreeWalker(btn, NodeFilter.SHOW_TEXT);
+    let icon = null as null | { left: number; right: number; clips: { left: number; right: number }[] };
+    for (let n = walk.nextNode() as Text | null; n && !icon; n = walk.nextNode() as Text | null) {
+      const i = n.data.search(/✏️|🔑/u);
+      if (i < 0) continue;
+      const glyph = document.createRange();
+      glyph.setStart(n, i);
+      glyph.setEnd(n, i + 2);
+      const clips = [];
+      for (let e = n.parentElement; e && e !== btn; e = e.parentElement) if (getComputedStyle(e).overflowX !== 'visible') clips.push(e.getBoundingClientRect());
+      icon = { ...glyph.getBoundingClientRect().toJSON(), clips: clips.map(c => ({ left: c.left, right: c.right })) };
+    }
+    return {
+      brandRight: box('.top .in > a.brand').right, segLeft: box('.top .ui-seg').left, left: b.left, right: b.right,
+      innerLeft: b.left + parseFloat(cs.borderLeftWidth), innerRight: b.right - parseFloat(cs.borderRightWidth), icon,
+    };
+  });
+  expect(m.brandRight, `${where}: brand ends before the account button`).toBeLessThanOrEqual(m.left);
+  expect(m.right, `${where}: account button ends before the language toggle`).toBeLessThanOrEqual(m.segLeft);
+  if (!m.icon) throw new Error(`${where}: no ✏️/🔑 icon in the account button`);
+  expect(m.icon.left, `${where}: account icon inside the button's left border`).toBeGreaterThanOrEqual(m.innerLeft);
+  expect(m.icon.right, `${where}: account icon inside the button's right border`).toBeLessThanOrEqual(m.innerRight);
+  for (const c of m.icon.clips) {
+    expect(m.icon.left, `${where}: account icon not clipped on the left`).toBeGreaterThanOrEqual(c.left);
+    expect(m.icon.right, `${where}: account icon not clipped on the right`).toBeLessThanOrEqual(c.right);
+  }
+}
+
+/** #130: the account menu opens inside the viewport. */
+async function acctMenuInside(page: Page, where: string) {
+  await page.getByRole('button', { name: 'Account menu' }).click();
+  const menu = page.getByRole('menu');
+  await expect(menu).toBeVisible();
+  const m = await menu.evaluate(e => ({ left: e.getBoundingClientRect().left, right: e.getBoundingClientRect().right, cw: document.documentElement.clientWidth }));
+  expect(m.left, `${where}: account menu's left edge in the viewport`).toBeGreaterThanOrEqual(0);
+  expect(m.right, `${where}: account menu's right edge in the viewport`).toBeLessThanOrEqual(m.cw);
+  await page.keyboard.press('Escape');
+  await expect(menu).toHaveCount(0);
+}
+
+/** #130: at 320px the account button and its menu fit in light and dark, with no scrollbar and with a 15px classic one.
+ *  Both are forced with `::-webkit-scrollbar` (headless Chromium on macOS draws none even without --hide-scrollbars), and the
+ *  viewport is 400px tall so every screen scrolls; a new scrollbar style applies at the next viewport layout. */
+async function narrowBar(page: Page, where: string) {
+  const theme = () => page.evaluate(() => document.documentElement.dataset.theme ?? (matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light'));
+  const flip = async () => {
+    const was = await theme();
+    await page.getByRole('banner').getByRole('button', { name: was === 'dark' ? 'Light mode' : 'Dark mode' }).click();
+    await expect.poll(theme).not.toBe(was);
+  };
+  for (const pass of [0, 1]) {
+    if (pass) await flip();
+    for (const scrollbar of [0, 15]) {
+      const at = `${where} at 320px, ${await theme()}, ${scrollbar}px scrollbar`;
+      const style = await page.addStyleTag({ content: `::-webkit-scrollbar{width:${scrollbar}px}` });
+      await page.setViewportSize({ width: 320, height: 399 });
+      await page.setViewportSize({ width: 320, height: 400 });
+      expect(await page.evaluate(() => document.documentElement.clientWidth), `${at}: viewport width`).toBe(320 - scrollbar);
+      await fits(page, at);
+      await acctFits(page, at);
+      await acctMenuInside(page, at);
+      await style.evaluate(e => (e as HTMLStyleElement).remove());
+    }
+  }
+  await flip();
 }
 
 /** A menu button: Enter opens it (aria-expanded), Esc closes it and returns focus, an outside click closes it too. */
@@ -126,6 +205,9 @@ test('B-4: 400px smoke over every screen, menus by keyboard, dark mode, EN↔한
   // the admin label may be cut too, so its full text stays in the title
   await expect(page.getByRole('button', { name: 'Account menu' })).toHaveAttribute('title', 'Admin');
   await menuByKeyboard(page, page.getByRole('button', { name: 'Account menu' }));
+  // #130: the admin's 🔑 account button follows the same rules at 320px
+  await narrowBar(page, 'scenarios');
+  await page.setViewportSize({ width: 400, height: 800 });
 
   // wizard: number circles only (each with an aria-label), every step fits; step 5 rows keep their placeholders
   await page.getByRole('button', { name: '＋ New scenario' }).click();
@@ -220,6 +302,14 @@ test('B-4: 400px smoke over every screen, menus by keyboard, dark mode, EN↔한
     await page.setViewportSize({ width, height: 800 });
     await fits(page, `practice home at ${width}px`);
   }
+  await narrowBar(page, 'practice home');
+  // #130: with the webfonts blocked the fallback serif widens the brand by about 5px; the bar must still fit
+  const webfonts = /^https:\/\/fonts\.(googleapis|gstatic)\.com\//;
+  await page.route(webfonts, r => r.abort());
+  await page.reload();
+  await narrowBar(page, 'practice home, webfonts blocked');
+  await page.unroute(webfonts);
+  await page.reload();
   await page.setViewportSize({ width: 400, height: 800 });
   await page.getByRole('group', { name: 'Interface language' }).getByRole('button', { name: '한' }).click();
   await fits(page, 'practice home (ko)');
