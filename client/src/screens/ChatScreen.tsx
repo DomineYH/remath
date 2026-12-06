@@ -161,9 +161,10 @@ export function ChatScreen({ isAdminTest }: { isAdminTest: boolean }) {
 
   const ended = !!detail.session.ended_at, atLimit = !ended && detail.session.turn_count >= detail.turn_limit, locked = !!busy || ended || atLimit;
   // 기다림 표시(#167)는 진행 중인 값에서 유도한다: 학생 자리는 첫 학생 이벤트까지(종료 턴 제외), 멘토 자리는 트리거부터 첫 멘토 이벤트까지,
-  // 종료는 리포트가 그려질 때까지. 실패·끊김은 live 를 거두므로 표시도 함께 사라진다.
+  // 종료는 리포트가 그려질 때까지. 실패·끊김에서 학생·멘토 표시는 live 를 거두며 사라지고, 종료 줄은 오류가 알려지는 순간(err) 사라진다.
+  // 잠금(busy)은 그대로 정리가 끝날 때까지 남는다(스트림 종료·재조회).
   const waitStudent = !!live && live.student === undefined && busy !== 'end', waitMentor = !!live && live.trigger !== undefined && live.mentor === undefined;
-  const waitReport = busy === 'end' && !ended;
+  const waitReport = busy === 'end' && !ended && err === null;
   const hasCls = view.classification.leverage.length > 0;
   const who = (sp: Speaker) => sp === 'teacher' ? { avatar: '✏️', name: t('me') } : sp === 'student' ? { avatar: view.student_prefix, name: `${view.student_prefix} ${view.name}` } : { avatar: view.mentor_prefix, name: `${view.mentor_prefix} ${t('mentor')}` };
   const feel = feelings(detail.turns, detail.session.lang, detail.session.scenario_name);
