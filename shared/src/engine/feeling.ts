@@ -19,13 +19,19 @@ const NEGATION_BEFORE_RE: Record<Lang, RegExp> = {
   en: /(?:\b(?:not|never)|n['’]t)(?:\s+(?:so|that|very|too|really|a|an))*\s+$/i,
 };
 
-/** 부정은 키워드가 맞은 자리에서만, 그 앞 64자 안에서 본다. 이 한도 덕에 긴 발화에서도 판정이 글 길이에 비례한다(가변 길이 lookbehind 는 JavaScriptCore 에서 제곱으로 느려진다). */
+/** 부정은 키워드가 맞은 자리에서만 본다: 부정 낱말이 키워드 앞 64자 안에서 시작해야 한다. 이 한도 덕에 긴 발화에서도 판정이 글 길이에 비례한다
+ * (가변 길이 lookbehind 는 JavaScriptCore 에서 제곱으로 느려진다). 그 앞 한 글자는 낱말 경계로만 본다: Whenever 의 never, knot 의 not 은 부정이 아니다.
+ * 끝에 붙는 부정은 한 자리에서만 시작할 수 있어(사이 낱말에 부정이 없다) 맞은 자리만 보면 된다. */
 const NEGATION_WINDOW = 64;
 
+function negatedAt(clause: string, index: number, lang: Lang): boolean {
+  const start = Math.max(0, index - NEGATION_WINDOW - 1);
+  const m = NEGATION_BEFORE_RE[lang].exec(clause.slice(start, index));
+  return m !== null && start + m.index >= index - NEGATION_WINDOW;
+}
+
 function hasPraiseKeyword(clause: string, lang: Lang): boolean {
-  for (const { index } of clause.matchAll(PRAISE_KEYWORD_RE[lang])) {
-    if (!NEGATION_BEFORE_RE[lang].test(clause.slice(Math.max(0, index - NEGATION_WINDOW), index))) return true;
-  }
+  for (const { index } of clause.matchAll(PRAISE_KEYWORD_RE[lang])) if (!negatedAt(clause, index, lang)) return true;
   return false;
 }
 
