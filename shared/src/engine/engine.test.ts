@@ -335,3 +335,32 @@ describe('help request forms are complete and bounded (#155 review R1)', () => {
     yes('I’d like a hint.', 'en');
   });
 });
+
+// #155 verifier F1/F2: the bare request sentence also takes "help, please" and "please help" and may end in emoji; ko hint takes a particle + 좀 and emoji after a complete ending.
+describe('bare request sentences with please, commas and emoji (#155 verifier F2)', () => {
+  const kind = (text: string, lang: Lang) => judgeTurn(text, lang, null, gabriel.translations[lang], st([0, 0, 0])).kind;
+  it('en help, please / please help / emoji after Help are help', () => {
+    for (const t of ['Help, please!', 'Please help!', 'Please help', 'Help 🙏', 'Help!🙏', "Help! I don't know what to say next.", 'I tried that. Please help.']) {
+      expect(isHelpRequest(t, 'en'), t).toBe(true);
+      expect(kind(t, 'en'), t).toBe('help');
+    }
+  });
+  it('en help inside a sentence stays an ordinary turn', () => {
+    for (const t of ['Do you need help?', 'Does the picture help?', 'Help me see what you did here.', 'Can I help you draw it?', 'Please help your friend.', 'Please help me see your drawing.']) {
+      expect(isHelpRequest(t, 'en'), t).toBe(false);
+      expect(kind(t, 'en'), t).toBe('turn');
+    }
+  });
+  it('ko hint with a particle and 좀, and emoji right after a complete ending, are help', () => {
+    for (const t of ['힌트를 좀 주세요.', '힌트을 좀 주세요.', '도와줘🙏', '힌트 좀 줘🙏', '도와주세요🙏']) {
+      expect(isHelpRequest(t, 'ko'), t).toBe(true);
+      expect(kind(t, 'ko'), t).toBe('help');
+    }
+  });
+  it('ko lines to the student with the same words stay ordinary', () => {
+    for (const t of ['힌트를 좀 줄까?', '도와줘서 고마워🙏', '친구가 힌트를 좀 주시면 고맙다고 말해 봐.']) {
+      expect(isHelpRequest(t, 'ko'), t).toBe(false);
+      expect(kind(t, 'ko'), t).toBe('turn');
+    }
+  });
+});
