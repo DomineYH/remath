@@ -3,6 +3,7 @@ import gabriel from '@remath/seed/scenarios/gabriel.json';
 import hajun from '@remath/seed/scenarios/hajun.json';
 import jiwoo from '@remath/seed/scenarios/jiwoo.json';
 import noah from '@remath/seed/scenarios/noah.json';
+import presets from '@remath/seed/emoji-presets.json';
 import seoyeon from '@remath/seed/scenarios/seoyeon.json';
 import { describe, expect, it } from 'vitest';
 import { ScenarioInput } from './api/schemas.ts';
@@ -68,4 +69,24 @@ describe('sample scenarios: public texts (#110)', () => {
       });
     }
   }
+});
+
+// #131: the samples and the wizard presets use human faces only. Deployed DBs keep their stored emojis; only the seed files change.
+describe('sample scenarios and presets: human-face emojis (#131)', () => {
+  const STUDENT: Record<string, string> = { jiwoo: '👧', gabriel: '🧑', noah: '👱‍♂️', hajun: '👦', seoyeon: '👩‍🦱' };
+  for (const [slug, json] of SAMPLES) {
+    it(`${slug}: student ${STUDENT[slug]}, mentor 👩‍💼`, () => {
+      const s = ScenarioInput.parse(json);
+      expect(s.student_prefix).toBe(STUDENT[slug]);
+      expect(s.mentor_prefix).toBe('👩‍💼');
+    });
+  }
+  it('the student presets are exactly the five faces, the mentor preset is 👩‍💼 only, each named in ko and en', () => {
+    expect(presets.student.map(p => p.emoji)).toEqual(['👧', '👦', '🧑', '👱‍♂️', '👩‍🦱']);
+    expect(presets.mentor.map(p => p.emoji)).toEqual(['👩‍💼']);
+    for (const p of [...presets.student, ...presets.mentor]) {
+      expect(p.ko.trim()).not.toBe('');
+      expect(p.en.trim()).not.toBe('');
+    }
+  });
 });

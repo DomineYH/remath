@@ -27,10 +27,12 @@ function Text({ id, label, spine, hint, placeholder, value, onChange, area }: { 
   return <Field label={label} htmlFor={id} spine={spine} hint={hint}>{area ? <textarea {...p} /> : <input {...p} />}</Field>;
 }
 
-/** 프리셋 이모지만 고른다(D-22): 학생 = 동물, 멘토 = 사물. */
+/** 프리셋 이모지만 고른다(D-22, #131: 사람 얼굴). 프리셋에 없는 저장값(#131 전 시나리오)은 맨 앞 선택지로 그대로 보여 준다. */
 function EmojiSelect({ id, kind, value, onChange }: { id: string; kind: 'student' | 'mentor'; value: string; onChange: (v: string) => void }) {
   const { lang } = useLang();
-  return <select id={id} className="emoji-sel" value={value} onChange={e => onChange(e.target.value)}>{presets[kind].map(p => <option key={p.emoji} value={p.emoji}>{p.emoji} {p[lang]}</option>)}</select>;
+  const options = presets[kind].map(p => ({ emoji: p.emoji, label: `${p.emoji} ${p[lang]}` }));
+  if (!options.some(o => o.emoji === value)) options.unshift({ emoji: value, label: value });
+  return <select id={id} className="emoji-sel" value={value} onChange={e => onChange(e.target.value)}>{options.map(o => <option key={o.emoji} value={o.emoji}>{o.label}</option>)}</select>;
 }
 export const firstEmoji = (kind: 'student' | 'mentor') => presets[kind][0].emoji;
 

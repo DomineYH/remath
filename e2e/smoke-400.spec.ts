@@ -244,7 +244,7 @@ test('B-4: 400px smoke over every screen, menus by keyboard, dark mode, EN↔한
   await expect(add).toBeHidden();
   await fits(page, 'users');
   await page.goto('/admin/groups');
-  await saveGroup(page, 'A반', [NICK, '🦊 가브리엘']);
+  await saveGroup(page, 'A반', [NICK, '🧑 가브리엘']);
   await fits(page, 'groups');
 
   // admin test chat: the panel is a closed <details> above the chat; it and the ⋯ menu work by keyboard

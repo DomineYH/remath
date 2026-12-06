@@ -5,6 +5,7 @@ import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from '
 import { useNavigate, useParams, useSearchParams } from 'react-router';
 import * as S from '@remath/shared';
 import type { DrawingSpec } from '@remath/shared';
+import { feelingFor, type Feeling } from '@remath/shared/engine';
 import type { z } from 'zod';
 import { ApiError, type AdminApi, type Api } from '../api/index.ts';
 import { adminApi, teacherApi } from '../apis.ts';
@@ -18,6 +19,7 @@ import { Notice } from '../components/Notice.tsx';
 import { ScenarioBrief } from '../components/ScenarioBrief.tsx';
 import { SessionReport } from '../components/SessionReport.tsx';
 import { StudentDrawing } from '../components/StudentDrawing.tsx';
+import type { DictKey } from '../i18n/dict.ts';
 import { errorText, useT, type T } from '../i18n/index.tsx';
 import { useMe } from '../session.tsx';
 
@@ -28,6 +30,22 @@ type Pub = z.infer<typeof S.ScenarioPublic>;
 type View = Pick<Pub, 'name' | 'description' | 'problem' | 'situation' | 'student_solution' | 'student_prefix' | 'mentor_prefix' | 'classification'> & { lang: 'ko' | 'en'; internal?: z.infer<typeof S.Internal> };
 /** 지금 흐르는 한 턴(아직 기록 전): 낙관적 예비교사 말풍선 + 받은 이벤트. */
 interface Live { text: string; cls?: { leverage: string; object: string | null }; student?: string; drawing?: DrawingSpec; mentor?: string }
+
+const FEEL_NAME = { '🤩': 'feelAha', '😕': 'feelConfused', '😄': 'feelPleased', '🤔': 'feelThinking', '😐': 'feelUnsure' } as const satisfies Record<Feeling, DictKey>;
+/**
+ * 학생 행 seq → 감정(#131). 예비교사 행이 턴을 열고 뒤따르는 학생·멘토 행이 그 턴에 든다: trigger 는 그 턴의 non-null 값(멘토 행), leverage 는 예비교사 행의 것.
+ * 기록된 행만 보므로 실시간 턴(done 의 turns)과 다시 보기(세션 상세)가 같은 답을 낸다. 앞에 예비교사 행이 없는 학생 행(첫 인사)은 없다.
+ */
+function feelings(turns: z.infer<typeof S.Turn>[], lang: 'ko' | 'en', name: string): Map<number, Feeling> {
+  const out = new Map<number, Feeling>();
+  turns.forEach((x, i) => {
+    if (x.speaker !== 'teacher') return;
+    const next = turns.findIndex((y, j) => j > i && y.speaker === 'teacher'), rows = turns.slice(i + 1, next < 0 ? undefined : next);
+    const f = feelingFor({ text: x.text, leverage: x.leverage, trigger: rows.find(r => r.trigger !== null)?.trigger ?? null, lang, name });
+    if (f) for (const r of rows) if (r.speaker === 'student') out.set(r.seq, f);
+  });
+  return out;
+}
 
 const narrowQuery = '(max-width:900px)';
 const useNarrow = () => useSyncExternalStore(cb => { const m = matchMedia(narrowQuery); m.addEventListener('change', cb); return () => m.removeEventListener('change', cb); }, () => matchMedia(narrowQuery).matches);
@@ -139,8 +157,10 @@ export function ChatScreen({ isAdminTest }: { isAdminTest: boolean }) {
   const ended = !!detail.session.ended_at, atLimit = !ended && detail.session.turn_count >= detail.turn_limit, locked = busy || ended || atLimit;
   const hasCls = view.classification.leverage.length > 0;
   const who = (sp: Speaker) => sp === 'teacher' ? { avatar: '✏️', name: t('me') } : sp === 'student' ? { avatar: view.student_prefix, name: `${view.student_prefix} ${view.name}` } : { avatar: view.mentor_prefix, name: `${view.mentor_prefix} ${t('mentor')}` };
-  const msg = (key: string | number, sp: Speaker, text: string, cls?: { leverage: string | null; object: string | null }, drawing?: DrawingSpec | null) => (
+  const feel = feelings(detail.turns, detail.session.lang, detail.session.scenario_name);
+  const msg = (key: string | number, sp: Speaker, text: string, cls?: { leverage: string | null; object: string | null }, drawing?: DrawingSpec | null, feeling?: Feeling) => (
     <Turn key={key} speaker={sp} text={text} {...who(sp)}>
+      {feeling && <span className="feel"><span aria-hidden="true">{feeling}</span><span className="sr">{t(FEEL_NAME[feeling])}</span></span>}
       {cls?.leverage != null && <ClassificationBlock leverage={cls.leverage} object={cls.object} show={showCls} />}
       {drawing && <StudentDrawing spec={drawing} label={t('studentDrawingAlt', view.name)} />}
     </Turn>
@@ -160,7 +180,7 @@ export function ChatScreen({ isAdminTest }: { isAdminTest: boolean }) {
               onEnd={end} endDisabled={ended || busy} endPrimary={atLimit} onBack={() => navigate(isAdminTest ? '/admin/scenarios' : '/practice')} />
             <TurnLog>
               <SystemLine>{t('sessStart')}</SystemLine>
-              {detail.turns.map(x => msg(x.seq, x.speaker, x.text, x, x.drawing))}
+              {detail.turns.map(x => msg(x.seq, x.speaker, x.text, x, x.drawing, feel.get(x.seq)))}
               {live && <>
                 {msg('live-t', 'teacher', live.text, live.cls)}
                 {live.student !== undefined && msg('live-s', 'student', live.student, undefined, live.drawing)}
