@@ -97,3 +97,31 @@ describe('drawing on request (#118)', () => {
     });
   }
 });
+
+// #163: only the analysis bot writes the [CLASSIFICATION] block, so only the analysis prompt keeps the keep-the-keys line; the student and
+// mentor prompts keep the other language lines word for word. The language section is the last section of each template.
+describe('language rule: the [CLASSIFICATION] line is in the analysis prompt only (#163)', () => {
+  const COMMON = {
+    ko: ['- 학생과 멘토의 모든 대사는 한국어로 작성합니다.', '- 학생은 해당 학년 아이의 자연스러운 한국어 구어체를 사용합니다.'],
+    en: ['- All student and mentor lines are in English only, even if the scenario setup is written in Korean.', '- The student uses the natural spoken English of a child in that grade.', '- If the user writes in Korean, the student and mentor still answer in English.'],
+  };
+  const KEEP = { ko: '- [CLASSIFICATION] 블록의 키와 분류명은 정의된 그대로 유지합니다.', en: '- Keep the keys and category names of the [CLASSIFICATION] block exactly as defined.' };
+  const langSection = (p: string) => p.split(/^=+$/m).at(-1)!.trim().split('\n');
+  const SEEDS = { gabriel: true, hajun: false, jiwoo: true, noah: true, seoyeon: true };
+  for (const [slug, s] of Object.entries({ gabriel, hajun, jiwoo, noah, seoyeon })) {
+    for (const lang of ['ko', 'en'] as const) {
+      const out = compileScenario(s, s.translations[lang], lang, TEMPLATES);
+      it(`${slug} ${lang}: student and mentor have no [CLASSIFICATION] and keep the other language lines`, () => {
+        expect(out.student).not.toContain('[CLASSIFICATION]');
+        expect(out.mentor).not.toContain('[CLASSIFICATION]');
+        expect(langSection(out.student)).toEqual(COMMON[lang]);
+        expect(langSection(out.mentor)).toEqual(COMMON[lang]);
+      });
+      it(`${slug} ${lang}: analysis ${SEEDS[slug as keyof typeof SEEDS] ? 'has the keep-the-keys line once after the other language lines' : 'is null'}`, () => {
+        if (!SEEDS[slug as keyof typeof SEEDS]) return expect(out.analysis).toBeNull();
+        expect(langSection(out.analysis!)).toEqual([...COMMON[lang], KEEP[lang]]);
+        expect(out.analysis!.split(KEEP[lang]).length - 1).toBe(1);
+      });
+    }
+  }
+});
