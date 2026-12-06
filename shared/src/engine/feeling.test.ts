@@ -117,6 +117,7 @@ describe('feelingFor question clauses ending in ?! (#138)', () => {
     ['ko 정말?! then 잘했어! → 😄', ko('정말?! 잘했어!', { leverage: 'Other' }), '😄'],
     ['en Really?! then Great job! → 😄', en('Really?! Great job!', { leverage: LEVERAGE.extending }), '😄'],
     ['ko 좋아!! → 😄', ko('좋아!!'), '😄'],
+    ['en a long ?! run ending in another character is not a question → 😄', en('great ' + '?!'.repeat(1000) + 'x', { leverage: LEVERAGE.eliciting }), '😄'],
   ];
   for (const [name, input, want] of cases) it(name, () => expect(feelingFor(input)).toBe(want));
 });

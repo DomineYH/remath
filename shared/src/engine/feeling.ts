@@ -37,7 +37,14 @@ function hasPraiseKeyword(clause: string, lang: Lang): boolean {
 
 /** 절은 `, . ! ? …` 뒤에 공백이나 글의 끝이 오면 끝난다(0.5, 3/4 는 나뉘지 않는다). 끝의 !·? 묶음에 ? 가 있는 절(좋아?, 좋아?!, 좋아!?!)의 키워드는 세지 않는다: "잘했어! 어떻게 생각했어?" 는 칭찬이다. */
 function isPraise(text: string, lang: Lang): boolean {
-  return text.split(/(?<=[,.!?…])\s+/).some(clause => !/\?[!?]*$/.test(clause.trimEnd()) && hasPraiseKeyword(clause, lang));
+  return text.split(/(?<=[,.!?…])\s+/).some(clause => !endsAsQuestion(clause.trimEnd()) && hasPraiseKeyword(clause, lang));
+}
+
+/** 끝에서부터 !·? 묶음을 훑는다. 정규식 \?[!?]*$ 는 ?! 가 길게 이어지다 다른 글자로 끝나면 글 길이의 제곱으로 느려진다. */
+function endsAsQuestion(clause: string): boolean {
+  let i = clause.length;
+  while (i > 0 && (clause[i - 1] === '!' || clause[i - 1] === '?')) i--;
+  return clause.includes('?', i);
 }
 
 /** 먼저 맞는 것: 도달 🤩 → Taking Over 😕 → (트리거 없는) 인사만 = 없음 → 칭찬 😄 → 도움 요청·끌어내기·확장 🤔 → 그 밖 😐. */
