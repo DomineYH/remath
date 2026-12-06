@@ -115,6 +115,7 @@ dialog.modal::backdrop{background:rgba(17,18,34,.45)}
 .av{width:44px;height:44px;border-radius:50%;background:var(--surface-2);display:grid;place-items:center;font-size:24px;flex:none}
 .card .who h3{font-size:19px}
 .card .who small{display:block;color:var(--fg-3);font-size:13px}
+.card .who .pill{white-space:nowrap}
 .card .prob{color:var(--fg-2);font-size:14px;line-height:1.55;overflow-wrap:anywhere;margin:0}
 .card .meta{display:flex;gap:6px;flex-wrap:wrap;align-items:center;font-size:12px;color:var(--fg-3)}
 .card .acts{display:flex;gap:6px;margin-top:auto;padding-top:6px;flex-wrap:wrap}
