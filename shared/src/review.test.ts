@@ -39,6 +39,21 @@ describe('autoChecks', () => {
       expect(autoChecks(input, c7 ?? true).publishable).toBe(false);
     });
   }
+  // #159: an unusable correction keyword (blank after trim, or matches '' or ' ' under kwTest) fails c2 only.
+  const withKw = (kw: string) => ko({ misconceptions: S.translations.ko.misconceptions.map((m, i) => i ? m : { ...m, kw }) });
+  for (const kw of ['   ', '조각|', '조각||', '조각|조각|| ', '|조각', '(조각|)', '.*', '조각| ']) {
+    it(`c2 fails for the unusable keyword ${JSON.stringify(kw)} (#159)`, () => {
+      const st = status(withKw(kw));
+      expect(Object.entries(st).filter(([, v]) => v === 'fail').map(([k]) => k)).toEqual(['c2']);
+      expect(autoChecks(withKw(kw), true).publishable).toBe(false);
+    });
+  }
+  for (const kw of ['조각|조각', '조각?', 'cut .*fourth', '0\\.70', '조각 | 크기', '(']) {
+    it(`c2 passes for the usable keyword ${JSON.stringify(kw)} (#159)`, () => {
+      expect(status(withKw(kw)).c2).toBe('pass');
+      expect(autoChecks(withKw(kw), true).publishable).toBe(true);
+    });
+  }
   it('judges the active language edition only', () => {
     const enOnlyBroken: Input = { ...S, translations: { ...S.translations, en: { ...S.translations.en, t1: '' } } };
     expect(status(enOnlyBroken).c3).toBe('pass');

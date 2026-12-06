@@ -8,6 +8,7 @@ import seoyeon from '@remath/seed/scenarios/seoyeon.json';
 import { describe, expect, it } from 'vitest';
 import { ScenarioInput } from './api/schemas.ts';
 import { autoChecks } from './review.ts';
+import { usableKw } from './engine/engine.ts';
 
 type Lang = 'ko' | 'en';
 /** forbidden: greet에 나오면 안 되는 답·결론·근거(브리프 패턴). answer: elicit 어딘가에 남아 있어야 하는 첫 답(오답) — greet에도 나오면 안 된다. */
@@ -36,6 +37,9 @@ describe('sample scenarios: greet has no first answer (#67)', () => {
       });
       it(`${slug} ${lang}: the first (wrong) answer is still in elicit`, () => {
         expect(t.elicit.some(line => spec.answer[lang].test(line))).toBe(true);
+      });
+      it(`${slug} ${lang}: every correction keyword is usable (#159)`, () => {
+        expect(t.misconceptions.map(m => m.kw).filter(kw => !usableKw(kw))).toEqual([]);
       });
       it(`${slug} ${lang}: review auto checks c1–c7 publishable`, () => {
         expect(autoChecks({ ...s, lang }, true).publishable).toBe(true);
