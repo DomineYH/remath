@@ -186,11 +186,12 @@ export const AiRoleSetting = z.object({
   model: z.string().nullable(), effort: Effort.nullable(),
 });
 export const AiSettings = z.object({ student: AiRoleSetting, mentor: AiRoleSetting, analysis: AiRoleSetting, drawing: AiRoleSetting });
-/** 3단계 구현. api_key 는 key_source='own' 일 때만, 생략하면 기존 키 유지. */
+/** 3단계 구현. api_key 는 key_source='own' 일 때만, 생략하면 기존 키 유지.
+ *  model 에 키가 들어오면(#162) 공급자 호출·저장·감사·로그 전에 validation_failed. 오류는 값을 싣지 않는다(message·path 만). */
 export const AiRoleInput = z.object({
   key_source: AiKeySource, api_key: z.string().min(8).optional(),
   model: z.string().min(1), effort: Effort.nullable(),
-});
+}).refine(b => !modelHoldsKey(b.model, b.api_key), { message: 'the model must not be an API key', path: ['model'] });
 
 /** 미리보기 요청의 묘사 상한(앞뒤 공백 제외). 저장되는 묘사에는 걸지 않는다: 위자드가 넘는 묘사는 보내지 않고 안내한다. */
 export const DRAWING_DESCRIPTION_MAX = 2000;
@@ -203,6 +204,11 @@ export const detectProvider = (key: string): z.infer<typeof Provider> | null => 
   const k = key.trim();
   return k.startsWith('sk-ant-') ? 'anthropic' : k.startsWith('AQ.') || k.startsWith('AIza') ? 'gemini' : k.startsWith('sk-') ? 'openai' : null;
 };
+/** 모델 칸에 키가 들어왔는가(#162): 키 접두어로 시작하거나(detectProvider), 함께 보낸 키를 품는다. 목록·직접 입력 모델 ID 는 키 접두어로 시작하지 않는다. */
+export function modelHoldsKey(model: string, apiKey?: string): boolean {
+  const key = apiKey?.trim();
+  return detectProvider(model) !== null || (!!key && model.includes(key));
+}
 /** 접두어 + … + 끝 4자. 키 원문 대신 저장·표시하는 유일한 값(AI-3). */
 export const maskKey = (key: string) => { const k = key.trim(); return `${k.match(/^(sk-ant-|sk-proj-|sk-svcacct-|sk-|AQ\.|AIza)/)?.[0] ?? ''}…${k.slice(-4)}`; };
 
