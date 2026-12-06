@@ -102,7 +102,7 @@
    "greet": "안녕하세요! 저는 지우예요. 요리 좋아해서 이 문제 재밌었어요.",
    "aha": "아하! 3/4은 반 컵보다 많고 3/6은 딱 반 컵이니까… 합치면 한 컵이 넘어요! 제 답 바꿀래요. 1컵보다 많아요!",
    "t1": "지우는 형식적인 통분을 이해하지 못해요. 지우가 그린 두 직사각형에서 \"한 컵은 어디인지\", \"칸 크기가 같은지\"부터 물어보세요.",
-   "t2": "지우, 빨간 네모 전체는 몇 컵이야? 파란 네모는?\n빨간 네모 한 칸이랑 파란 네모 한 칸 중에 어느 게 더 커?\n3/4 컵은 반 컵보다 많아, 적어?",
+   "t2": "지우, 빨간 네모 전체랑 파란 네모 전체는 각각 몇 컵이야?\n빨간 네모 한 칸이랑 파란 네모 한 칸 중에 어느 게 더 커?\n3/4 컵은 반 컵보다 많아, 적어?",
    "t3": "훌륭해요. 지우가 1/2 기준과 \"한 컵\" 전체를 연결해서 스스로 결론을 바꿨네요. 학급 친구들에게 설명해 보도록 제안해 보세요.",
    "confused": [
     "분모를 같게 만들어요? 어떻게요? 저는 그냥 칸을 셌는데…",
@@ -143,7 +143,7 @@
    "greet": "Hi! I'm Jiwoo. I love cooking so this problem was fun.",
    "aha": "Aha! 3/4 is more than half a cup and 3/6 is exactly half… so together it's more than one cup! I want to change my answer. More than 1 cup!",
    "t1": "Jiwoo doesn't understand the formal common-denominator method. Start with her two rectangles: where is the whole cup, and are the parts the same size?",
-   "t2": "Jiwoo, how many cups is the whole red rectangle? The blue one?\nWhich is bigger, one red part or one blue part?\nIs 3/4 cup more or less than half a cup?",
+   "t2": "Jiwoo, how many cups is the whole red rectangle, and the whole blue one?\nWhich is bigger, one red part or one blue part?\nIs 3/4 cup more or less than half a cup?",
    "t3": "Excellent. Jiwoo connected the 1/2 benchmark and the whole cup and changed her conclusion herself. Invite her to explain it to her classmates.",
    "confused": [
     "Make the bottom numbers the same? How? I just counted the parts…",
