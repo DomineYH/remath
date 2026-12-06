@@ -53,6 +53,10 @@ describe('feelingFor praise keywords (#135)', () => {
     ["en isn't a good idea → 😐", en("That isn't a good idea."), '😐'],
     ['en good idea in a question → 🤔', en('Do you think that is a good idea?', { leverage: LEVERAGE.eliciting }), '🤔'],
     ['en not bad → 😐', en('Not bad'), '😐'],
+    ['ko 안 as its own word negates → 😐', ko('그건 안 좋아', { leverage: 'Other' }), '😐'],
+    ['ko 안 ending another word (그동안) is not a negation → 😄', ko('그동안 잘했어!', { leverage: 'Other' }), '😄'],
+    ['ko 안 ending another word (제안) is not a negation → 😄', ko('제안 좋아요!', { leverage: 'Other' }), '😄'],
+    ['ko 안 ending another word (지안) is not a negation → 😄', ko('지안 잘 풀었어!', { leverage: 'Other' }), '😄'],
     // praise (issue table)
     ['ko 잘 그렸어 → 😄', ko('잘 그렸어'), '😄'],
     ['ko 잘 풀었어 → 😄', ko('잘 풀었어', { leverage: 'Other' }), '😄'],
