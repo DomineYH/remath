@@ -23,6 +23,8 @@ export function parseClassification(text: string, criteria: Criteria): Classific
 
 /** #118: 예비교사가 그림을 지금 보여 달라고 했는지. 불리언 true 만 참이다 — 없거나 다른 값이면 false 이고 재요청하지 않는다. */
 export const parseShowDrawing = (text: string): boolean => readBlock(text)?.show_drawing === true;
+/** #156: 예비교사가 멘토에게 다음 발문·도움을 구했는지. parseShowDrawing 과 같은 규칙: 불리언 true 만 참, 재요청하지 않는다. */
+export const parseHelpRequest = (text: string): boolean => readBlock(text)?.help_request === true;
 
 export function renderClassification(c: Classification, showDrawing?: boolean): string {
   return `[CLASSIFICATION]\n{\n  "leverage": ${JSON.stringify(c.leverage)}${c.object ? `,\n  "object": ${JSON.stringify(c.object)}` : ''}${showDrawing === undefined ? '' : `,\n  "show_drawing": ${showDrawing}`}\n}`;

@@ -114,13 +114,16 @@ export type Judgement =
   | { kind: 'help'; state: SessionState }
   | { kind: 'turn'; directive: TurnDirective | null; trigger: typeof TRIGGER.takingOver | typeof TRIGGER.goal | null; state: SessionState };
 
-/** 한 턴의 서버 판정(ADR-0002 순서 1→6). cls 는 분석 챗봇 결과(분류 기준이 없으면 null). 입력 state 를 바꾸지 않는다. */
-export function judgeTurn(text: string, lang: Lang, cls: Classification | null, lines: StudentLines, prev: SessionState): Judgement {
+/**
+ * 한 턴의 서버 판정(ADR-0002 순서 1→6). cls 는 분석 챗봇 결과(분류 기준이 없으면 null). 입력 state 를 바꾸지 않는다.
+ * analysisHelp(#156) = 분석 출력의 help_request. 도움 요청 = 닫힌 목록 또는 이 값: 목록의 참을 뒤집지 못한다.
+ */
+export function judgeTurn(text: string, lang: Lang, cls: Classification | null, lines: StudentLines, prev: SessionState, analysisHelp = false): Judgement {
   const t = text.trim();
   if (isEndSession(t)) return { kind: 'end' };
   const state: SessionState = { ...prev, mis: [...prev.mis], counts: { ...prev.counts } };
   if (cls) state.counts[cls.leverage] = (state.counts[cls.leverage] ?? 0) + 1;
-  if (isHelpRequest(t, lang)) return { kind: 'help', state };
+  if (isHelpRequest(t, lang) || analysisHelp) return { kind: 'help', state };
   if (state.goalReached) return { kind: 'turn', directive: null, trigger: null, state };
   if (cls?.leverage === LEVERAGE.takingOver) {
     const n = state.takeOverCount++;
