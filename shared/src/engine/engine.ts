@@ -55,30 +55,52 @@ export function isGreetingOnly(text: string, lang: Lang, name: string): boolean 
  * "도와"·"힌트"·"help"·"hint" 같은 낱말만 있는 말(학생에게 돕겠다·힌트를 주겠다는 말, 학생에게 묻는 말)은 보통 턴이다.
  * 시나리오 데이터가 아니라 서버 상수(ADR-0002): 실 모드·MOCK_LLM=1·클라이언트 목이 같은 판정을 쓴다. 닫힌 목록: 꼴마다 끝이 완결된 요청
  * 어미("주실 수 있나요", "물어보면 좋을까요")나 낱말 경계로 끝나고, 열린 어간("주시"→주시면, "물어보면"→물어보면 대답해)이나 잘린 낱말
- * ("question"→questionnaire)로 끝나지 않는다. 맨 "help"("please help", "help, please")는 발화 처음이나 .!?…+공백 뒤에서 시작해 .!?…·이모지·발화 끝에서
- * 끝나는 한 문장일 때만. ko 요청 어미 뒤에는 이모지가 바로 붙어도 된다(도와줘🙏).
+ * ("question"→questionnaire)로 끝나지 않는다. ko 는 꼴마다 완결 어미 뒤에 경계(KO_END)가 와야 한다: "물어볼지 모르겠으면", "좋을지 네가",
+ * "도와주세요라고" 같은 종속·인용 조각은 아니다. 맨 "help"("please help", "help, please")는 발화 처음이나 .!?…+공백 뒤에서 시작해
+ * .!?…(+공백·끝·이모지)나 발화 끝에서 끝나는 한 문장일 때만. 바로 이모지가 오면 그 이모지 묶음(공백 포함) 뒤가 발화 끝이나 .!?…(+공백·끝)일
+ * 때만이다(emojiRunEnds). "Please help 🙏 your friend" 는 아니다. ko 요청 어미 뒤에는 이모지가 바로 붙어도 된다(도와줘🙏).
  * lookbehind 없음(#135). 입력은 isGreetingOnly 와 같이 맞춘 뒤 본다(en 은 소문자·’→').
  * 요청 꼴 그대로 학생에게 하는 말("친구 좀 도와줘.", "Can you help me with the drawing?")은 정규식으로 가를 수 없어 도움 요청으로 남는다.
  */
-// 이모지의 첫 글자(u 플래그). 한 글자 lookahead 로만 쓴다: JavaScriptCore 는 u 플래그에서 아스트랄 문자 위의 반복(EMO+)을 되돌릴 때
-// 길이의 제곱 시간이 든다(20만 자에 3초, T155-I4 측정). 이모지는 문장 끝 표시일 뿐이라 첫 글자(그림 문자)만 보면 된다.
+// 이모지의 첫 글자(u 플래그). 정규식에서는 한 글자 lookahead 로만 쓴다: JavaScriptCore 는 u 플래그에서 아스트랄 문자 위의 반복(EMO+)을
+// 되돌릴 때 길이의 제곱 시간이 든다(20만 자에 3초, T155-I4 측정). 이모지 묶음은 emojiRunEnds 가 코드 포인트를 한 번 훑어 본다.
 const EMO = '\\p{Extended_Pictographic}';
 const KO_END = `(?=[\\s.!?,…~]|${EMO}|$)`;   // END.ko + 이모지: 인사 판정(END)은 그대로 둔다
 const KO_GIVE = '주(?:세요|십시오|시겠어요|시겠습니까|실 수 있(?:나요|을까요|어요|습니까))';   // 도와·힌트 뒤 존댓말 요청
-const KO_PLEASE = `부탁(?:해(?:요)?${KO_END}|드려요|드립니다|합니다)`;
-const KO_MUST = '(?:할까요|할지|하나요|해요|돼요|될까요)', KO_GOOD = '(?:좋을까요|좋을지|좋아요|될까요|돼요)';
+const KO_PLEASE = '부탁(?:해요|해|드려요|드립니다|합니다)';
+const KO_DUNNO = '모르겠(?:어요|습니다|어)';   // "…할지 모르겠어요": 할지·좋을지는 이 꼬리와 함께일 때만 요청이다
+const KO_MUST = `(?:할까요|하나요|해요|돼요|될까요|할지 ${KO_DUNNO})`, KO_GOOD = `(?:좋을까요|좋아요|될까요|돼요|좋을지 ${KO_DUNNO})`;
+const BARE_HELP = '(?:^|[.!?…] )(?:please )?help(?:,? please)?';
 const HELP_FORMS: Record<Lang, string[]> = {
-  ko: [`도와 ?${KO_GIVE}`, `도와 ?줘(?:요)?${KO_END}`,
-    `힌트 ?(?:좀 |(?:를|을)(?: 좀)? )?(?:${KO_GIVE}|${KO_PLEASE}|줘(?:요)?${KO_END}|줄래(?:요)?${KO_END})`,
-    `(?:어떻게|뭐라고) 물어(?:(?:봐야|야) ${KO_MUST}|보면 ${KO_GOOD}|볼까요|볼지 모르겠)`,
+  ko: [`도와 ?${KO_GIVE}`, '도와 ?줘(?:요)?',
+    `힌트 ?(?:좀 |(?:를|을)(?: 좀)? )?(?:${KO_GIVE}|${KO_PLEASE}|줘(?:요)?|줄래(?:요)?)`,
+    `(?:어떻게|뭐라고) 물어(?:(?:봐야|야) ${KO_MUST}|보면 ${KO_GOOD}|볼까요|볼지 ${KO_DUNNO})`,
     `어떤 질문을 (?:(?:해야|던져야) ${KO_MUST}|(?:하면|던지면) ${KO_GOOD}|할까요|던질까요)`,
-    `질문 추천(?: 좀)?(?: ${KO_PLEASE}| ?해 ?주세요| ?해 ?줘(?:요)?${KO_END})`],
-  en: [`(?:^|[.!?…] )(?:please )?help(?:,? please)?(?: ?[.!?…]+(?= |$| ?${EMO})| ?(?=${EMO})|$)`, '\\bhelp me(?: out| please| here)?(?: ?[.!?…]|$)', '\\bhelp me with\\b', '\\bi need (?:some |a little |your )?help\\b',
+    `질문 추천(?: 좀)?(?: ${KO_PLEASE}| ?해 ?주세요| ?해 ?줘(?:요)?)`].map(f => `(?:${f})${KO_END}`),
+  en: [`${BARE_HELP}(?: ?[.!?…]+(?= |$| ?${EMO})|$)`, '\\bhelp me(?: out| please| here)?(?: ?[.!?…]|$)', '\\bhelp me with\\b', '\\bi need (?:some |a little |your )?help\\b',
     '\\b(?:can|could|may) i (?:get|have) (?:a|another|some) hint\\b', '\\bgive me (?:a|another|some) hint\\b', "\\bi(?: need| want| would like|'d like) (?:a|another|some) hint\\b",
     '\\bwhat should i ask\\b(?! you\\b)', '\\bwhich question (?:should i|can i|could i|do i|would (?:work|be|help))\\b', '\\bsuggest a question\\b'],
 };
 const HELP_FORM_RE: Record<Lang, RegExp> = { ko: new RegExp(HELP_FORMS.ko.join('|'), 'u'), en: new RegExp(HELP_FORMS.en.join('|'), 'u') };
-export const isHelpRequest = (text: string, lang: Lang): boolean => HELP_FORM_RE[lang].test(normalize(text, lang));
+/** 맨 help 바로 뒤(공백 하나는 허용)에 이모지가 오는 자리. 맞을 때마다 emojiRunEnds 로 이모지 묶음 뒤를 본다. */
+const BARE_HELP_EMO_RE = new RegExp(`${BARE_HELP} ?(?=${EMO})`, 'gu');
+const PICTO = new RegExp(`^${EMO}$`, 'u');
+const emojiPart = (ch: string) => { const c = ch.codePointAt(0) ?? 0; return c === 0x200d || c === 0xfe0f || (c >= 0x1f3fb && c <= 0x1f3ff) || PICTO.test(ch); };
+/** i 부터 이모지·공백 묶음을 코드 포인트마다 한 번 훑고, 그 뒤가 발화 끝이거나 .!?… 묶음 + (공백|끝)이면 true. 반복 정규식을 쓰지 않는다(JSC). */
+function emojiRunEnds(t: string, i: number): boolean {
+  while (i < t.length) { const ch = String.fromCodePoint(t.codePointAt(i) ?? 0); if (ch !== ' ' && !emojiPart(ch)) break; i += ch.length; }
+  let j = i;
+  while (j < t.length && '.!?…'.includes(t[j])) j++;
+  return j === t.length || (j > i && t[j] === ' ');
+}
+export function isHelpRequest(text: string, lang: Lang): boolean {
+  const t = normalize(text, lang);
+  if (HELP_FORM_RE[lang].test(t)) return true;
+  if (lang !== 'en') return false;
+  // 맨 help 자리는 서로 겹치지 않고(.!?…+공백 뒤에서만 시작), 훑는 이모지 묶음도 자리마다 따로라 전체가 길이에 비례한다.
+  for (const m of t.matchAll(BARE_HELP_EMO_RE)) if (emojiRunEnds(t, m.index + m[0].length)) return true;
+  return false;
+}
 
 /** 목업 kwTest: 정규식으로 해석되지 않으면 부분 문자열. */
 export function kwTest(kw: string, m: string): boolean {
