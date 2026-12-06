@@ -127,3 +127,21 @@ test('AI settings: Gemini 4 list; a saved model that is not listed shows as Cust
   await expect(student.getByLabel('Custom')).toHaveValue('gemini-4-argon');
   await expect(student.getByRole('radiogroup', { name: 'Effort' }).getByRole('radio', { checked: true })).toHaveText('low');
 });
+
+// #136: the student and mentor bots wear human faces (🧒, 👩‍💼) like the scenarios and chats; analysis and drawing keep 📊 and 🎨.
+// Each icon is decorative (aria-hidden) and the card is still named by its title, in both languages.
+test('AI settings: each bot card shows its role icon, hidden from screen readers, and is named by its title (en, ko)', async ({ page }) => {
+  await page.goto('/admin/ai');
+  const expectIcons = async (names: string[]) => {
+    for (const [i, icon] of ['🧒', '👩‍💼', '📊', '🎨'].entries()) {
+      const card = page.getByRole('article', { name: names[i], exact: true });
+      await expect(card).toHaveCount(1);
+      const av = card.locator('.who .av');
+      await expect(av).toHaveText(icon);
+      await expect(av).toHaveAttribute('aria-hidden', 'true');
+    }
+  };
+  await expectIcons(['Student bot', 'Mentor bot', 'Analysis bot', 'Drawing bot']);
+  await page.getByRole('group', { name: 'Interface language' }).getByRole('button', { name: '한' }).click();
+  await expectIcons(['학생 챗봇', '멘토 챗봇', '분석 챗봇', '그림 챗봇']);
+});

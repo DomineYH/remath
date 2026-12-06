@@ -21,7 +21,7 @@ export type Role = keyof Settings;
 export const ROLES: Role[] = ['student', 'mentor', 'analysis', 'drawing'];
 const NAME = { student: 'roleStudent', mentor: 'roleMentor', analysis: 'roleAnalysis', drawing: 'roleDrawing' } as const;
 const DESC = { student: 'roleStudentD', mentor: 'roleMentorD', analysis: 'roleAnalysisD', drawing: 'roleDrawingD' } as const;
-const AVATAR = { student: '🦊', mentor: '🦉', analysis: '📊', drawing: '🎨' };
+const AVATAR = { student: '🧒', mentor: '👩‍💼', analysis: '📊', drawing: '🎨' };
 const CUSTOM = '__custom';
 
 /** 저장된 설정이 대화에 쓸 수 있는 상태인가(키가 있고 모델이 정해짐). */
