@@ -93,7 +93,7 @@
 /* modal (native <dialog>) */
 dialog.modal{background:var(--surface);color:var(--fg);border:1px solid var(--line);border-radius:20px;width:min(580px,calc(100% - 32px));max-height:calc(100% - 32px);overflow:auto;padding:26px;box-shadow:0 30px 80px -30px rgba(0,0,0,.45)}
 dialog.modal::backdrop{background:rgba(17,18,34,.45)}
-.modal h3{font-size:22px;margin-bottom:14px}
+.modal h3{font-size:22px;margin-bottom:14px;overflow-wrap:anywhere}
 .modal p{margin:0 0 10px;color:var(--fg-2)}
 .m-acts{display:flex;justify-content:flex-end;gap:8px;margin-top:18px;flex-wrap:wrap}
 
@@ -132,8 +132,8 @@ pre.prompt{font-family:var(--mono);font-size:12px;line-height:1.6;background:var
 @media (max-width:900px){.chat-grid{grid-template-columns:1fr}}
 .chat{background:var(--surface);border:1px solid var(--line);border-radius:var(--r);display:flex;flex-direction:column;min-height:580px;max-height:calc(100vh - 140px);overflow:hidden}
 .chat-h{display:flex;align-items:center;gap:12px;padding:14px 18px;border-bottom:1px solid var(--line);flex-wrap:wrap}
-.chat-h b{font-family:var(--display);font-size:18px;font-weight:600}
-.chat-h small{display:block;color:var(--fg-3);font-size:12.5px}
+.chat-h b{font-family:var(--display);font-size:18px;font-weight:600;overflow-wrap:anywhere}
+.chat-h small{display:block;color:var(--fg-3);font-size:12.5px;overflow-wrap:anywhere}
 .chat-h .tools{margin-left:auto;display:flex;gap:6px;align-items:center;flex-wrap:wrap}
 .toggle{display:inline-flex;align-items:center;gap:6px;font-size:12.5px;color:var(--fg-2)}
 .toggle input{width:auto}
@@ -221,9 +221,9 @@ pre.prompt{font-family:var(--mono);font-size:12px;line-height:1.6;background:var
 .pick{display:grid;grid-template-columns:repeat(auto-fill,minmax(260px,1fr));gap:16px}
 .pick button{text-align:left;background:var(--surface);border:1px solid var(--line);border-radius:var(--r);padding:24px;display:flex;flex-direction:column;gap:8px;color:var(--fg);min-width:0;font:inherit;cursor:pointer}
 .pick button:hover{border-color:var(--accent-line);box-shadow:0 6px 20px -12px rgba(59,63,216,.35)}
-.pick b{font-family:var(--display);font-size:19px;font-weight:600}
-.pick small{color:var(--fg-2);font-size:13.5px;line-height:1.5}
-.pick .tags{display:flex;gap:6px;flex-wrap:wrap;margin-top:4px}
+.pick b{font-family:var(--display);font-size:19px;font-weight:600;overflow-wrap:anywhere}
+.pick small{color:var(--fg-2);font-size:13.5px;line-height:1.5;overflow-wrap:anywhere}
+.pick .tags{display:flex;gap:6px;flex-wrap:wrap;margin-top:4px;overflow-wrap:anywhere}
 
 /* tables (I-45·I-53): scroll inside the wrapper only; .wide keeps the 7-column admin tables at 860px */
 .tbl-wrap{overflow-x:auto;background:var(--surface);border:1px solid var(--line);border-radius:var(--r)}
