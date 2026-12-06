@@ -123,7 +123,7 @@ dialog.modal::backdrop{background:rgba(17,18,34,.45)}
 .pill.pub{background:var(--teal-soft);color:var(--teal)}
 .pill.draft{background:var(--orange-soft);color:var(--orange)}
 .pill.lang{background:var(--accent-soft);color:var(--accent)}
-.access{font-size:13px;color:var(--fg-2);display:flex;gap:8px;align-items:baseline;flex-wrap:wrap}
+.access{font-size:13px;color:var(--fg-2);display:flex;gap:8px;align-items:baseline;flex-wrap:wrap;overflow-wrap:anywhere}
 .access .eyebrow{margin:0;font-size:11px;color:var(--accent)}
 .prompt-part h4{font-size:15px;margin:16px 0 8px}
 pre.prompt{font-family:var(--mono);font-size:12px;line-height:1.6;background:var(--bg);border:1px solid var(--line);border-radius:12px;padding:16px;overflow-x:auto;max-height:540px;white-space:pre-wrap;overflow-wrap:anywhere;margin:0}
