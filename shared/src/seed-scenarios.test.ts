@@ -90,3 +90,22 @@ describe('sample scenarios and presets: human-face emojis (#131)', () => {
     }
   });
 });
+
+// #164: the mentor gives the trigger-2 frames as they are, 1–3 frames and 1–3 sentences in all, so every frame is one sentence. A sentence
+// ends at . ! ? … followed by a space and more text; numbers such as 0.7 or 3/4 do not end one.
+describe('sample scenarios: trigger-2 question frames are one sentence each (#164)', () => {
+  const sentences = (line: string) => line.split(/(?<=[.!?…])\s+(?=\S)/).length;
+  for (const [slug, json] of SAMPLES) {
+    const s = ScenarioInput.parse(json);
+    for (const lang of ['ko', 'en'] as const) {
+      const frames = s.translations[lang].t2.split('\n');
+      it(`${slug} ${lang}: t2 has 3 frame lines`, () => {
+        expect(frames.map(f => f.trim()).filter(Boolean)).toHaveLength(3);
+        expect(frames).toHaveLength(3);
+      });
+      frames.forEach((f, i) => it(`${slug} ${lang}: t2 frame ${i + 1} is one sentence`, () => {
+        expect(sentences(f.trim()), f).toBe(1);
+      }));
+    }
+  }
+});
