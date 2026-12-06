@@ -217,7 +217,7 @@ export const dict = {
   aiEyebrow: { ko: 'Admin · AI 연결', en: 'Admin · AI connection' },
   aiTitle: { ko: 'AI 챗봇 설정', en: 'AI chatbot settings' },
   aiLead: { ko: '챗봇 4개(학생·멘토·분석·그림)에 API 키와 모델, effort를 지정합니다. 키를 넣으면 OpenAI·Anthropic·Gemini 중 어느 회사 키인지 자동으로 인식하고 그 회사의 모델과 effort 단계만 보여 줍니다. 네 챗봇은 각자 키를 쓰거나 다른 챗봇의 키를 함께 쓸 수 있습니다.', en: 'Set the API key, model and effort for the four chatbots: student, mentor, analysis and drawing. Paste a key and the page recognizes whether it is an OpenAI, Anthropic or Gemini key, then shows only that company’s models and effort levels. Each chatbot can use its own key or share another chatbot’s key.' },
-  aiNotice: { ko: '1단계 안내 · 키는 앞부분과 끝 4자리로 마스킹한 값만 보관하고 원문은 저장하지 않습니다. 실제 AI 호출은 없고 대화는 MOCK 엔진이 만듭니다.', en: 'Stage 1 note · Only a masked key (prefix and last 4 characters) is kept; the key itself is never stored. No real AI calls are made; conversations come from the MOCK engine.' },
+  aiNotice: { ko: '화면에는 키의 앞부분과 끝 4자리로 마스킹한 값만 보입니다. 키 원문은 응답·감사 기록·로그에 남지 않습니다.', en: 'The screen shows only a masked key (prefix and last 4 characters). The raw key never appears in responses, audit records or logs.' },
   roleStudentD: { ko: '가상 학생을 연기합니다. 대사가 짧아 빠른 모델과 낮은 effort면 충분합니다.', en: 'Plays the virtual student. Lines are short, so a fast model with low effort is enough.' },
   roleMentorD: { ko: '트리거 시점에 발문 코칭을 합니다. 중간 수준의 모델과 effort를 권장합니다.', en: 'Coaches questioning at trigger points. A mid-tier model and effort are recommended.' },
   roleAnalysisD: { ko: '발화를 분류하고 세션 종료 분석을 만듭니다. 판단이 중요해 높은 effort를 권장합니다.', en: 'Classifies turns and writes the end-of-session analysis. Judgment matters here, so higher effort is recommended.' },
@@ -300,7 +300,6 @@ export const dict = {
   roleAnalysis: { ko: '분석 챗봇', en: 'Analysis bot' },
   roleDrawing: { ko: '그림 챗봇', en: 'Drawing bot' },
   notSet: { ko: '미설정', en: 'Not set' },
-  mockReplies: { ko: '1단계 응답은 MOCK 엔진이 시나리오 대사로 만듭니다.', en: 'Stage 1 replies come from the MOCK engine and the scenario lines.' },
 } satisfies Record<string, Entry>;
 
 export type DictKey = keyof typeof dict;
