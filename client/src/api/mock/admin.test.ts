@@ -175,3 +175,31 @@ describeMock('A-8 audit rows for user.* and group.*', () => {
     for (const s of [PW, 'efgh5678', 'sha256$', 'updated_at']) expect(json).not.toContain(s);
   });
 });
+
+// #162 (R1 F1): the browser mock refuses a key in the model field like the server (the shared body schema), before any write:
+// the settings, the audit log and the stored JSON never hold the value, and the error does not echo it.
+describeMock('AI settings: no key in the model field (#162)', () => {
+  const ANT = 'sk-ant-api03-abcdefghijklmnopqrstuvwxyz0123WXYZ', OAI = 'sk-proj-abcdefghijklmnopqrstuv9876', GEM = 'AIzaSyabcdefghijklmnopqrstuvwxyz012345GGGG';
+  it('the submitted key as the model, or a key-shaped model, → 400 validation_failed and nothing is written', async () => {
+    const m = mockTarget(), { store } = m, { admin } = await setup(m);
+    await admin.updateAiRole('student', { key_source: 'own', api_key: ANT, model: 'claude-haiku-5-5', effort: null });
+    const before = await admin.getAiSettings(), audits = store.db.audit_log.length;
+    const cases: [S.AiRole, Parameters<typeof admin.updateAiRole>[1], string][] = [
+      ['analysis', { key_source: 'own', api_key: OAI, model: OAI, effort: null }, OAI],
+      ['analysis', { key_source: 'own', api_key: OAI, model: `gpt-6-luna ${OAI}`, effort: null }, OAI],
+      ['analysis', { key_source: 'own', model: GEM, effort: null }, GEM],
+      ['mentor', { key_source: 'student', model: ANT, effort: null }, ANT],
+    ];
+    for (const [role, body, value] of cases) {
+      const e = await rejects(admin.updateAiRole(role, body), 400, 'validation_failed');
+      expect(JSON.stringify(e.body)).not.toContain(value);
+    }
+    expect(await admin.getAiSettings()).toEqual(before);
+    expect(store.db.audit_log).toHaveLength(audits);
+    for (const value of [OAI, GEM]) expect(JSON.stringify(store.db)).not.toContain(value);
+  });
+  it('a custom model id with a key still saves', async () => {
+    const { admin } = await setup(mockTarget());
+    expect(await admin.updateAiRole('analysis', { key_source: 'own', api_key: OAI, model: 'gpt-custom-preview', effort: null })).toMatchObject({ provider: 'openai', model: 'gpt-custom-preview', key_masked: 'sk-proj-…9876' });
+  });
+});

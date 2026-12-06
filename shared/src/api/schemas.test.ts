@@ -1,5 +1,6 @@
 // Contract checks (prototype api-contract/check.ts 2–5) plus the ticket 14·15·18·19·20 additions.
 import { describe, expect, it } from 'vitest';
+import providers from '../../providers.json';
 import { ERROR_STATUS, ErrorCode } from './errors.ts';
 import { routes } from './routes.ts';
 import * as S from './schemas.ts';
@@ -187,5 +188,37 @@ describe('drawing preview body (#117)', () => {
     expect(S.DRAWING_DESCRIPTION_MAX).toBe(2000);
     expect(S.DrawingPreviewBody.safeParse({ description: ` ${'x'.repeat(2000)} `, lang: 'ko' }).success).toBe(true);
     expect(S.DrawingPreviewBody.safeParse({ description: 'x'.repeat(2001), lang: 'ko' }).success).toBe(false);
+  });
+});
+
+// #162 (R1 F1): the AI settings notice says the raw key never reaches responses, audit records or logs. A key pasted into the
+// model field would, so the body schema refuses it: a model holding the submitted key, or any key-shaped model (a key prefix).
+// The refusal is an issue on `model` that does not carry the value. Every listed model id and ordinary custom ids still pass.
+describe('AiRoleInput: the model is not a key (#162)', () => {
+  const KEYS = ['sk-ant-api03-abcdefghijklmnopqrstuvwxyz0123WXYZ', 'sk-proj-abcdefghijklmnopqrstuv9876', 'sk-plainopenai0000LAST',
+    'AIzaSyabcdefghijklmnopqrstuvwxyz012345GGGG', 'AQ.Ab' + 'cdefghijklmnopqrstuvwxyz0123456789ABCDEF' + 'wxyz'];
+  const refused = (body: Record<string, unknown>, value: string) => {
+    const r = S.AiRoleInput.safeParse(body);
+    expect(r.success, JSON.stringify(body)).toBe(false);
+    expect(r.error!.issues.map(i => i.path), JSON.stringify(body)).toEqual([['model']]);
+    expect(JSON.stringify(r.error!.issues)).not.toContain(value);
+  };
+  it('the submitted key pasted as the model, alone, padded or inside other text, is refused', () => {
+    for (const key of KEYS) for (const model of [key, ` ${key}\n`, `model-${key}`, `x${key}y`]) refused({ key_source: 'own', api_key: key, model, effort: null }, key);
+    refused({ key_source: 'own', api_key: `  ${KEYS[0]} `, model: `m/${KEYS[0]}`, effort: 'low' }, KEYS[0]!);
+  });
+  it('a key-shaped model is refused with no new key, with a different key, and when the key is shared', () => {
+    for (const key of KEYS) {
+      refused({ key_source: 'own', model: key, effort: null }, key);
+      refused({ key_source: 'own', model: ` ${key}`, effort: null }, key);
+      refused({ key_source: 'own', api_key: KEYS.find(k => k !== key), model: key, effort: null }, key);
+      refused({ key_source: 'student', model: key, effort: null }, key);
+    }
+  });
+  it('every model id in providers.json and ordinary custom ids pass, with or without a key', () => {
+    const listed = Object.values(providers).flatMap(p => p.models.map(m => m.id));
+    expect(listed.length).toBeGreaterThan(10);
+    for (const model of [...listed, 'gpt-custom-typo', 'o3-mini', 'claude-3-7-sonnet-latest', 'gemini-2.5-pro', 'models/gemini-4-neon', 'my-sk-model', 'x'])
+      for (const api_key of [undefined, ...KEYS]) expect(S.AiRoleInput.safeParse({ key_source: 'own', api_key, model, effort: null }).success, `${model} ${api_key}`).toBe(true);
   });
 });
