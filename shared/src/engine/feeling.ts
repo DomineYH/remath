@@ -13,10 +13,10 @@ const PRAISE_KEYWORD_RE: Record<Lang, RegExp> = {
   en: /\b(?:good job|great job|good work|good thinking|good idea|well done|great|nice(?! to (?:meet|see|talk)\b)|excellent|awesome)\b/gi,
 };
 
-/** 키워드 바로 앞이 부정이면 칭찬이 아니다. ko: 낱말 안(글자·숫자 뒤의 안은 아니다: 그동안, 제안, 2안). en: not·never·~n't 사이에 so·that·very·too·really·a·an 허용. */
+/** 키워드 바로 앞이 부정이면 칭찬이 아니다. ko: 낱말 안(글자·숫자 뒤의 안은 아니다: 그동안, 제안, 2안). en: not·never·~n't 사이에 so·that·very·too·really·a·an 과 look(ing)·seem(ing)·sound(ing)·like·be·to 허용(looks·looked 같은 굴절형은 아니다: never looked so great 는 칭찬). */
 const NEGATION_BEFORE_RE: Record<Lang, RegExp> = {
   ko: /(?:^|[^\p{L}\p{M}\p{N}])안 ?$/u,
-  en: /(?:\b(?:not|never)|n['’]t)(?:\s+(?:so|that|very|too|really|a|an))*\s+$/i,
+  en: /(?:\b(?:not|never)|n['’]t)(?:\s+(?:so|that|very|too|really|a|an|look(?:ing)?|seem(?:ing)?|sound(?:ing)?|like|be|to))*\s+$/i,
 };
 
 /** 부정은 키워드가 맞은 자리에서만 본다: 부정 낱말이 키워드 앞 64자 안에서 시작해야 한다. 이 한도 덕에 긴 발화에서도 판정이 글 길이에 비례한다
