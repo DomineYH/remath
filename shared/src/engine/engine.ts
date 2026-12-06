@@ -60,7 +60,9 @@ export function isGreetingOnly(text: string, lang: Lang, name: string): boolean 
  * lookbehind 없음(#135). 입력은 isGreetingOnly 와 같이 맞춘 뒤 본다(en 은 소문자·’→').
  * 요청 꼴 그대로 학생에게 하는 말("친구 좀 도와줘.", "Can you help me with the drawing?")은 정규식으로 가를 수 없어 도움 요청으로 남는다.
  */
-const EMO = '[\\p{Extended_Pictographic}\\u{1F3FB}-\\u{1F3FF}\\uFE0F\\u200D]';   // 이모지(피부색·변형 선택자·ZWJ 포함), u 플래그
+// 이모지의 첫 글자(u 플래그). 한 글자 lookahead 로만 쓴다: JavaScriptCore 는 u 플래그에서 아스트랄 문자 위의 반복(EMO+)을 되돌릴 때
+// 길이의 제곱 시간이 든다(20만 자에 3초, T155-I4 측정). 이모지는 문장 끝 표시일 뿐이라 첫 글자(그림 문자)만 보면 된다.
+const EMO = '\\p{Extended_Pictographic}';
 const KO_END = `(?=[\\s.!?,…~]|${EMO}|$)`;   // END.ko + 이모지: 인사 판정(END)은 그대로 둔다
 const KO_GIVE = '주(?:세요|십시오|시겠어요|시겠습니까|실 수 있(?:나요|을까요|어요|습니까))';   // 도와·힌트 뒤 존댓말 요청
 const KO_PLEASE = `부탁(?:해(?:요)?${KO_END}|드려요|드립니다|합니다)`;
@@ -71,7 +73,7 @@ const HELP_FORMS: Record<Lang, string[]> = {
     `(?:어떻게|뭐라고) 물어(?:(?:봐야|야) ${KO_MUST}|보면 ${KO_GOOD}|볼까요|볼지 모르겠)`,
     `어떤 질문을 (?:(?:해야|던져야) ${KO_MUST}|(?:하면|던지면) ${KO_GOOD}|할까요|던질까요)`,
     `질문 추천(?: 좀)?(?: ${KO_PLEASE}| ?해 ?주세요| ?해 ?줘(?:요)?${KO_END})`],
-  en: [`(?:^|[.!?…] )(?:please )?help(?:,? please)?(?:(?: ?[.!?…]+(?: ?${EMO}+)?| ?${EMO}+)(?: |$)|$)`, '\\bhelp me(?: out| please| here)?(?: ?[.!?…]|$)', '\\bhelp me with\\b', '\\bi need (?:some |a little |your )?help\\b',
+  en: [`(?:^|[.!?…] )(?:please )?help(?:,? please)?(?: ?[.!?…]+(?= |$| ?${EMO})| ?(?=${EMO})|$)`, '\\bhelp me(?: out| please| here)?(?: ?[.!?…]|$)', '\\bhelp me with\\b', '\\bi need (?:some |a little |your )?help\\b',
     '\\b(?:can|could|may) i (?:get|have) (?:a|another|some) hint\\b', '\\bgive me (?:a|another|some) hint\\b', "\\bi(?: need| want| would like|'d like) (?:a|another|some) hint\\b",
     '\\bwhat should i ask\\b(?! you\\b)', '\\bwhich question (?:should i|can i|could i|do i|would (?:work|be|help))\\b', '\\bsuggest a question\\b'],
 };
