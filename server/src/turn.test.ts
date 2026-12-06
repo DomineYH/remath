@@ -932,9 +932,10 @@ describe('withTurn live mode: a provider-blocked or empty utterance fails the tu
   });
   it('the failure logs carry role, provider, model and fixed values only: no utterance, provider text, refusal or key', async () => {
     const dumps: string[] = [];
-    for (const [body, ai] of [[PARTIAL_SAFETY, rows()], [OPENAI_REFUSAL, rows({ mentor: 'openai' })]] as const) {
+    // 학생(Gemini) 안전 정지 뒤 잘린 글, 멘토(OpenAI) 거절 글
+    for (const [body, ai, text] of [[PARTIAL_SAFETY, rows(), HARMFUL], [OPENAI_REFUSAL, rows({ mentor: 'openai' }), '힌트 좀 줄래? ' + HARMFUL]] as const) {
       const { turn, logged } = setup([body], ai);
-      await turn(ai === rows() ? HARMFUL : '힌트 좀 줄래? ' + HARMFUL);
+      expect((await turn(text)).at(-1)).toEqual(rejected);
       expect(logged.filter(l => l[0] === 'error').map(l => l.slice(1))).toEqual([[{ provider: expect.any(String), code: 'provider_rejected', status: undefined, kind: undefined }, 'turn failed']]);
       expect(logged.find(l => l[2] === 'llm call')?.[1]).toMatchObject({ role: expect.any(String), provider: expect.any(String), model: expect.any(String), stop: 'other' });
       dumps.push(JSON.stringify(logged));

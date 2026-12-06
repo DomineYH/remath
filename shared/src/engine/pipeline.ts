@@ -49,11 +49,17 @@ export function mentorMessage(lang: Lang, trigger: Trigger, history: Turn[], tex
 
 const call = (b: BotCfg) => ({ model: b.model, ...b.effort ? { effort: b.effort } : {} });
 
-/** ADR-0004: 델타마다 지금까지의 전체를 final:false 로, 스트림이 끝나면 전체를 final:true 로 한 번. */
+/**
+ * ADR-0004: 델타마다 지금까지의 전체를 final:false 로, 스트림이 끝나면 전체를 final:true 로 한 번.
+ * #157: 공급자가 정상('end')이나 길이 상한('length')으로 끝냈고 공백 아닌 글자가 있을 때만 발화다. 막힌 종료('other': 안전 정지·거절·필터·프롬프트 차단)는
+ * 글이 조금 나왔어도 거절(재시도 불가), 빈 글·공백뿐은 공급자 불가(재시도 가능). 둘 다 final:true 없이 던져 턴 실패로 끝난다(기록 없음).
+ */
 async function* speak<T extends 'student' | 'mentor'>(type: T, bot: BotCfg, stream: AsyncIterable<StreamEvent>) {
-  let text = '', done = false;
-  for await (const ev of stream) { if (ev.type === 'delta') yield { type, text: text += ev.text, final: false }; else done = true; }
-  if (!done) throw new AdapterError(bot.provider.id, 'no_done', 'stream ended without done event');
+  let text = '', stop: Extract<StreamEvent, { type: 'done' }>['stopReason'] | undefined;
+  for await (const ev of stream) { if (ev.type === 'delta') yield { type, text: text += ev.text, final: false }; else stop = ev.stopReason; }
+  if (!stop) throw new AdapterError(bot.provider.id, 'no_done', 'stream ended without done event');
+  if (stop === 'other') throw new AdapterError(bot.provider.id, 'provider_rejected', `${type} call blocked by the provider`);
+  if (!text.trim()) throw new AdapterError(bot.provider.id, 'provider_unavailable', `${type} call ended without text`, { retryable: true });
   yield { type, text, final: true };
 }
 
