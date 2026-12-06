@@ -2,6 +2,7 @@
 // (name, grade line, description, group tag), the chat header (name and description column, clear of the tools / ⋯ button)
 // and modal titles (prompt view, transcript view, group edit, group delete). Names that fit stay on one line; nothing is cut.
 // Scenario name, grade and description are replaced in the page (no length limit); group names are saved for real (≤40).
+// #150: the admin scenario card's group line wraps a group name wider than the line inside the card padding.
 import { expect, test, type Page } from '@playwright/test';
 import { apart, chatHead, docFits, inside, install, modalTitle, pickCard, TOL, type Box } from './text-in-box';
 
@@ -42,16 +43,40 @@ async function setup(page: Page) {
   await add.getByLabel('Confirm password').fill(PW);
   await add.getByRole('button', { name: 'Add' }).click();
   await expect(add).toBeHidden();
-  await page.goto('/admin/groups');
-  for (const [name, ticks] of [[W40, [NICK, '🧑 가브리엘']], [G40, []]] as const) {
-    await page.getByRole('button', { name: '＋ New group' }).click();
-    const dialog = page.getByRole('dialog');
-    await dialog.getByLabel('Group name').fill(name);
-    for (const label of ticks) await dialog.getByRole('checkbox', { name: label }).check();
-    await dialog.getByRole('button', { name: 'Save' }).click();
-    await expect(dialog).toBeHidden();
-  }
+  for (const [name, ticks] of [[W40, [NICK, '🧑 가브리엘']], [G40, []]] as const) await group(page, name, ticks);
 }
+
+/** Admin groups page: save a new group named `name` (or, with `edit`, the existing one) with these boxes ticked
+ *  (`'all'`: every user and scenario). */
+async function group(page: Page, name: string, ticks: readonly (string | RegExp)[] | 'all', edit = false) {
+  await page.goto('/admin/groups');
+  await lang(page, 'en');
+  if (edit) await page.locator('.card').filter({ hasText: name }).getByRole('button', { name: 'Edit' }).click();
+  else await page.getByRole('button', { name: '＋ New group' }).click();
+  const dialog = page.getByRole('dialog');
+  if (!edit) await dialog.getByLabel('Group name').fill(name);
+  if (ticks === 'all') for (const box of await dialog.getByRole('checkbox').all()) await box.check();
+  else for (const label of ticks) await dialog.getByRole('checkbox', { name: label }).check();
+  await dialog.getByRole('button', { name: 'Save' }).click();
+  await expect(dialog).toBeHidden();
+}
+
+/** Every card on the admin scenario list: its name, border box, content box, the group line's label and its group text. */
+const accessLines = (page: Page) => page.evaluate(async () => {
+  await window.t146settle();
+  const r = (e: Element) => (({ left, right, top, bottom }) => ({ left, right, top, bottom }))(e.getBoundingClientRect());
+  return [...document.querySelectorAll('.cards .card')].map(card => {
+    const line = card.querySelector('.access')!, node = [...line.childNodes].find(n => n.nodeType === Node.TEXT_NODE);
+    const range = document.createRange();
+    if (node) range.selectNodeContents(node);
+    const rects = node ? [...range.getClientRects()].filter(x => x.width > 0).map(x => ({ left: x.left, right: x.right, top: x.top, bottom: x.bottom })) : [];
+    return {
+      name: card.querySelector('h3')!.textContent ?? '', card: r(card), content: window.t146content(card),
+      label: line.querySelector('.eyebrow') ? r(line.querySelector('.eyebrow')!) : null,
+      text: { text: node?.textContent ?? '', lines: new Set(rects.map(x => Math.round(x.top))).size, rects },
+    };
+  });
+});
 
 async function teacher(page: Page) {
   await page.goto('/');
@@ -158,6 +183,8 @@ for (const width of [400, 1280]) {
         await page.getByRole('article').filter({ has: page.getByRole('heading', { name: '가브리엘' }) }).getByRole('button', { name: /^(View prompt|프롬프트 보기)$/ }).click();
         await page.locator('dialog[open].modal h3').evaluate((e, long) => { e.textContent = e.textContent!.replace('가브리엘', long); }, LONG);
         await expect(page.locator('dialog[open].modal h3')).toContainText(LONG);
+        // the scenario list behind it no longer overflows from the W×40 group line (#150)
+        await docFits(page, `scenario list behind the prompt view ${width}px ${l}`);
         await check(`prompt view ${width}px ${l}`, LONG);
         await page.goto('/admin/groups');
         await lang(page, l);
@@ -177,6 +204,54 @@ for (const width of [400, 1280]) {
       await page.getByRole('table').getByRole('button', { name: /^View · / }).first().click();
       await page.locator('dialog[open].modal h3').evaluate((e, long) => { e.textContent = long; }, LONG);
       await check(`transcript view ${width}px en`, LONG);
+    });
+
+    test('scenario card group line: a group name wider than the line wraps inside the card, one that fits stays beside the label (#150)', async ({ page }) => {
+      await setup(page);
+      const list = async (l: 'en' | 'ko') => {
+        await page.goto('/admin/scenarios');
+        await lang(page, l);
+        await expect(page.locator('.cards .card .access')).toHaveCount(5);
+        return accessLines(page);
+      };
+      const named = (cards: Awaited<ReturnType<typeof accessLines>>, name: string) => cards.find(c => c.name === name)!;
+      // the W×40 group alone (saved with 가브리엘): 2+ lines inside the card padding, no document scroll
+      for (const l of ['en', 'ko'] as const) {
+        const at = `scenario list ${width}px ${l}`, g = named(await list(l), '가브리엘');
+        expect(g.text.text, `${at}: 가브리엘 group text`).toBe(W40);
+        inside(g.text, g.content, `${at}: W×40 group name`);
+        expect.soft(g.text.lines, `${at}: W×40 group name lines`).toBeGreaterThanOrEqual(2);
+        await docFits(page, at);
+      }
+      // a 40-char unbroken name that fits the line (G40 alone, on Noah) stays on one line beside the label
+      await group(page, G40, [/ Noah$/], true);
+      for (const l of ['en', 'ko'] as const) {
+        const at = `scenario list ${width}px ${l}`, n = named(await list(l), 'Noah');
+        expect(n.text.text, `${at}: Noah group text`).toBe(G40);
+        inside(n.text, n.content, `${at}: 40-char group name that fits`);
+        expect.soft(n.text.lines, `${at}: 40-char group name that fits, lines`).toBe(1);
+        expect.soft(n.text.rects[0].top < n.label!.bottom && n.text.rects[0].bottom > n.label!.top, `${at}: 40-char group name on the label's row`).toBe(true);
+      }
+      // several groups on one card, one of them W×40: every line inside the card padding
+      for (const name of ['A', 'B']) await group(page, name, ['🧑 가브리엘']);
+      await group(page, G40, ['🧑 가브리엘'], true);
+      for (const l of ['en', 'ko'] as const) {
+        const at = `scenario list ${width}px ${l} 4 groups`, g = named(await list(l), '가브리엘');
+        expect(g.text.text.split(', ').sort(), `${at}: 가브리엘 group text`).toEqual(['A', 'B', G40, W40].sort());
+        inside(g.text, g.content, `${at}: group names`);
+        await docFits(page, at);
+      }
+      // W×40 on every scenario: each group line inside its own card, clear of every other card, no document scroll
+      await group(page, W40, 'all', true);
+      for (const l of ['en', 'ko'] as const) {
+        const at = `scenario list ${width}px ${l} W×40 everywhere`, cards = await list(l);
+        for (const c of cards) {
+          expect.soft(c.text.text, `${at}: ${c.name} group text`).toContain(W40);
+          inside(c.text, c.content, `${at}: ${c.name} group names`);
+          for (const o of cards) if (o !== c) for (const r of c.text.rects) expect.soft(apart(r, o.card), `${at}: ${c.name} group line clear of the ${o.name} card`).toBe(true);
+        }
+        await docFits(page, at);
+      }
     });
   });
 }
