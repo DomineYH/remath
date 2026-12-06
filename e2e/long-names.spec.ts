@@ -3,6 +3,7 @@
 // and modal titles (prompt view, transcript view, group edit, group delete). Names that fit stay on one line; nothing is cut.
 // Scenario name, grade and description are replaced in the page (no length limit); group names are saved for real (≤40).
 import { expect, test, type Page } from '@playwright/test';
+import { apart, chatHead, docFits, inside, install, modalTitle, pickCard, TOL, type Box } from './text-in-box';
 
 // as in smoke-400: headless Chromium hides scrollbars; drop that flag so a long screen gets a classic scrollbar
 test.use({ launchOptions: { ignoreDefaultArgs: ['--hide-scrollbars'] } });
@@ -13,11 +14,6 @@ const LONG = 'Supercalifragilisticexpialidocious_scenario_name';
 const FITS = 'Gabriel_fraction_div';
 const W40 = 'W'.repeat(40);
 const G40 = 'Supercalifragilisticexpialidocious_group';
-/** sub-pixel tolerance for text and box edges */
-const TOL = 0.5;
-
-type Box = { left: number; right: number; top: number; bottom: number };
-type Glyphs = { lines: number; rects: Box[] };
 
 async function lang(page: Page, to: 'en' | 'ko') {
   const button = page.getByRole('group', { name: /^(Interface language|화면 언어)$/ }).getByRole('button', { name: to === 'en' ? 'EN' : '한' });
@@ -28,44 +24,6 @@ async function lang(page: Page, to: 'en' | 'ko') {
 /** Replace the text of every element matching `sel` (the page only; nothing is saved). */
 async function put(page: Page, sel: string, text: string) {
   await page.locator(sel).evaluateAll((es, text) => es.forEach(e => { e.textContent = text; }), text);
-}
-
-/** Every glyph box of `text` lies inside `box` (with sub-pixel tolerance). */
-function inside(text: Glyphs, box: Box, where: string) {
-  expect.soft(text.rects.length, `${where}: text has boxes`).toBeGreaterThan(0);
-  expect.soft(Math.min(...text.rects.map(r => r.left)), `${where}: left edge`).toBeGreaterThanOrEqual(box.left - TOL);
-  expect.soft(Math.max(...text.rects.map(r => r.right)), `${where}: right edge`).toBeLessThanOrEqual(box.right + TOL);
-}
-
-function apart(a: Box, b: Box) {
-  return a.right <= b.left + TOL || b.right <= a.left + TOL || a.bottom <= b.top + TOL || b.bottom <= a.top + TOL;
-}
-
-/** Browser-side helpers, installed once per page: the line boxes of an element's text and its content box. */
-async function install(page: Page) {
-  await page.addInitScript(() => {
-    const box = (r: DOMRect) => ({ left: r.left, right: r.right, top: r.top, bottom: r.bottom });
-    Object.assign(window, {
-      t146text(e: Element) {
-        const range = document.createRange();
-        range.selectNodeContents(e);
-        const rects = [...range.getClientRects()].filter(r => r.width > 0).map(box);
-        return { lines: new Set(rects.map(r => Math.round(r.top))).size, rects };
-      },
-      t146content(e: Element) {
-        const r = e.getBoundingClientRect(), cs = getComputedStyle(e), px = (v: string) => parseFloat(v);
-        return { left: r.left + px(cs.borderLeftWidth) + px(cs.paddingLeft), right: r.right - px(cs.borderRightWidth) - px(cs.paddingRight), top: r.top, bottom: r.bottom };
-      },
-    });
-  });
-}
-declare global {
-  interface Window { t146text(e: Element): Glyphs; t146content(e: Element): Box }
-}
-
-async function docFits(page: Page, where: string) {
-  const d = await page.evaluate(() => ({ sw: document.documentElement.scrollWidth, cw: document.documentElement.clientWidth }));
-  expect.soft(d.sw, `${where}: document scrollWidth vs clientWidth`).toBeLessThanOrEqual(d.cw);
 }
 
 /** Admin: a teacher, a saved W×40 group giving it Gabriel, and a saved 40-char unbroken group. */
@@ -104,31 +62,6 @@ async function teacher(page: Page) {
   await expect(page).toHaveURL('/practice');
 }
 
-const pickCard = (page: Page) => page.evaluate(() => {
-  const card = document.querySelector('.pick button')!, [grade, desc] = card.querySelectorAll(':scope > small');
-  return {
-    card: window.t146content(card),
-    name: window.t146text(card.querySelector(':scope > b')!), grade: window.t146text(grade), desc: window.t146text(desc),
-    pills: [...card.querySelectorAll('.tags .pill')].map(p => ({ text: p.textContent ?? '', box: (({ left, right, top, bottom }) => ({ left, right, top, bottom }))(p.getBoundingClientRect()) })),
-  };
-});
-
-const chatHead = (page: Page) => page.evaluate(() => {
-  const h = document.querySelector('.chat-h')!, col = h.querySelector(':scope > div:nth-child(2)')!, chat = document.querySelector('.chat')!;
-  const tools = [...h.querySelectorAll(':scope > .tools, :scope > .more')].find(e => getComputedStyle(e).display !== 'none')!;
-  const r = (e: Element) => (({ left, right, top, bottom }) => ({ left, right, top, bottom }))(e.getBoundingClientRect());
-  return {
-    col: r(col), tools: r(tools), av: r(h.querySelector(':scope > .av')!),
-    name: window.t146text(col.querySelector('b')!), desc: window.t146text(col.querySelector('small')!),
-    chat: { sw: chat.scrollWidth, cw: chat.clientWidth },
-  };
-});
-
-const modalTitle = (page: Page) => page.evaluate(() => {
-  const d = document.querySelector('dialog[open].modal')!;
-  return { title: window.t146text(d.querySelector('h3')!), box: window.t146content(d), sw: d.scrollWidth, cw: d.clientWidth };
-});
-
 for (const width of [400, 1280]) {
   test.describe(`${width}px`, () => {
     test.use({ viewport: { width, height: 800 } });
@@ -146,10 +79,13 @@ for (const width of [400, 1280]) {
         // the seed name and a 20-char Latin name fit the card on one line and stay there
         expect.soft((await pickCard(page)).name.lines, `${at}: seed name lines`).toBe(1);
         await put(page, '.pick button > b', FITS);
-        expect.soft((await pickCard(page)).name.lines, `${at}: 20-char name lines`).toBe(1);
+        const fits = await pickCard(page);
+        expect(fits.name.text, `${at}: 20-char name text`).toBe(FITS);
+        expect.soft(fits.name.lines, `${at}: 20-char name lines`).toBe(1);
         await put(page, '.pick button > b', LONG);
         await put(page, '.pick button > small', LONG);
         const m = await pickCard(page);
+        expect([m.name.text, m.grade.text, m.desc.text], `${at}: name, grade and description text`).toEqual([LONG, LONG, LONG]);
         inside(m.name, m.card, `${at}: 48-char name`);
         expect.soft(m.name.lines, `${at}: 48-char name lines`).toBeGreaterThanOrEqual(2);
         inside(m.grade, m.card, `${at}: 48-char grade line`);
@@ -170,10 +106,13 @@ for (const width of [400, 1280]) {
         await page.evaluate(() => document.fonts.ready);
         expect.soft((await chatHead(page)).name.lines, `${at}: seed name lines`).toBe(1);
         await put(page, '.chat-h b', FITS);
-        expect.soft((await chatHead(page)).name.lines, `${at}: 20-char name lines`).toBe(1);
+        const fits = await chatHead(page);
+        expect(fits.name.text, `${at}: 20-char name text`).toBe(FITS);
+        expect.soft(fits.name.lines, `${at}: 20-char name lines`).toBe(1);
         await put(page, '.chat-h b', LONG);
         await put(page, '.chat-h small', LONG);
         const m = await chatHead(page);
+        expect([m.name.text, m.desc.text], `${at}: name and description text`).toEqual([LONG, LONG]);
         inside(m.name, m.col, `${at}: 48-char name in its column`);
         inside(m.desc, m.col, `${at}: 48-char description in its column`);
         expect.soft(apart(m.col, m.tools), `${at}: column clear of the tools`).toBe(true);
@@ -183,6 +122,7 @@ for (const width of [400, 1280]) {
         expect.soft(Math.abs(mid(m.tools) - mid(m.av)), `${at}: tools on the avatar's row`).toBeLessThan((m.av.bottom - m.av.top) / 2);
         expect.soft(m.chat.sw, `${at}: chat box scrollWidth vs clientWidth`).toBeLessThanOrEqual(m.chat.cw);
         if (width === 1280) expect.soft(m.name.lines, `${at}: 48-char name lines`).toBe(2);
+        else expect.soft(m.name.lines, `${at}: 48-char name lines`).toBeGreaterThanOrEqual(2);
         await docFits(page, at);
       };
       for (const l of ['en', 'ko'] as const) {
@@ -203,9 +143,10 @@ for (const width of [400, 1280]) {
 
     test('modal titles wrap inside the modal: prompt view, group edit and delete, transcript view', async ({ page }) => {
       await setup(page);
-      const check = async (at: string) => {
+      const check = async (at: string, name: string) => {
         await expect(page.locator('dialog[open].modal h3')).toBeVisible();
         const m = await modalTitle(page);
+        expect(m.title.text, `${at}: title text`).toContain(name);
         inside(m.title, m.box, `${at}: title`);
         expect.soft(m.sw, `${at}: modal scrollWidth vs clientWidth`).toBeLessThanOrEqual(m.cw);
         await page.keyboard.press('Escape');
@@ -217,7 +158,7 @@ for (const width of [400, 1280]) {
         await page.getByRole('article').filter({ has: page.getByRole('heading', { name: '가브리엘' }) }).getByRole('button', { name: /^(View prompt|프롬프트 보기)$/ }).click();
         await page.locator('dialog[open].modal h3').evaluate((e, long) => { e.textContent = e.textContent!.replace('가브리엘', long); }, LONG);
         await expect(page.locator('dialog[open].modal h3')).toContainText(LONG);
-        await check(`prompt view ${width}px ${l}`);
+        await check(`prompt view ${width}px ${l}`, LONG);
         await page.goto('/admin/groups');
         await lang(page, l);
         for (const g of [W40, G40]) {
@@ -225,7 +166,7 @@ for (const width of [400, 1280]) {
           for (const action of [/^(Edit|편집)$/, /^(Delete|삭제)$/]) {
             await card.getByRole('button', { name: action }).click();
             await expect(page.locator('dialog[open].modal h3')).toContainText(g);
-            await check(`group ${action.source.includes('Edit') ? 'edit' : 'delete'} ${g.slice(0, 6)}… ${width}px ${l}`);
+            await check(`group ${action.source.includes('Edit') ? 'edit' : 'delete'} ${g.slice(0, 6)}… ${width}px ${l}`, g);
           }
         }
       }
@@ -235,7 +176,7 @@ for (const width of [400, 1280]) {
       await page.goto('/practice/history');
       await page.getByRole('table').getByRole('button', { name: /^View · / }).first().click();
       await page.locator('dialog[open].modal h3').evaluate((e, long) => { e.textContent = long; }, LONG);
-      await check(`transcript view ${width}px en`);
+      await check(`transcript view ${width}px en`, LONG);
     });
   });
 }
