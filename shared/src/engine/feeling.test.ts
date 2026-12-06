@@ -243,6 +243,8 @@ describe("feelingFor en exclamation opening with n't that (#152)", () => {
     ["en Wasn't that great, try again. → 😐", en("Wasn't that great, try again.", { leverage: 'Other' }), '😐'],
     ["en Doesn't that look great?! → 🤔", en("Doesn't that look great?!", { leverage: LEVERAGE.extending }), '🤔'],
     ["en Isn't that great? → 😐", en("Isn't that great?"), '😐'],
+    // only the opening n't is set aside: another negation in the clause still counts
+    ["en Isn't that not great! → 🤔", en("Isn't that not great!", { leverage: LEVERAGE.eliciting }), '🤔'],
   ];
   for (const [name, input, want] of cases) it(name, () => expect(feelingFor(input)).toBe(want));
 });

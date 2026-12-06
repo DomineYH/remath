@@ -21,18 +21,30 @@ const NEGATION_BEFORE_RE: Record<Lang, RegExp> = {
 
 /** 부정은 키워드가 맞은 자리에서만 본다: 부정 낱말이 키워드 앞 64자 안에서 시작해야 한다. 이 한도 덕에 긴 발화에서도 판정이 글 길이에 비례한다
  * (가변 길이 lookbehind 는 JavaScriptCore 에서 제곱으로 느려진다). 그 앞 한 글자는 낱말 경계로만 본다: Whenever 의 never, knot 의 not 은 부정이 아니다.
- * 끝에 붙는 부정은 한 자리에서만 시작할 수 있어(사이 낱말에 부정이 없다) 맞은 자리만 보면 된다. */
+ * 끝에 붙는 부정은 한 자리에서만 시작할 수 있어(사이 낱말에 부정이 없다) 맞은 자리만 보면 된다.
+ * en 예외: 절이 조동사+n't 다음 that 으로 시작하고 ! 로 끝나면(Doesn't that look great!) 그 문두의 n't 만 세지 않는다(Isn't that not great! 은 부정). */
 const NEGATION_WINDOW = 64;
 
-function negatedAt(clause: string, index: number, lang: Lang): boolean {
-  const start = Math.max(0, index - NEGATION_WINDOW - 1);
+/** 절 첫머리의 조동사+n't, 다음 낱말 that. 절 시작에 고정해 절마다 한 번만 본다. */
+const EXCLAMATION_OPENING_RE = /^\s*(?:is|are|was|were|do|does|did|wo|would|ca|could|should|has|have|had)n['’]t(?=\s+that\b)/i;
+
+/** floor 앞(문두 예외의 n't)에서는 부정을 찾지 않는다. */
+function negatedAt(clause: string, index: number, lang: Lang, floor: number): boolean {
+  const start = Math.max(floor, index - NEGATION_WINDOW - 1);
   const m = NEGATION_BEFORE_RE[lang].exec(clause.slice(start, index));
   return m !== null && start + m.index >= index - NEGATION_WINDOW;
 }
 
 function hasPraiseKeyword(clause: string, lang: Lang): boolean {
-  for (const { index } of clause.matchAll(PRAISE_KEYWORD_RE[lang])) if (!negatedAt(clause, index, lang)) return true;
+  const floor = lang === 'en' ? exclamationOpeningEnd(clause) : 0;
+  for (const { index } of clause.matchAll(PRAISE_KEYWORD_RE[lang])) if (!negatedAt(clause, index, lang, floor)) return true;
   return false;
+}
+
+/** 문두 예외에 맞는 절이면 그 n't 의 끝 위치, 아니면 0. */
+function exclamationOpeningEnd(clause: string): number {
+  const m = EXCLAMATION_OPENING_RE.exec(clause);
+  return m !== null && clause.trimEnd().endsWith('!') ? m[0].length : 0;
 }
 
 /** 절은 `, . ! ? …` 뒤에 공백이나 글의 끝이 오면 끝난다(0.5, 3/4 는 나뉘지 않는다). 끝의 !·? 묶음에 ? 가 있는 절(좋아?, 좋아?!, 좋아!?!)의 키워드는 세지 않는다: "잘했어! 어떻게 생각했어?" 는 칭찬이다. */
