@@ -7,18 +7,45 @@ export type Feeling = '🤩' | '😕' | '😄' | '🤔' | '😐';
 /** text = 그 턴의 예비교사 발화, leverage = 그 발화의 분류, trigger = 그 턴의 멘토 트리거, name = 학생 이름(언어판). */
 export interface FeelingInput { text: string; leverage: string | null; trigger: Trigger | null; lang: Lang; name: string }
 
-/** 칭찬(HELP_RE 처럼 언어별 키워드). 작게 두고 테스트로 고정한다: "좋아하는", "nice to meet you" 는 칭찬이 아니다. */
-export const PRAISE_RE: Record<Lang, RegExp> = {
-  ko: /잘 ?했어|잘 ?했네|훌륭해|멋져|대단해|좋아(?!하)/,
-  en: /\b(?:good job|great job|well done|great|nice(?! to meet)|excellent|awesome)\b/i,
+/** 칭찬 키워드(HELP_RE 처럼 언어별). 작게 두고 테스트로 고정한다. "좋아하다", "좋아 보여", "nice to meet/see/talk" 는 칭찬이 아니다. */
+const PRAISE_KEYWORD_RE: Record<Lang, RegExp> = {
+  ko: /잘 ?(?:했|그렸|풀었)(?:어|네)|훌륭해|멋져|멋진|대단해|좋은 생각|좋아(?!하|해|했| 보)/g,
+  en: /\b(?:good job|great job|good work|good thinking|good idea|well done|great|nice(?! to (?:meet|see|talk)\b)|excellent|awesome)\b/gi,
 };
+
+/** 키워드 바로 앞이 부정이면 칭찬이 아니다. ko: 낱말 안(글자·숫자 뒤의 안은 아니다: 그동안, 제안, 2안). en: not·never·~n't 사이에 so·that·very·too·really·a·an 허용. */
+const NEGATION_BEFORE_RE: Record<Lang, RegExp> = {
+  ko: /(?:^|[^\p{L}\p{M}\p{N}])안 ?$/u,
+  en: /(?:\b(?:not|never)|n['’]t)(?:\s+(?:so|that|very|too|really|a|an))*\s+$/i,
+};
+
+/** 부정은 키워드가 맞은 자리에서만 본다: 부정 낱말이 키워드 앞 64자 안에서 시작해야 한다. 이 한도 덕에 긴 발화에서도 판정이 글 길이에 비례한다
+ * (가변 길이 lookbehind 는 JavaScriptCore 에서 제곱으로 느려진다). 그 앞 한 글자는 낱말 경계로만 본다: Whenever 의 never, knot 의 not 은 부정이 아니다.
+ * 끝에 붙는 부정은 한 자리에서만 시작할 수 있어(사이 낱말에 부정이 없다) 맞은 자리만 보면 된다. */
+const NEGATION_WINDOW = 64;
+
+function negatedAt(clause: string, index: number, lang: Lang): boolean {
+  const start = Math.max(0, index - NEGATION_WINDOW - 1);
+  const m = NEGATION_BEFORE_RE[lang].exec(clause.slice(start, index));
+  return m !== null && start + m.index >= index - NEGATION_WINDOW;
+}
+
+function hasPraiseKeyword(clause: string, lang: Lang): boolean {
+  for (const { index } of clause.matchAll(PRAISE_KEYWORD_RE[lang])) if (!negatedAt(clause, index, lang)) return true;
+  return false;
+}
+
+/** 절은 `, . ! ? …` 뒤에 공백이나 글의 끝이 오면 끝난다(0.5, 3/4 는 나뉘지 않는다). ? 로 끝나는 절의 키워드는 세지 않는다: "잘했어! 어떻게 생각했어?" 는 칭찬이다. */
+function isPraise(text: string, lang: Lang): boolean {
+  return text.split(/(?<=[,.!?…])\s+/).some(clause => !clause.trimEnd().endsWith('?') && hasPraiseKeyword(clause, lang));
+}
 
 /** 먼저 맞는 것: 도달 🤩 → Taking Over 😕 → (트리거 없는) 인사만 = 없음 → 칭찬 😄 → 도움 요청·끌어내기·확장 🤔 → 그 밖 😐. */
 export function feelingFor({ text, leverage, trigger, lang, name }: FeelingInput): Feeling | null {
   if (trigger === TRIGGER.goal) return '🤩';
   if (trigger === TRIGGER.takingOver) return '😕';
   if (trigger === null && isGreetingOnly(text, lang, name)) return null;
-  if (PRAISE_RE[lang].test(text)) return '😄';
+  if (isPraise(text, lang)) return '😄';
   if (trigger === TRIGGER.help || leverage === LEVERAGE.eliciting || leverage === LEVERAGE.extending) return '🤔';
   return '😐';
 }
