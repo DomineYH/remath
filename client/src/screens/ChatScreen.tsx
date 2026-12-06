@@ -5,7 +5,7 @@ import { useCallback, useEffect, useLayoutEffect, useRef, useState, useSyncExter
 import { useNavigate, useParams, useSearchParams } from 'react-router';
 import * as S from '@remath/shared';
 import type { DrawingSpec } from '@remath/shared';
-import { feelingFor, type Feeling } from '@remath/shared/engine';
+import { feelingFor, isEndSession, type Feeling } from '@remath/shared/engine';
 import type { z } from 'zod';
 import { ApiError, type AdminApi, type Api } from '../api/index.ts';
 import { adminApi, teacherApi } from '../apis.ts';
@@ -28,8 +28,8 @@ type AdminState = z.infer<typeof S.AdminState>;
 type Pub = z.infer<typeof S.ScenarioPublic>;
 /** 화면에 필요한 시나리오 열. 관리자는 내부 설정(패널용)도 받는다. */
 type View = Pick<Pub, 'name' | 'description' | 'problem' | 'situation' | 'student_solution' | 'student_prefix' | 'mentor_prefix' | 'classification'> & { lang: 'ko' | 'en'; internal?: z.infer<typeof S.Internal> };
-/** 지금 흐르는 한 턴(아직 기록 전): 낙관적 예비교사 말풍선 + 받은 이벤트. */
-interface Live { text: string; cls?: { leverage: string; object: string | null }; student?: string; drawing?: DrawingSpec; mentor?: string }
+/** 지금 흐르는 한 턴(아직 기록 전): 낙관적 예비교사 말풍선 + 받은 이벤트. trigger = 멘토 트리거를 받았다(멘토 대사 대기, #167). */
+interface Live { text: string; cls?: { leverage: string; object: string | null }; student?: string; drawing?: DrawingSpec; trigger?: number; mentor?: string }
 
 const FEEL_NAME = { '🤩': 'feelAha', '😕': 'feelConfused', '😄': 'feelPleased', '🤔': 'feelThinking', '😐': 'feelUnsure' } as const satisfies Record<Feeling, DictKey>;
 /**
@@ -62,7 +62,8 @@ export function ChatScreen({ isAdminTest }: { isAdminTest: boolean }) {
   const api: Api | AdminApi = isAdminTest ? adminApi : teacherApi;
   const { id: scenarioId = '' } = useParams(), [params, setParams] = useSearchParams(), [sid0] = useState(() => params.get('session'));
   const [detail, setDetail] = useState<Detail>(), [view, setView] = useState<View>(), [state, setState] = useState<AdminState>();
-  const [live, setLive] = useState<Live | null>(null), [busy, setBusy] = useState(false), [draft, setDraft] = useState('');
+  // busy: 'end' = 종료(버튼 또는 END SESSION)가 리포트를 기다린다, 'turn' = 그 밖의 턴(#167).
+  const [live, setLive] = useState<Live | null>(null), [busy, setBusy] = useState<false | 'turn' | 'end'>(false), [draft, setDraft] = useState('');
   const [err, setErr] = useState<((t: T) => string) | null>(null), [loadErr, setLoadErr] = useState<unknown>(), [showCls, setShowCls] = useState(false);
   const [activeElsewhere, setActiveElsewhere] = useState<string>();   // 진행 중 세션의 시나리오 id
   const inputRef = useRef<HTMLInputElement>(null), refocus = useRef(false);
@@ -110,13 +111,14 @@ export function ChatScreen({ isAdminTest }: { isAdminTest: boolean }) {
   async function send(text: string) {
     if (!detail || busy) return;
     const lastSeq = detail.turns.at(-1)?.seq ?? 0;
-    setErr(null); setDraft(''); setBusy(true); setLive({ text }); refocus.current = true;
+    setErr(null); setDraft(''); setBusy(isEndSession(text) ? 'end' : 'turn'); setLive({ text }); refocus.current = true;
     let done: Extract<z.infer<typeof S.AdminSseEvent>, { type: 'done' }> | undefined, failed = false;
     try {
       for await (const ev of api.sendTurn(sid, { text })) {
         if (ev.type === 'classification') setLive(l => l && { ...l, cls: { leverage: ev.leverage, object: ev.object } });
         else if (ev.type === 'student' || ev.type === 'mentor') setLive(l => l && { ...l, [ev.type]: ev.text });
         else if (ev.type === 'drawing') setLive(l => l && { ...l, drawing: ev.spec });
+        else if (ev.type === 'trigger') setLive(l => l && { ...l, trigger: ev.trigger });
         else if (ev.type === 'state') setState({ mis: ev.mis, counts: ev.counts, goal_reached: ev.goal_reached, last_trigger: ev.last_trigger });
         else if (ev.type === 'error') { failed = true; restore(text, t => t('turnFailed')); }   // 자동 재시도 없음, retryable 미사용
         else if (ev.type === 'done') done = ev;
@@ -140,7 +142,7 @@ export function ChatScreen({ isAdminTest }: { isAdminTest: boolean }) {
 
   async function end() {
     if (busy) return;
-    setErr(null); setBusy(true);
+    setErr(null); setBusy('end');
     try { await api.endSession(sid); } catch (e) { if (!(e instanceof ApiError && e.code === 'session_ended')) setErr(() => (t: T) => e instanceof ApiError && e.code === 'turn_in_progress' ? t('turnBusy') : errorText(t, e)); }
     finally { await refetch().catch(() => {}); setBusy(false); }
   }
@@ -157,7 +159,12 @@ export function ChatScreen({ isAdminTest }: { isAdminTest: boolean }) {
   );
   if (!detail || !view) return <AppShell account={account}>{loadErr !== undefined && <ErrorLine message={errorText(t, loadErr)} />}</AppShell>;
 
-  const ended = !!detail.session.ended_at, atLimit = !ended && detail.session.turn_count >= detail.turn_limit, locked = busy || ended || atLimit;
+  const ended = !!detail.session.ended_at, atLimit = !ended && detail.session.turn_count >= detail.turn_limit, locked = !!busy || ended || atLimit;
+  // 기다림 표시(#167)는 진행 중인 값에서 유도한다: 학생 자리는 첫 학생 이벤트까지(종료 턴 제외), 멘토 자리는 트리거부터 첫 멘토 이벤트까지,
+  // 종료는 리포트가 그려질 때까지. 실패·끊김에서 학생·멘토 표시는 live 를 거두며 사라지고, 종료 줄은 오류가 알려지는 순간(err) 사라진다.
+  // 잠금(busy)은 그대로 정리가 끝날 때까지 남는다(스트림 종료·재조회).
+  const waitStudent = !!live && live.student === undefined && busy !== 'end', waitMentor = !!live && live.trigger !== undefined && live.mentor === undefined;
+  const waitReport = busy === 'end' && !ended && err === null;
   const hasCls = view.classification.leverage.length > 0;
   const who = (sp: Speaker) => sp === 'teacher' ? { avatar: '✏️', name: t('me') } : sp === 'student' ? { avatar: view.student_prefix, name: `${view.student_prefix} ${view.name}` } : { avatar: view.mentor_prefix, name: `${view.mentor_prefix} ${t('mentor')}` };
   const feel = feelings(detail.turns, detail.session.lang, detail.session.scenario_name);
@@ -180,15 +187,16 @@ export function ChatScreen({ isAdminTest }: { isAdminTest: boolean }) {
           <ScenarioBrief situation={view.situation} problem={view.problem} student_solution={view.student_solution} />
           <div className="chat">
             <ChatHeader avatar={view.student_prefix} name={view.name} description={view.description} showCls={hasCls ? showCls : null} onShowCls={setShowCls}
-              onEnd={end} endDisabled={ended || busy} endPrimary={atLimit} onBack={() => navigate(isAdminTest ? '/admin/scenarios' : '/practice')} />
+              onEnd={end} endDisabled={ended || !!busy} endPrimary={atLimit} onBack={() => navigate(isAdminTest ? '/admin/scenarios' : '/practice')} />
             <TurnLog>
               <SystemLine>{t('sessStart')}</SystemLine>
               {detail.turns.map(x => msg(x.seq, x.speaker, x.text, x, x.drawing, feel.get(x.seq)))}
               {live && <>
                 {msg('live-t', 'teacher', live.text, live.cls)}
-                {live.student !== undefined && msg('live-s', 'student', live.student, undefined, live.drawing)}
-                {live.mentor !== undefined && msg('live-m', 'mentor', live.mentor)}
+                {live.student !== undefined ? msg('live-s', 'student', live.student, undefined, live.drawing) : waitStudent && <Turn key="live-s" speaker="student" text="" typing {...who('student')} />}
+                {live.mentor !== undefined ? msg('live-m', 'mentor', live.mentor) : waitMentor && <Turn key="live-m" speaker="mentor" text="" typing {...who('mentor')} />}
               </>}
+              {waitReport && <SystemLine wait>{t('reportWait')}</SystemLine>}
               {ended && detail.report && <><SessionReport report={detail.report} /><SystemLine>{t('endCls')}</SystemLine></>}
               {ended && !detail.report && <SystemLine>{t('endNoCls')}</SystemLine>}
               {atLimit && <SystemLine>{t('turnLimit', String(detail.turn_limit))}</SystemLine>}

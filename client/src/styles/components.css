@@ -160,6 +160,15 @@ pre.prompt{font-family:var(--mono);font-size:12px;line-height:1.6;background:var
 .cls{font-family:var(--mono);font-size:11px;color:var(--fg-3);background:var(--bg);border:1px solid var(--line);padding:6px 10px;border-radius:8px;white-space:pre}
 .cls .k{color:var(--accent)}
 .sys{align-self:center;font-size:12px;color:var(--fg-3);background:var(--surface-2);padding:4px 12px;border-radius:999px;text-align:center}
+/* 응답 대기 표시(#167): 말풍선 속 "입력 중"은 낭독기용, 점 셋은 장식. 색은 --fg-2(밝음·어두움 모두 말풍선·.sys 바탕 대비 5:1 이상), 동작 줄이기에서는 멈춘다 */
+.typing .sr{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
+.sys.wait{display:inline-flex;align-items:center;gap:8px;color:var(--fg-2)}
+.dots{display:inline-flex;align-items:center;gap:4px;height:1.55em;vertical-align:top}
+.dots i{width:6px;height:6px;border-radius:50%;background:var(--fg-2);animation:dot-bounce 1.2s ease-in-out infinite}
+.dots i:nth-child(2){animation-delay:.15s}
+.dots i:nth-child(3){animation-delay:.3s}
+@keyframes dot-bounce{0%,60%,100%{transform:none}30%{transform:translateY(-3px)}}
+@media (prefers-reduced-motion: reduce){.dots i{animation:none}}
 .compose{display:flex;gap:8px;padding:12px 18px 16px;border-top:1px solid var(--line)}
 .compose input{flex:1;border-radius:999px;padding-inline:16px}
 .chips{display:flex;gap:6px;flex-wrap:wrap;padding:10px 18px 0;border-top:1px solid var(--line)}

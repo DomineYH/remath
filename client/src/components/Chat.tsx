@@ -63,13 +63,20 @@ export function TurnLog({ children }: { children: ReactNode }) {
 }
 
 export type Speaker = 'teacher' | 'student' | 'mentor';
-export function Turn({ speaker, avatar, name, text, children }: { speaker: Speaker; avatar: string; name: string; text: string; children?: ReactNode }) {
+/** typing: 그 자리의 대사를 기다리는 중(#167). 말풍선에 낭독기용 "입력 중" 한 번과 장식용 점 셋을 그린다. */
+export function Turn({ speaker, avatar, name, text, typing, children }: { speaker: Speaker; avatar: string; name: string; text: string; typing?: boolean; children?: ReactNode }) {
+  const t = useT();
   return (
     <div className={`msg ${speaker === 'teacher' ? 'me' : speaker}`}>
       <div className="pf" aria-hidden="true">{avatar}</div>
-      <div className="b"><span className="nm">{name}</span><div className="bub">{text}</div>{children}</div>
+      <div className="b"><span className="nm">{name}</span><div className="bub">{typing ? <span className="typing"><span className="sr">{t('typing')}</span><Dots /></span> : text}</div>{children}</div>
     </div>
   );
+}
+
+/** 기다리는 중을 보이는 점 셋. 장식이라 낭독기에서 숨기고, 동작 줄이기 설정에서는 멈춘다(CSS). */
+function Dots() {
+  return <span className="dots" aria-hidden="true"><i /><i /><i /></span>;
 }
 
 /** 예비교사 발화의 분류 결과. 토글이 꺼져 있으면 숨긴다. */
@@ -85,8 +92,9 @@ export function ClassificationBlock({ leverage, object, show }: { leverage: stri
   );
 }
 
-export function SystemLine({ children }: { children: ReactNode }) {
-  return <div className="sys">{children}</div>;
+/** wait: 진행 중인 일을 알리는 줄(#167), 글 뒤에 점 셋. */
+export function SystemLine({ children, wait }: { children: ReactNode; wait?: boolean }) {
+  return <div className={wait ? 'sys wait' : 'sys'}>{children}{wait && <Dots />}</div>;
 }
 
 export function QuickChips({ lang, disabled, onPick }: { lang: ChatLang; disabled: boolean; onPick: (text: string) => void }) {

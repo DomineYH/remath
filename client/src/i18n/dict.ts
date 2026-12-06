@@ -276,6 +276,9 @@ export const dict = {
   turnLimit: { ko: n => `대화 상한(${n}턴)에 도달했습니다. 세션을 종료해 주세요.`, en: n => `Turn limit (${n}) reached. Please end the session.` },
   turnFailed: { ko: '응답을 받지 못했습니다. 같은 내용을 다시 보내 주세요. 계속되면 관리자에게 알려 주세요.', en: 'No response was received. Please send it again. If this keeps happening, tell your administrator.' },
   turnBusy: { ko: '이전 발화를 아직 처리 중입니다. 잠시 후 다시 보내 주세요.', en: 'Your previous message is still being processed. Please try again shortly.' },
+  // 응답을 기다리는 동안의 표시 (#167)
+  typing: { ko: '입력 중…', en: 'Typing…' },
+  reportWait: { ko: '세션 분석 리포트를 만드는 중…', en: 'Preparing the session report…' },
   // 내부 상태 패널 (I-52, 관리자 대화 테스트 전용)
   railAria: { ko: '내부 상태', en: 'Internal state' },
   railSummary: { ko: n => `내부 상태 · 마지막 트리거: ${n}`, en: n => `Internal state · Last trigger: ${n}` },
