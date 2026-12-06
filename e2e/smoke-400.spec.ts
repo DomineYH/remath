@@ -407,8 +407,8 @@ async function fits1280(page: Page) {
   // as in fits(): the bar can re-render before the measurement (an empty `.acct` is display:none, a 0×0 box at the
   // corner), so measure again until every bar item has a box; the assertions below run once, on that measurement
   const measure = () => page.evaluate(() => {
-    const inner = document.querySelector('.top .in');
-    if (!inner) return null;
+    const top = document.querySelector('.top'), inner = document.querySelector('.top .in');
+    if (!top || !inner) return null;
     const box = inner.getBoundingClientRect(), kids = [...inner.children].map(e => e.getBoundingClientRect());
     if (!kids.length || kids.some(r => r.width === 0)) return null;
     return {
@@ -416,6 +416,8 @@ async function fits1280(page: Page) {
       gaps: kids.slice(1, -1).map((r, i) => Math.round(kids[i + 2].left - r.right)),
       mids: kids.map(r => r.top + r.height / 2),
       cut: [...document.querySelectorAll('.brand b, .acct-name span')].some(e => e.scrollWidth > e.clientWidth),
+      height: top.getBoundingClientRect().height,
+      small: [...top.querySelectorAll('button, a')].map(e => e.getBoundingClientRect()).filter(r => r.width < 24 || r.height < 24).map(r => `${r.width}×${r.height}`),
     };
   });
   let m = null as Awaited<ReturnType<typeof measure>>;
@@ -426,4 +428,7 @@ async function fits1280(page: Page) {
   expect(m.gaps).toEqual([14, 14]);
   expect(Math.max(...m.mids) - Math.min(...m.mids)).toBeLessThan(1);
   expect(m.cut).toBe(false);
+  // #130: the same bar height and control size as fits() at every width
+  expect(m.height, '1280: top bar height').toBe(61);
+  expect(m.small, '1280: top-bar controls under 24×24').toEqual([]);
 }
