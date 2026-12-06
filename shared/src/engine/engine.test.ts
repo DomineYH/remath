@@ -294,3 +294,44 @@ describe('help request = a request form addressed to the mentor (#155)', () => {
     expect(j).toMatchObject({ kind: 'turn', trigger: 1, directive: { kind: 'confused', text: gabriel.translations.en.confused[0] } });
   });
 });
+
+// #155 review R1: a bare Help is a sentence of its own anywhere in the turn; every form ends in a complete request, not an open stem or a cut word.
+describe('help request forms are complete and bounded (#155 review R1)', () => {
+  const yes = (text: string, lang: Lang) => {
+    expect(isHelpRequest(text, lang), text).toBe(true);
+    expect(judgeTurn(text, lang, null, gabriel.translations[lang], st([0, 0, 0])).kind, text).toBe('help');
+  };
+  const no = (text: string, lang: Lang) => {
+    expect(isHelpRequest(text, lang), text).toBe(false);
+    expect(judgeTurn(text, lang, null, gabriel.translations[lang], st([0, 0, 0])).kind, text).toBe('turn');
+  };
+  it('R1-01 a bare Help sentence at the start or end of a longer turn is help', () => {
+    for (const t of ["Help! I'm stuck.", 'I tried that. Help!', 'I tried that. Help please.', 'Help please! What now?', 'Help. I have no idea what to ask.']) yes(t, 'en');
+  });
+  it('R1-01 help as a word inside a sentence is still not a bare Help', () => {
+    for (const t of ['Do you need help?', 'Does the picture help?', 'Help me see what you did here.', 'Can I help you draw it?', 'I tried that. Help me see your drawing.', 'Okay. Helpful drawing!']) no(t, 'en');
+  });
+  it('R1-02 suggest a question ends at a word boundary', () => {
+    no('Did your group suggest a questionnaire or an interview?', 'en');
+    no('Did your group suggest  a questionnaire or an interview?', 'en');
+    yes('Could you suggest a question I can try?', 'en');
+  });
+  it('R1-02 ko honorific forms end in a complete request, not an open stem', () => {
+    no('다른 선생님도 너를 도와주실 거야.', 'ko');
+    no('친구가 힌트를 주시면 고맙다고 말해 봐.', 'ko');
+    for (const t of ['힌트 좀 주실 수 있나요?', '도와주실 수 있나요?', '도와주시겠어요?', '힌트 좀 주시겠어요?', '도와주세요.']) yes(t, 'ko');
+  });
+  it('R1-02 the other alternatives also end in a complete request', () => {
+    for (const t of ['친구한테 어떻게 물어보면 대답해 줄까?', '친구가 어떤 질문을 하면 대답할 거야?', '네가 질문 추천해 볼래?', '친구한테 힌트 부탁하면 돼.']) no(t, 'ko');
+    for (const t of ['어떻게 물어봐야 해요?', '어떤 질문을 던져야 할까요?', '질문 추천해 주세요.', '힌트 부탁드려요.']) yes(t, 'ko');
+    for (const t of ['Can you help me check your answer?']) no(t, 'en');
+    for (const t of ['Can you help me?', 'Help me out.', 'Could you help me with my next step?']) yes(t, 'en');
+  });
+  it('R1-03 the "you" exclusion after what should I ask is a whole word', () => {
+    yes('What should I ask your student Noah right now?', 'en');
+    no('What should I ask you about first, the picture or the numbers?', 'en');
+  });
+  it('R1-04 a curly apostrophe is folded: I’d like a hint is help', () => {
+    yes('I’d like a hint.', 'en');
+  });
+});
