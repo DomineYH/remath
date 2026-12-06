@@ -10,7 +10,9 @@ export interface StudentLines { name: string; misconceptions: Misconception[]; c
 /** sessions.progress.mis · counts · goal_reached + turns 집계(trigger=1 횟수). 회전 인덱스는 저장하지 않는다. */
 export interface SessionState { mis: number[]; counts: Record<string, number>; goalReached: boolean; takeOverCount: number }
 
-export const END_SESSION_RE = /^end session$/i;
+const END_SESSION_RE = /^end session$/i;
+/** 종료 명령 판정의 단일 출처(ADR-0002 순서 1, D-15): 앞뒤 공백을 뗀 문장이 END SESSION(대소문자 무시)과 정확히 같다. */
+export const isEndSession = (text: string) => END_SESSION_RE.test(text.trim());
 /** 도움 요청은 시나리오 데이터가 아니라 서버 상수(ADR-0002). 목업 detectStd/detectEn 의 help 패턴. */
 export const HELP_RE: Record<Lang, RegExp> = { ko: /도와|힌트|어떻게 물어|어떤 질문|뭐라고 물|질문 추천/, en: /\bhelp\b|\bhint\b|what should i ask|which question|suggest a question/i };
 /** 도움 요청 턴의 학생 고정 문구: LLM 을 부르지 않는다(실 LLM·MOCK 공통). */
@@ -63,7 +65,7 @@ export type Judgement =
 /** 한 턴의 서버 판정(ADR-0002 순서 1→6). cls 는 분석 챗봇 결과(분류 기준이 없으면 null). 입력 state 를 바꾸지 않는다. */
 export function judgeTurn(text: string, lang: Lang, cls: Classification | null, lines: StudentLines, prev: SessionState): Judgement {
   const t = text.trim();
-  if (END_SESSION_RE.test(t)) return { kind: 'end' };
+  if (isEndSession(t)) return { kind: 'end' };
   const state: SessionState = { ...prev, mis: [...prev.mis], counts: { ...prev.counts } };
   if (cls) state.counts[cls.leverage] = (state.counts[cls.leverage] ?? 0) + 1;
   if (HELP_RE[lang].test(t)) return { kind: 'help', state };

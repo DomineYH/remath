@@ -1,7 +1,7 @@
 // 턴 파이프라인 (F-22~F-25): claim_turn → runTurn(MOCK_LLM=1 이면 MOCK, 0 이면 ai_settings 의 실 공급자) → SSE 이벤트 → done 에서 record_turn 한 번. 실패·끊김은 발화 미기록 + 턴 해제.
 import { compileScenario, drawingPrompt, type Templates } from '@remath/prompts';
 import * as S from '@remath/shared';
-import { AdapterError, END_SESSION_RE, mockProvider, runTurn, sessionReport, type BotCfg, type Bots, type DrawingFailure, type Provider, type Role, type Translation } from '@remath/shared/engine';
+import { AdapterError, isEndSession, mockProvider, runTurn, sessionReport, type BotCfg, type Bots, type DrawingFailure, type Provider, type Role, type Translation } from '@remath/shared/engine';
 import type { FastifyBaseLogger } from 'fastify';
 import type { z } from 'zod';
 import { readAiRows, resolveBot, Unconfigured, type AiRow, type Live } from './bots.ts';
@@ -85,7 +85,7 @@ export async function withTurn<T>(o: TurnOpts, s: { id: string; ended_at: string
     gone();
     if (c.ended_at) throw new ApiFail('session_ended', 'session has ended');
     const turn_count = c.turns.filter(t => t.speaker === 'teacher').length;
-    if (!END_SESSION_RE.test(text.trim()) && turn_count >= o.maxTurns) throw new ApiFail('turn_limit_reached', 'turn limit reached', { turn_count, turn_limit: o.maxTurns });
+    if (!isEndSession(text) && turn_count >= o.maxTurns) throw new ApiFail('turn_limit_reached', 'turn limit reached', { turn_count, turn_limit: o.maxTurns });
     return await use(stream({ ...o, signal, cut }, s.id, token, c, text, done));
   } finally {
     if (!done.settled) await releaseTurn(o, s.id, token);   // 실패해도 남은 잡기는 claim_turn 이 timeout_ms 뒤 고아로 본다

@@ -5,7 +5,7 @@ import { parseClassification, parseShowDrawing, type Classification } from './cl
 import { generateDrawing, type DrawingFailure } from './drawing.ts';
 import type { DrawingSpec } from '../drawing/spec.ts';
 import { TRIGGER, type Trigger } from '../leverage.ts';
-import { HELP_LINE, judgeTurn, reportInput, runtimeBlock, type SessionState, type StudentLines } from './engine.ts';
+import { HELP_LINE, isEndSession, judgeTurn, reportInput, runtimeBlock, type SessionState, type StudentLines } from './engine.ts';
 
 export interface Compiled { student: string; analysis: string | null; mentor: string }
 export interface Turn { speaker: 'teacher' | 'student' | 'mentor'; text: string }
@@ -60,10 +60,10 @@ async function* speak<T extends 'student' | 'mentor'>(type: T, bot: BotCfg, stre
 export async function* runTurn(p: { bots: Bots; compiled: Compiled; criteria: Criteria | null; tr: Translation; lang: Lang; state: SessionState; history: Turn[]; text: string; drawing?: DrawingInput | null }): AsyncGenerator<TurnEvent> {
   const { bots, compiled, criteria, tr, lang, history, text } = p;
   const lastStudent = [...history].reverse().find(t => t.speaker === 'student')?.text ?? '';
-  // 1) 분석: 기준이 없으면 호출 없음. 파싱 실패 시 1회 재요청, 그래도 실패면 Other(PRD 8절). 재요청은 어댑터가 아니라 여기.
+  // 1) 분석: 기준이 없거나 종료 명령이면 호출 없음(#158: 종료 턴은 분류를 쓰지 않는다, 요약 호출만). 파싱 실패 시 1회 재요청, 그래도 실패면 Other(PRD 8절). 재요청은 어댑터가 아니라 여기.
   // show_drawing(#118)은 분류가 읽힌 응답에서만 읽는다: 그 값 때문에 재요청하지 않고, Other 로 떨어지면 false.
   let cls: Classification | null = null, showDrawing = false;
-  if (criteria && compiled.analysis) {
+  if (criteria && compiled.analysis && !isEndSession(text)) {
     const req = { system: compiled.analysis, messages: analysisTurnMessage(lang, lastStudent, text), ...call(bots.analysis), context: { role: 'analysis' as const, lang, purpose: 'turn' as const, teacherText: text, criteria, name: tr.name } };
     for (let i = 0; i < 2 && !cls; i++) {
       const out = (await collect(bots.analysis.provider.complete(req))).text;
