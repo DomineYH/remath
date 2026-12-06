@@ -184,7 +184,7 @@ describeMock('AI settings: no key in the model field (#162)', () => {
     const m = mockTarget(), { store } = m, { admin } = await setup(m);
     await admin.updateAiRole('student', { key_source: 'own', api_key: ANT, model: 'claude-haiku-5-5', effort: null });
     const before = await admin.getAiSettings(), audits = store.db.audit_log.length;
-    const cases: [S.AiRole, Parameters<typeof admin.updateAiRole>[1], string][] = [
+    const cases: [Parameters<typeof admin.updateAiRole>[0], Parameters<typeof admin.updateAiRole>[1], string][] = [
       ['analysis', { key_source: 'own', api_key: OAI, model: OAI, effort: null }, OAI],
       ['analysis', { key_source: 'own', api_key: OAI, model: `gpt-6-luna ${OAI}`, effort: null }, OAI],
       ['analysis', { key_source: 'own', model: GEM, effort: null }, GEM],
