@@ -178,4 +178,16 @@ describe('ChatScreen student feeling (#131)', () => {
     expect(feelOf('s-aha')).toEqual({ emoji: '🤩', said: 'Got it' });
     expect(feelOf('s-other')).toEqual({ emoji: '😐', said: 'Unsure' });
   });
+
+  it('judges in the session language and student name, not the scenario view switched since (ko session, en view)', async () => {
+    const d = detail(2, 20, [
+      row(1, 'student', '안녕하세요, 저는 민아예요.'),
+      row(2, 'teacher', '안녕, 민아야!'), row(3, 'student', 's-greet-ko'),
+      row(4, 'teacher', '잘했어! 어떻게 생각했어?', { leverage: 'Eliciting' }), row(5, 'student', 's-praise-ko'),
+    ]);
+    api.getSession.mockResolvedValue({ ...d, session: { ...d.session, lang: 'ko', scenario_name: '민아' } });
+    await mount();
+    expect(feelOf('s-greet-ko')).toBeNull();
+    expect(feelOf('s-praise-ko')).toEqual({ emoji: '😄', said: 'Pleased' });
+  });
 });
