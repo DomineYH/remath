@@ -81,39 +81,52 @@ async function brandIntact(page: Page, wide: boolean) {
   else await expect(brand.locator('> .sub')).toBeHidden();
 }
 
-/** #130: the account button shows its icon (✏️ teacher, 🔑 admin) whole inside its border, clipped by nothing, and sits
+/** #130: the account button shows its role's icon (✏️ teacher, 🔑 admin) whole inside its border, clipped by nothing, and sits
  *  between the brand and the language toggle without covering either. */
-async function acctFits(page: Page, where: string) {
+async function acctFits(page: Page, where: string, icon: '✏️' | '🔑') {
   await expect(page.getByRole('button', { name: 'Account menu' })).toBeVisible();
-  const m = await page.evaluate(() => {
+  const m = await page.evaluate(icon => {
     const box = (s: string) => document.querySelector(s)!.getBoundingClientRect();
     const btn = document.querySelector('.top .acct-name')!, b = btn.getBoundingClientRect(), cs = getComputedStyle(btn);
     // the icon glyph wherever the markup puts it, with the box of every element between it and the button that clips it
     const walk = document.createTreeWalker(btn, NodeFilter.SHOW_TEXT);
-    let icon = null as null | { left: number; right: number; clips: { left: number; right: number }[] };
-    for (let n = walk.nextNode() as Text | null; n && !icon; n = walk.nextNode() as Text | null) {
-      const i = n.data.search(/✏️|🔑/u);
+    type Box = { left: number; right: number; top: number; bottom: number };
+    const edges = (r: DOMRect): Box => ({ left: r.left, right: r.right, top: r.top, bottom: r.bottom });
+    let glyph = null as null | Box & { width: number; height: number; clips: Box[] };
+    for (let n = walk.nextNode() as Text | null; n && !glyph; n = walk.nextNode() as Text | null) {
+      const i = n.data.indexOf(icon);
       if (i < 0) continue;
-      const glyph = document.createRange();
-      glyph.setStart(n, i);
-      glyph.setEnd(n, i + 2);
+      const range = document.createRange();
+      range.setStart(n, i);
+      range.setEnd(n, i + icon.length);
       const clips = [];
-      for (let e = n.parentElement; e && e !== btn; e = e.parentElement) if (getComputedStyle(e).overflowX !== 'visible') clips.push(e.getBoundingClientRect());
-      icon = { ...glyph.getBoundingClientRect().toJSON(), clips: clips.map(c => ({ left: c.left, right: c.right })) };
+      for (let e = n.parentElement; e && e !== btn; e = e.parentElement) {
+        const ecs = getComputedStyle(e);
+        if (ecs.overflowX !== 'visible' || ecs.overflowY !== 'visible') clips.push(edges(e.getBoundingClientRect()));
+      }
+      const r = range.getBoundingClientRect();
+      glyph = { ...edges(r), width: r.width, height: r.height, clips };
     }
     return {
       brandRight: box('.top .in > a.brand').right, segLeft: box('.top .ui-seg').left, left: b.left, right: b.right,
-      innerLeft: b.left + parseFloat(cs.borderLeftWidth), innerRight: b.right - parseFloat(cs.borderRightWidth), icon,
+      inner: { left: b.left + parseFloat(cs.borderLeftWidth), right: b.right - parseFloat(cs.borderRightWidth), top: b.top + parseFloat(cs.borderTopWidth), bottom: b.bottom - parseFloat(cs.borderBottomWidth) },
+      glyph,
     };
-  });
+  }, icon);
   expect(m.brandRight, `${where}: brand ends before the account button`).toBeLessThanOrEqual(m.left);
   expect(m.right, `${where}: account button ends before the language toggle`).toBeLessThanOrEqual(m.segLeft);
-  if (!m.icon) throw new Error(`${where}: no ✏️/🔑 icon in the account button`);
-  expect(m.icon.left, `${where}: account icon inside the button's left border`).toBeGreaterThanOrEqual(m.innerLeft);
-  expect(m.icon.right, `${where}: account icon inside the button's right border`).toBeLessThanOrEqual(m.innerRight);
-  for (const c of m.icon.clips) {
-    expect(m.icon.left, `${where}: account icon not clipped on the left`).toBeGreaterThanOrEqual(c.left);
-    expect(m.icon.right, `${where}: account icon not clipped on the right`).toBeLessThanOrEqual(c.right);
+  if (!m.glyph) throw new Error(`${where}: no ${icon} icon in the account button`);
+  expect(m.glyph.width, `${where}: account icon width`).toBeGreaterThan(0);
+  expect(m.glyph.height, `${where}: account icon height`).toBeGreaterThan(0);
+  expect(m.glyph.left, `${where}: account icon inside the button's left border`).toBeGreaterThanOrEqual(m.inner.left);
+  expect(m.glyph.right, `${where}: account icon inside the button's right border`).toBeLessThanOrEqual(m.inner.right);
+  expect(m.glyph.top, `${where}: account icon inside the button's top border`).toBeGreaterThanOrEqual(m.inner.top);
+  expect(m.glyph.bottom, `${where}: account icon inside the button's bottom border`).toBeLessThanOrEqual(m.inner.bottom);
+  for (const c of m.glyph.clips) {
+    expect(m.glyph.left, `${where}: account icon not clipped on the left`).toBeGreaterThanOrEqual(c.left);
+    expect(m.glyph.right, `${where}: account icon not clipped on the right`).toBeLessThanOrEqual(c.right);
+    expect(m.glyph.top, `${where}: account icon not clipped at the top`).toBeGreaterThanOrEqual(c.top);
+    expect(m.glyph.bottom, `${where}: account icon not clipped at the bottom`).toBeLessThanOrEqual(c.bottom);
   }
 }
 
@@ -132,7 +145,7 @@ async function acctMenuInside(page: Page, where: string) {
 /** #130: at 320px the account button and its menu fit in light and dark, with no scrollbar and with a 15px classic one.
  *  Both are forced with `::-webkit-scrollbar` (headless Chromium on macOS draws none even without --hide-scrollbars), and the
  *  viewport is 400px tall so every screen scrolls; a new scrollbar style applies at the next viewport layout. */
-async function narrowBar(page: Page, where: string) {
+async function narrowBar(page: Page, where: string, icon: '✏️' | '🔑') {
   const theme = () => page.evaluate(() => document.documentElement.dataset.theme ?? (matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light'));
   const flip = async () => {
     const was = await theme();
@@ -148,7 +161,7 @@ async function narrowBar(page: Page, where: string) {
       await page.setViewportSize({ width: 320, height: 400 });
       expect(await page.evaluate(() => document.documentElement.clientWidth), `${at}: viewport width`).toBe(320 - scrollbar);
       await fits(page, at);
-      await acctFits(page, at);
+      await acctFits(page, at, icon);
       await acctMenuInside(page, at);
       await style.evaluate(e => (e as HTMLStyleElement).remove());
     }
@@ -206,7 +219,7 @@ test('B-4: 400px smoke over every screen, menus by keyboard, dark mode, EN↔한
   await expect(page.getByRole('button', { name: 'Account menu' })).toHaveAttribute('title', 'Admin');
   await menuByKeyboard(page, page.getByRole('button', { name: 'Account menu' }));
   // #130: the admin's 🔑 account button follows the same rules at 320px
-  await narrowBar(page, 'scenarios');
+  await narrowBar(page, 'scenarios', '🔑');
   await page.setViewportSize({ width: 400, height: 800 });
 
   // wizard: number circles only (each with an aria-label), every step fits; step 5 rows keep their placeholders
@@ -302,12 +315,12 @@ test('B-4: 400px smoke over every screen, menus by keyboard, dark mode, EN↔한
     await page.setViewportSize({ width, height: 800 });
     await fits(page, `practice home at ${width}px`);
   }
-  await narrowBar(page, 'practice home');
+  await narrowBar(page, 'practice home', '✏️');
   // #130: with the webfonts blocked the fallback serif widens the brand by about 5px; the bar must still fit
   const webfonts = /^https:\/\/fonts\.(googleapis|gstatic)\.com\//;
   await page.route(webfonts, r => r.abort());
   await page.reload();
-  await narrowBar(page, 'practice home, webfonts blocked');
+  await narrowBar(page, 'practice home, webfonts blocked', '✏️');
   await page.unroute(webfonts);
   await page.reload();
   await page.setViewportSize({ width: 400, height: 800 });
