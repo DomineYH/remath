@@ -230,6 +230,7 @@ describe("feelingFor en exclamation opening with n't that (#152)", () => {
     ["en Doesn't that look really great!! → 😄", en("Doesn't that look really great!!"), '😄'],
     ["en Doesn't that sound like a good idea! → 😄", en("Doesn't that sound like a good idea!", { leverage: LEVERAGE.eliciting }), '😄'],
     ["en Wow, doesn't that look great! → 😄", en("Wow, doesn't that look great!", { leverage: 'Other' }), '😄'],
+    ["en leading spaces before Didn't that sound great! → 😄", en("  Didn't that sound great!"), '😄'],
     ["en Doesn't it look great! → 😄", en("Doesn't it look great!"), '😄'],
     ["en Don't they look nice! → 😄", en("Don't they look nice!", { leverage: LEVERAGE.extending }), '😄'],
     ["en Aren't you great! → 😄", en("Aren't you great!", { leverage: 'Other' }), '😄'],
