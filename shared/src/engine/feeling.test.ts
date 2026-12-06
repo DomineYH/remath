@@ -57,6 +57,13 @@ describe('feelingFor praise keywords (#135)', () => {
     ['ko 안 ending another word (그동안) is not a negation → 😄', ko('그동안 잘했어!', { leverage: 'Other' }), '😄'],
     ['ko 안 ending another word (제안) is not a negation → 😄', ko('제안 좋아요!', { leverage: 'Other' }), '😄'],
     ['ko 안 ending another word (지안) is not a negation → 😄', ko('지안 잘 풀었어!', { leverage: 'Other' }), '😄'],
+    ['ko 안 after a digit (2안) is not a negation → 😄', ko('2안 좋아요!', { leverage: 'Other' }), '😄'],
+    ['ko 안 after a Latin letter (A안) is not a negation → 😄', ko('A안 좋아요!', { leverage: 'Other' }), '😄'],
+    ['ko 안 joined to the praise (안좋아) still negates → 😐', ko('그건 안좋아', { leverage: 'Other' }), '😐'],
+    ['en nice to + a word starting with talk is praise → 😄', en('You were nice to talkative classmates when they got stuck.', { leverage: 'Other' }), '😄'],
+    ['en nice to + a name starting with See is praise → 😄', en('You were nice to Seema when she got stuck.', { leverage: 'Other' }), '😄'],
+    ['en nice to talk with you → 😐', en('Nice to talk with you!'), '😐'],
+    ['en not with several fillers before great → 😐', en('That is not so very great.', { leverage: 'Other' }), '😐'],
     // praise (issue table)
     ['ko 잘 그렸어 → 😄', ko('잘 그렸어'), '😄'],
     ['ko 잘 풀었어 → 😄', ko('잘 풀었어', { leverage: 'Other' }), '😄'],
