@@ -7,10 +7,10 @@ export type Feeling = '🤩' | '😕' | '😄' | '🤔' | '😐';
 /** text = 그 턴의 예비교사 발화, leverage = 그 발화의 분류, trigger = 그 턴의 멘토 트리거, name = 학생 이름(언어판). */
 export interface FeelingInput { text: string; leverage: string | null; trigger: Trigger | null; lang: Lang; name: string }
 
-/** 칭찬(HELP_RE 처럼 언어별 키워드). 작게 두고 테스트로 고정한다. 부정 바로 뒤(ko 안, en not·n't·never 사이에 so·that·very·too·really·a·an 허용)와
+/** 칭찬(HELP_RE 처럼 언어별 키워드). 작게 두고 테스트로 고정한다. 부정 바로 뒤(ko 낱말 안, en not·n't·never 사이에 so·that·very·too·really·a·an 허용)와
  * "좋아하다", "좋아 보여", "nice to meet/see/talk" 는 칭찬이 아니다. */
 export const PRAISE_RE: Record<Lang, RegExp> = {
-  ko: /(?<!안 ?)(?:잘 ?(?:했|그렸|풀었)(?:어|네)|훌륭해|멋져|멋진|대단해|좋은 생각|좋아(?!하|해|했| 보))/,
+  ko: /(?<!(?<![가-힣])안 ?)(?:잘 ?(?:했|그렸|풀었)(?:어|네)|훌륭해|멋져|멋진|대단해|좋은 생각|좋아(?!하|해|했| 보))/,
   en: /(?<!(?:\bnot|\bnever|n['’]t)(?:\s+(?:so|that|very|too|really|a|an))*\s+)\b(?:good job|great job|good work|good thinking|good idea|well done|great|nice(?! to (?:meet|see|talk))|excellent|awesome)\b/i,
 };
 
