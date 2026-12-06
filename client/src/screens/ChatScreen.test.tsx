@@ -371,10 +371,14 @@ describe('ChatScreen typing indicator (#167)', () => {
     expect(typingIn(seat)).toBe(true);
     expect(seat!.querySelector('.pf')!.textContent).toBe('🙂');
     expect(seat!.querySelector('.nm')!.textContent).toBe('🙂 Mina');
+    const bub = seat!.querySelector('.bub');
     await c.push({ type: 'student', text: 'I think', final: false });
     expect(anyTyping()).toBe(false);
     expect(rows('student')).toHaveLength(1);
     expect(rows('student')[0].querySelector('.bub')!.textContent).toBe('I think');
+    // replaced in place: the typing row and its bubble are the same DOM nodes that now hold the line (no remount)
+    expect(rows('student')[0]).toBe(seat);
+    expect(rows('student')[0].querySelector('.bub')).toBe(bub);
     await c.push({ type: 'done', ended: false, turns: [turn(1, 'teacher', 'hello'), turn(2, 'student', 'I think so')] });
     await c.close();
     await waitFor(() => expect(input().disabled).toBe(false));
@@ -395,10 +399,13 @@ describe('ChatScreen typing indicator (#167)', () => {
     expect(seat!.querySelector('.pf')!.textContent).toBe('🧑‍🏫');
     expect(seat!.querySelector('.nm')!.textContent).toBe('🧑‍🏫 Mentor');
     expect(rows('student').some(typingIn)).toBe(false);
+    const bub = seat!.querySelector('.bub');
     await c.push({ type: 'mentor', text: 'Try asking', final: false });
     expect(anyTyping()).toBe(false);
     expect(rows('mentor')).toHaveLength(1);
     expect(rows('mentor')[0].querySelector('.bub')!.textContent).toBe('Try asking');
+    expect(rows('mentor')[0]).toBe(seat);
+    expect(rows('mentor')[0].querySelector('.bub')).toBe(bub);
     await c.close();
   });
 
@@ -438,6 +445,57 @@ describe('ChatScreen typing indicator (#167)', () => {
     await c.drop();
     await waitFor(() => expect(input().disabled).toBe(false));
     expect(anyTyping()).toBe(false);
+  });
+
+  it('an error event after the trigger leaves no mentor typing bubble and returns the text to the input', async () => {
+    await mount();
+    const c = channel();
+    api.sendTurn.mockReturnValue(c.stream);
+    await sendText('Help');
+    await c.push({ type: 'student', text: 'Let me ask my mentor.', final: true });
+    await c.push({ type: 'trigger', trigger: 2 });
+    expect(typingIn(rows('mentor').at(-1))).toBe(true);
+    await c.push({ type: 'error', code: 'provider_unavailable', message: 'x', retryable: true });
+    expect(anyTyping()).toBe(false);
+    expect(input().value).toBe('Help');
+    await c.close();
+    await waitFor(() => expect(input().disabled).toBe(false));
+    expect(anyTyping()).toBe(false);
+  });
+
+  // R1 F1: the report line goes as soon as the end is known to have failed, while the screen stays locked until cleanup.
+  const waitLine = () => log().querySelector('.sys.wait');
+  it('a typed END SESSION whose error frame arrives (stream still open) drops the report line at once', async () => {
+    await mount();
+    const c = channel();
+    api.sendTurn.mockReturnValue(c.stream);
+    await sendText('END SESSION');
+    expect(waitLine()).not.toBeNull();
+    await c.push({ type: 'error', code: 'provider_unavailable', message: 'turn failed', retryable: true });
+    expect(input().value).toBe('END SESSION');
+    expect(screen.getByText(/^No response was received\./)).toBeTruthy();
+    expect(input().disabled).toBe(true);
+    expect(waitLine()).toBeNull();
+    await c.close();
+    await waitFor(() => expect(input().disabled).toBe(false));
+    expect(waitLine()).toBeNull();
+  });
+
+  it('an End button rejected with 409 turn_in_progress drops the report line while the session refetch is still pending', async () => {
+    await mount();
+    let rejectEnd!: (e: ApiError) => void, finishRefetch!: (d: ReturnType<typeof detail>) => void;
+    api.endSession.mockReturnValue(new Promise((_, reject) => { rejectEnd = reject; }));
+    api.getSession.mockReturnValueOnce(new Promise(r => { finishRefetch = r; }));
+    fireEvent.click(screen.getAllByRole('button', { name: 'End session' })[0]);
+    expect(waitLine()).not.toBeNull();
+    await act(async () => rejectEnd(new ApiError(409, { error: { code: 'turn_in_progress', message: 'turn in progress' } })));
+    expect(screen.getByText(/^Your previous message is still being processed\./)).toBeTruthy();
+    expect(api.getSession).toHaveBeenCalledTimes(2);
+    expect(input().disabled).toBe(true);
+    expect(waitLine()).toBeNull();
+    await act(async () => finishRefetch(detail(0, 10)));
+    await waitFor(() => expect(input().disabled).toBe(false));
+    expect(waitLine()).toBeNull();
   });
 
   it('the end button shows the "preparing the report" line until the report renders, then the line goes', async () => {
