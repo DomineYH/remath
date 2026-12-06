@@ -5,7 +5,7 @@ import jiwoo from '@remath/seed/scenarios/jiwoo.json';
 import noah from '@remath/seed/scenarios/noah.json';
 import seoyeon from '@remath/seed/scenarios/seoyeon.json';
 import { describe, expect, it } from 'vitest';
-import { isEndSession, isGreetingOnly, judgeTurn, mockProvider, mockText, runtimeBlock, runTurn, type Bots, type Lang, type SessionState, type Translation } from './index.ts';
+import { isEndSession, isGreetingOnly, isHelpRequest, judgeTurn, mockProvider, mockText, runtimeBlock, runTurn, type Bots, type Lang, type SessionState, type Translation } from './index.ts';
 
 const st = (mis: number[]): SessionState => ({ mis, counts: {}, goalReached: false, takeOverCount: 0 });
 /** 마지막 오개념(m[2])만 1회차인 상태에서 그 키워드가 맞는 발화. */
@@ -252,5 +252,45 @@ describe('judgeTurn with an unusable correction keyword (#159)', () => {
     expect(j1).toEqual({ kind: 'turn', directive: { kind: 'hesitation', text: tr.misconceptions[1].h }, trigger: null, state: { ...fresh(), mis: [0, 1, 0] } });
     if (j1.kind !== 'turn') throw new Error('expected a turn');
     expect(judgeTurn(q, 'ko', null, tr, j1.state)).toEqual({ kind: 'turn', directive: { kind: 'correction', text: tr.misconceptions[1].c }, trigger: null, state: { ...fresh(), mis: [0, 2, 0] } });
+  });
+});
+
+// #155: help = the teacher asks the mentor for a prompt, help or a hint (a closed list of request forms), not "a help word anywhere".
+// The sentences are the brief's acceptance lists, verbatim.
+const HELP_YES = {
+  ko: ['도와줘', '힌트 좀 줘', '힌트 좀 줄래?', '힌트 좀 줄래? 그림으로 보여 줘', '힌트 좀 주세요.', '하준이에게 어떻게 물어보면 좋을까요?', '도와주세요. 가브리엘에게 어떤 방향으로 질문하면 좋을까요?', '힌트 좀 주실 수 있나요?', '가브리엘에게 어떻게 물어봐야 할까요?', '이 상황에서 어떤 질문을 하면 좋을까요?', '지금 뭐라고 물어봐야 할지 모르겠어요.', '질문 추천 부탁드려요.'],
+  en: ['Help', 'help', 'Help!', 'Could you help me with my next step?', 'Can I get a hint on how to guide Noah?', 'What should I ask Noah right now?', 'Which question would work best here?', 'Could you suggest a question I can try?'],
+} as const;
+const HELP_NO = {
+  ko: ['선생님이 도와줄게, 그림을 같이 보자.', '친구를 도와주려면 팝타르트를 어떻게 나눠야 할까?', '친구가 서로 도와서 나누면 몇 조각이 될까?', '조금만 더 생각할 수 있게 선생님이 작은 힌트를 줄게, 조각 크기를 봐 봐.', '친구들이 다 같이 도와서 먹으면 어떻게 나눌까?', '아까 네가 말한 힌트를 다시 떠올려 볼래?', '이 문제는 선생님이 도와주지 않아도 네가 풀 수 있어.', '이 문제에서 어떤 질문이 제일 중요할지 네가 한번 생각해 볼래?', '선생님이 아까 뭐라고 물어봤지?', '친구한테 어떻게 물어볼 거야?', '선생님이 도와줄까?', '도와줘서 고마워.', '친구를 도와줘야 해.', '힌트 줄까?'],
+  en: ['Can I help you draw it?', 'Let me help you look at Table A first.', 'How can your drawing help us compare the two tables?', 'Will cutting the bars help each kid get the same amount?', "I'll give you a small hint: look at the size of one piece.", 'Did that hint make you think about Table B differently?', 'Which question on your worksheet are you working on right now?', 'Think about how sharing equally can help both tables.', 'Can you help me understand how you cut the bars?', 'Help me see what you did here.', 'Do you need help?', 'Does the picture help?', 'Would a hint be useful?', 'What should I ask you about first, the picture or the numbers?'],
+} as const;
+
+describe('help request = a request form addressed to the mentor (#155)', () => {
+  for (const lang of ['ko', 'en'] as const) {
+    it.each(HELP_YES[lang])(`${lang} must detect: %s`, text => {
+      expect(isHelpRequest(text, lang)).toBe(true);
+      expect(judgeTurn(text, lang, null, gabriel.translations[lang], st([0, 0, 0])).kind).toBe('help');
+    });
+    it.each(HELP_NO[lang])(`${lang} must not detect: %s`, text => {
+      expect(isHelpRequest(text, lang)).toBe(false);
+      expect(judgeTurn(text, lang, null, gabriel.translations[lang], st([0, 0, 0])).kind).toBe('turn');
+    });
+  }
+  it('input is normalised like the greeting scanner: whitespace runs, en case and curly apostrophe', () => {
+    expect(isHelpRequest('  HELP!  ', 'en')).toBe(true);
+    expect(isHelpRequest('What  should I\tASK Noah?', 'en')).toBe(true);
+    expect(isHelpRequest('Could you\nhelp me with my next step?', 'en')).toBe(true);
+    expect(isHelpRequest('I’ll give you a small hint.', 'en')).toBe(false);
+    expect(isHelpRequest('힌트   좀\n줘', 'ko')).toBe(true);
+    expect(isHelpRequest('가브리엘에게 어떻게  물어봐야 할까요?', 'ko')).toBe(true);
+  });
+  it('a help request still wins over Taking Over and keeps counting the classification', () => {
+    expect(judgeTurn('Help', 'en', { leverage: 'Taking Over', object: null }, gabriel.translations.en, st([0, 0, 0])))
+      .toEqual({ kind: 'help', state: { ...st([0, 0, 0]), counts: { 'Taking Over': 1 } } });
+  });
+  it('a sentence addressed to the student with Taking Over gets trigger 1, not help', () => {
+    const j = judgeTurn('Can I help you draw it?', 'en', { leverage: 'Taking Over', object: null }, gabriel.translations.en, st([0, 0, 0]));
+    expect(j).toMatchObject({ kind: 'turn', trigger: 1, directive: { kind: 'confused', text: gabriel.translations.en.confused[0] } });
   });
 });

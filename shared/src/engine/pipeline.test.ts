@@ -398,3 +398,53 @@ describe('an utterance needs a normal or length end and non-whitespace text (#15
       expect(seen.at(-1)?.type).toBe('done');
     });
 });
+
+// #155 whole turn: a sentence to the student that only contains a help word is an ordinary turn.
+describe('help detection over a whole turn (#155)', () => {
+  /** MOCK 학생을 감싸 호출을 센다. */
+  const counted = (seen: CompleteRequest[]): Provider => ({ ...mockProvider, async *complete(req) { seen.push(req); yield* mockProvider.complete(req); } });
+  const fixedCls = (cls: string, seen: CompleteRequest[]): Provider => ({ ...mockProvider, async *complete(req) { seen.push(req); yield { type: 'delta', text: cls }; yield { type: 'done', model: req.model, stopReason: 'end' }; } });
+  const FIXED = { ko: '음… 저 아직 생각 중이에요.', en: "Um… I'm still thinking." };   // the issue's fixed help line
+  const run = async (lang: 'ko' | 'en', text: string, o: { analysis?: string; criteria?: Criteria | null } = {}) => {
+    const seen = { student: [] as CompleteRequest[], analysis: [] as CompleteRequest[] };
+    const b: Bots = { ...bots, student: { ...mock, provider: counted(seen.student) }, analysis: { ...mock, provider: o.analysis ? fixedCls(o.analysis, seen.analysis) : counted(seen.analysis) } };
+    const evs = await events(runTurn({ bots: b, compiled, criteria: o.criteria === undefined ? criteria : o.criteria, tr: gabriel.translations[lang], lang, state: fresh(), history: [], text }));
+    return { evs, seen };
+  };
+  // The issue table: said to the student, all trigger 2 at 28660c6.
+  const toStudent = [['ko', '선생님이 도와줄게, 그림을 같이 보자.'], ['ko', '조금만 더 생각할 수 있게 선생님이 작은 힌트를 줄게, 조각 크기를 봐 봐.'], ['ko', '이 문제에서 어떤 질문이 제일 중요할지 네가 한번 생각해 볼래?'], ['ko', '아까 네가 말한 힌트를 다시 떠올려 볼래?'],
+    ['en', 'Can I help you draw it?'], ['en', 'How can your drawing help us compare the two tables?'], ['en', 'Did that hint make you think about Table B differently?'], ['en', 'Which question on your worksheet are you working on right now?']] as const;
+  it.each(toStudent)('%s said to the student: the student provider is called once, no trigger 2: %s', async (lang, text) => {
+    const { evs, seen } = await run(lang, text);
+    expect(seen.student).toHaveLength(1);
+    expect(trigger(evs)).not.toBe(2);
+    expect(student(evs)).not.toBe(FIXED[lang]);
+  });
+  it.each([['en', 'Can I help you draw it?'], ['ko', '선생님이 도와줄게, 그림을 같이 보자.']] as const)('%s classified Taking Over: trigger 1 and the confused line: %s', async (lang, text) => {
+    const { evs, seen } = await run(lang, text, { analysis: renderClassification({ leverage: 'Taking Over', object: 'Other' }) });
+    expect(trigger(evs)).toBe(1);
+    expect(student(evs)).toBe(gabriel.translations[lang].confused[0]);
+    expect(mentor(evs)).toBe(gabriel.translations[lang].t1);
+    expect(seen.student).toHaveLength(1);
+    expect(pick(evs, 'done')?.state.takeOverCount).toBe(1);
+  });
+  it.each([['ko', '선생님이 도와줄게, 한 친구가 받는 걸 모두 합치면 얼마야?'], ['en', 'Let me help you find the total.']] as const)('%s with a correction keyword: the misconception counter rises: %s', async (lang, text) => {
+    const { evs } = await run(lang, text);
+    expect(pick(evs, 'done')?.state.mis).toEqual([1, 0, 0]);
+    expect(student(evs)).toBe(gabriel.translations[lang].misconceptions[0].h);
+    expect(trigger(evs)).toBeUndefined();
+  });
+  it.each([['ko', '힌트 좀 주세요.'], ['ko', '가브리엘에게 어떻게 물어봐야 할까요?'], ['en', 'Help'], ['en', 'What should I ask Noah right now?']] as const)('no criteria, %s request: trigger 2, fixed line, no analysis or student call: %s', async (lang, text) => {
+    const { evs, seen } = await run(lang, text, { criteria: null });
+    expect(trigger(evs)).toBe(2);
+    expect(student(evs)).toBe(FIXED[lang]);
+    expect(seen.analysis).toEqual([]);
+    expect(seen.student).toEqual([]);
+  });
+  it.each([['ko', '선생님이 도와줄까?'], ['en', 'Do you need help?']] as const)('no criteria, %s said to the student: the student answers, no trigger: %s', async (lang, text) => {
+    const { evs, seen } = await run(lang, text, { criteria: null });
+    expect(seen.student).toHaveLength(1);
+    expect(seen.analysis).toEqual([]);
+    expect(trigger(evs)).toBeUndefined();
+  });
+});
