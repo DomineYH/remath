@@ -41,7 +41,12 @@ async function fits(page: Page, where: string) {
         const tallest = Math.max(...[...inner.children].map(e => e.getBoundingClientRect().height));
         return { height: top.getBoundingClientRect().height, oneLine: tallest + parseFloat(cs.paddingTop) + parseFloat(cs.paddingBottom) + parseFloat(getComputedStyle(top).borderBottomWidth) };
       })(),
-      brandCut: [...document.querySelectorAll('.brand b')].some(e => e.scrollWidth > e.clientWidth),
+      // fractional widths: scrollWidth/clientWidth round both to whole pixels and miss a cut of under 1px (#128)
+      brand: [...document.querySelectorAll('.brand b')].map(e => {
+        const text = document.createRange();
+        text.selectNodeContents(e);
+        return { text: text.getBoundingClientRect().width, box: e.getBoundingClientRect().width };
+      }),
       demo: /\bdemo\b|데모/i.test(document.body.innerText),
       unlabelled: [...document.querySelectorAll<HTMLInputElement>('input, select, textarea')]
         .filter(e => !e.labels?.length && !e.getAttribute('aria-label') && !e.getAttribute('aria-labelledby')).map(e => e.outerHTML.slice(0, 80)),
@@ -55,7 +60,7 @@ async function fits(page: Page, where: string) {
   expect(m.lastRight, `${where}: last top-bar item inside the viewport`).toBeLessThanOrEqual(m.cw);
   expect(Math.max(...m.mids) - Math.min(...m.mids), `${where}: top bar on one line`).toBeLessThan(4);
   expect(m.bar.height, `${where}: top bar height = one line`).toBeLessThanOrEqual(m.bar.oneLine + 0.5);
-  expect(m.brandCut, `${where}: the brand word "PReMTA" is cut`).toBe(false);
+  for (const b of m.brand) expect(b.text, `${where}: the brand word "PReMTA" fits its box (text width vs box width)`).toBeLessThanOrEqual(b.box + 0.01);
   expect(m.demo, `${where}: mockup-only demo element (I-41)`).toBe(false);
   expect(m.unlabelled, `${where}: form controls without a label`).toEqual([]);
 }
@@ -210,6 +215,12 @@ test('B-4: 400px smoke over every screen, menus by keyboard, dark mode, EN↔한
   await page.locator('form').getByRole('button', { name: 'Sign in' }).click();
   await expect(page).toHaveURL('/practice');
   await fits(page, 'practice home');
+  // #128: from the narrowest phone to the widest, the long nickname is what shrinks, never the brand
+  for (const width of [320, 430]) {
+    await page.setViewportSize({ width, height: 800 });
+    await fits(page, `practice home at ${width}px`);
+  }
+  await page.setViewportSize({ width: 400, height: 800 });
   await page.getByRole('group', { name: 'Interface language' }).getByRole('button', { name: '한' }).click();
   await fits(page, 'practice home (ko)');
   await page.getByRole('group', { name: '화면 언어' }).getByRole('button', { name: 'EN' }).click();
