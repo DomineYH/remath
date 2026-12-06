@@ -7,12 +7,13 @@
 .brand .logo{width:32px;height:32px;flex:none;display:block}
 .brand b{font-family:var(--display);font-size:20px;font-weight:600;letter-spacing:-.02em}
 .brand .sub{font-size:13px;color:var(--fg-3)}
-/* the bar never wraps (#33): only the account button shrinks, its nickname cut with an ellipsis (the full nickname is in its title);
+/* the bar never wraps (#33): only the account button shrinks, down to its icon, its name cut with an ellipsis (the full name is in its title);
    the brand never shrinks, so "PReMTA" stays whole (#128) */
 .top .in > *{flex:none}
 .top .in > .acct{flex:0 1000 auto}
-.brand b,.acct-name span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-@media (max-width:640px){.brand .sub{display:none}}
+.brand b,.acct-label{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+/* ≤640px: tighter gaps and paddings leave room for the icon-only account button at 320px, even with a 15px scrollbar (#130) */
+@media (max-width:640px){.brand .sub{display:none}.top .in{gap:6px;padding-left:max(12px,env(safe-area-inset-left,0px));padding-right:max(12px,env(safe-area-inset-right,0px))}.brand{gap:8px}.top .btn.sm,.top .ui-seg button{padding-inline:8px}}
 
 /* shell */
 .wrap{max-width:1180px;margin:0 auto;padding-block:36px 64px;padding-left:max(16px,env(safe-area-inset-left,0px));padding-right:max(16px,env(safe-area-inset-right,0px))}
@@ -69,14 +70,19 @@
 .authlink{margin-top:16px;font-size:13.5px;color:var(--accent);text-decoration:none;font-weight:500}
 .authlink:hover{text-decoration:underline}
 
-/* account menu: one nickname button + dropdown at every width (ticket 17 #3) */
-.acct{margin-left:auto;display:flex;gap:8px;align-items:center;min-width:0;position:relative}
+/* account menu: one nickname button + dropdown at every width (ticket 17 #3)
+   the button is a grid of the icon and the name, the name led by a space and in a track that may close to 0: the button's
+   min-content, and so the slot's minimum, is the icon-only button; the name gets what is left (#130) */
+.acct{margin-left:auto;display:flex;gap:8px;align-items:center;position:relative}
 .acct:empty{display:none}
-.acct-name{font-size:14px;font-weight:600;min-width:0;max-width:100%}
+.acct-name{font-size:14px;font-weight:600;min-width:0;max-width:100%;display:inline-grid;grid-template-columns:auto minmax(0,max-content);gap:0}
+.acct-label::before{content:"\a0"}
 .acct:empty + .ui-seg{margin-left:auto}
 .acct-menu{position:absolute;right:0;top:calc(100% + 6px);z-index:20;min-width:200px;display:flex;flex-direction:column;gap:2px;padding:6px;background:var(--surface);border:1px solid var(--line);border-radius:var(--r-sm);box-shadow:0 10px 30px -12px rgba(0,0,0,.25)}
 .acct-menu button{border:0;background:transparent;color:var(--fg);text-align:left;padding:8px 12px;border-radius:8px;font-size:14px}
 .acct-menu button:hover{background:var(--surface-2)}
+/* ≤640px the menu hangs from the bar (.top) at its right padding, not from the account slot, so it opens inside the viewport (#130) */
+@media (max-width:640px){.acct{position:static}.acct > .acct-menu{right:max(12px,env(safe-area-inset-right,0px))}}
 
 /* admin subnav */
 .subnav{display:flex;gap:4px;flex-wrap:wrap;align-items:center;margin:-12px 0 28px;padding-bottom:14px;border-bottom:1px solid var(--line)}

@@ -314,10 +314,12 @@ test('B-4: 400px smoke over every screen, menus by keyboard, dark mode, EN↔한
   await page.getByRole('group', { name: 'Interface language' }).getByRole('button', { name: '한' }).click();
   await fits(page, 'practice home (ko)');
   await page.getByRole('group', { name: '화면 언어' }).getByRole('button', { name: 'EN' }).click();
-  // the long nickname is cut with an ellipsis; the full nickname stays in the title
+  // the long nickname shows, cut with an ellipsis; the full nickname stays in the title
   const acct = page.getByRole('button', { name: 'Account menu' });
   await expect(acct).toHaveAttribute('title', NICK);
-  expect(await acct.locator('span').evaluate(e => getComputedStyle(e).textOverflow === 'ellipsis' && e.scrollWidth > e.clientWidth)).toBe(true);
+  const name = await acct.locator('.acct-label').evaluate(e => ({ width: e.getBoundingClientRect().width, cut: getComputedStyle(e).textOverflow === 'ellipsis' && e.scrollWidth > e.clientWidth }));
+  expect(name.width, 'practice home: nickname part of the account button has a width').toBeGreaterThan(0);
+  expect(name.cut, 'practice home: nickname cut with an ellipsis').toBe(true);
   await expect(page.locator('.band')).toHaveCSS('padding', '24px');
   await page.locator('.pick button').filter({ hasText: '가브리엘' }).click();
   const students = page.getByRole('log').locator('.msg.student');
