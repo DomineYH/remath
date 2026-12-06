@@ -29,13 +29,14 @@ describe('MOCK notices (#162)', () => {
     }
   });
 
-  it('aiNotice ko states the masked key on screen and the raw key kept out of responses, audit records and logs', () => {
-    const ko = dict.aiNotice.ko;
-    for (const word of ['마스킹', '끝 4자리', '원문', '응답', '감사 기록', '로그']) expect(ko).toContain(word);
+  // R1 F3: the whole clause per locale (the raw-key subject with its negation), so a reversed sentence fails.
+  it('aiNotice ko states the masked key on screen and that the raw key does not stay in responses, audit records or logs', () => {
+    expect(dict.aiNotice.ko).toContain('앞부분과 끝 4자리로 마스킹한 값만 보입니다');
+    expect(dict.aiNotice.ko).toContain('키 원문은 응답·감사 기록·로그에 남지 않습니다');
   });
 
-  it('aiNotice en states the masked key on screen and the raw key kept out of responses, audit records and logs', () => {
-    const en = dict.aiNotice.en;
-    for (const word of ['masked', 'last 4', 'responses', 'audit', 'logs']) expect(en).toContain(word);
+  it('aiNotice en states the masked key on screen and that the raw key never appears in responses, audit records or logs', () => {
+    expect(dict.aiNotice.en).toContain('shows only a masked key (prefix and last 4 characters)');
+    expect(dict.aiNotice.en).toContain('The raw key never appears in responses, audit records or logs');
   });
 });
