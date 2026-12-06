@@ -10,6 +10,7 @@ const STOP: Record<string, Done['stopReason']> = { STOP: 'end', MAX_TOKENS: 'len
 
 interface Chunk {
   candidates?: { content?: { parts?: { text?: string; thought?: boolean }[] }; finishReason?: string }[];
+  promptFeedback?: { blockReason?: string };
   usageMetadata?: { promptTokenCount?: number; candidatesTokenCount?: number; thoughtsTokenCount?: number };
   modelVersion?: string; error?: { code?: number; message?: string; status?: string };
 }
@@ -33,10 +34,12 @@ export function geminiProvider(key: string, o: AdapterOpts): Provider {
       const d = JSON.parse(ev.data) as Chunk;
       if (d.error) throw typeof d.error.code === 'number' ? httpError('gemini', d.error.code, `stream error: ${d.error.message}`, d.error.status) : streamError('gemini', d.error.message, d.error.status);
       const c = d.candidates?.[0], text = c?.content?.parts?.filter(p => !p.thought).map(p => p.text ?? '').join('') ?? '';
-      if (!c?.finishReason) return text;
+      // 프롬프트 차단(#157): 후보 없이 promptFeedback.blockReason 만 온다. 공급자가 막은 종료라 'other'.
+      const blocked = !c && !!d.promptFeedback?.blockReason;
+      if (!c?.finishReason && !blocked) return text;
       // 마지막 청크는 텍스트와 finishReason·usageMetadata 를 함께 싣는다.
       const u = d.usageMetadata;
-      return [text, { type: 'done', model: d.modelVersion ?? req.model, stopReason: STOP[c.finishReason] ?? 'other', ...u && { usage: { input: u.promptTokenCount ?? 0, output: (u.candidatesTokenCount ?? 0) + (u.thoughtsTokenCount ?? 0) } } }];
+      return [text, { type: 'done', model: d.modelVersion ?? req.model, stopReason: STOP[c?.finishReason ?? ''] ?? 'other', ...u && { usage: { input: u.promptTokenCount ?? 0, output: (u.candidatesTokenCount ?? 0) + (u.thoughtsTokenCount ?? 0) } } }];
     }),
     listModels: () => listModels('gemini', o, { url: `${API}/models`, headers, key }, (j: { models?: { name: string }[] }) => (j.models ?? []).map(m => m.name.replace(/^models\//, ''))),
   };
