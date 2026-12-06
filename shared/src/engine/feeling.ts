@@ -25,8 +25,8 @@ const NEGATION_BEFORE_RE: Record<Lang, RegExp> = {
  * en 예외: 절이 조동사+n't 다음 that 으로 시작하고 ! 로 끝나면(Doesn't that look great!) 그 문두의 n't 만 세지 않는다(Isn't that not great! 은 부정). */
 const NEGATION_WINDOW = 64;
 
-/** 절 첫머리의 조동사+n't, 다음 낱말 that. 절 시작에 고정해 절마다 한 번만 본다. */
-const EXCLAMATION_OPENING_RE = /^\s*(?:is|are|was|were|do|does|did|wo|would|ca|could|should|has|have|had)n['’]t(?=\s+that\b)/i;
+/** 문두 예외의 조동사+n't. 앞 공백을 건너뛴 자리에서만 맞춘다(y): 앞에 \s* 를 두면 JavaScriptCore 가 공백마다 되짚어 느려진다. */
+const OPENING_NOT_RE = /(?:is|are|was|were|do|does|did|wo|would|ca|could|should|has|have|had)n['’]t/iy;
 
 /** floor 앞(문두 예외의 n't)에서는 부정을 찾지 않는다. */
 function negatedAt(clause: string, index: number, lang: Lang, floor: number): boolean {
@@ -35,21 +35,28 @@ function negatedAt(clause: string, index: number, lang: Lang, floor: number): bo
   return m !== null && start + m.index >= index - NEGATION_WINDOW;
 }
 
-function hasPraiseKeyword(clause: string, lang: Lang): boolean {
-  const floor = lang === 'en' ? exclamationOpeningEnd(clause) : 0;
+function hasPraiseKeyword(clause: string, lang: Lang, exclaims: boolean): boolean {
+  const floor = lang === 'en' && exclaims ? exclamationOpeningEnd(clause) : 0;
   for (const { index } of clause.matchAll(PRAISE_KEYWORD_RE[lang])) if (!negatedAt(clause, index, lang, floor)) return true;
   return false;
 }
 
-/** 문두 예외에 맞는 절이면 그 n't 의 끝 위치, 아니면 0. */
+/** ! 로 끝나는 절이 (앞 공백 뒤) 조동사+n't, 공백, that 으로 시작하면 그 n't 의 끝 위치, 아니면 0. 공백은 trimStart 로 한 번만 훑는다. */
 function exclamationOpeningEnd(clause: string): number {
-  const m = EXCLAMATION_OPENING_RE.exec(clause);
-  return m !== null && clause.trimEnd().endsWith('!') ? m[0].length : 0;
+  OPENING_NOT_RE.lastIndex = clause.length - clause.trimStart().length;
+  if (!OPENING_NOT_RE.test(clause)) return 0;
+  const end = OPENING_NOT_RE.lastIndex;
+  const rest = clause.slice(end);
+  const next = rest.trimStart();
+  return next.length < rest.length && /^that\b/i.test(next) ? end : 0;
 }
 
 /** 절은 `, . ! ? …` 뒤에 공백이나 글의 끝이 오면 끝난다(0.5, 3/4 는 나뉘지 않는다). 끝의 !·? 묶음에 ? 가 있는 절(좋아?, 좋아?!, 좋아!?!)의 키워드는 세지 않는다: "잘했어! 어떻게 생각했어?" 는 칭찬이다. */
 function isPraise(text: string, lang: Lang): boolean {
-  return text.split(/(?<=[,.!?…])\s+/).some(clause => !endsAsQuestion(clause.trimEnd()) && hasPraiseKeyword(clause, lang));
+  return text.split(/(?<=[,.!?…])\s+/).some(clause => {
+    const trimmed = clause.trimEnd();
+    return !endsAsQuestion(trimmed) && hasPraiseKeyword(clause, lang, trimmed.endsWith('!'));
+  });
 }
 
 /** 끝에서부터 !·? 묶음을 훑는다. 정규식 \?[!?]*$ 는 ?! 가 길게 이어지다 다른 글자로 끝나면 글 길이의 제곱으로 느려진다. */
