@@ -3,6 +3,7 @@
 // and never overlaps the internal panel; dark mode flips data-theme;
 // EN↔한 changes the interface copy but not the chatbot lines.
 import { expect, test, type Locator, type Page } from '@playwright/test';
+import { apart, chatHead, docFits, inside, install, modalTitle, pickCard, TOL } from './text-in-box';
 
 // Headless Chromium hides scrollbars; drop that flag so long screens get a 15px classic scrollbar (only 385px of content).
 test.use({ viewport: { width: 400, height: 800 }, launchOptions: { ignoreDefaultArgs: ['--hide-scrollbars'] } });
@@ -381,6 +382,85 @@ test('B-4: 400px smoke over every screen, menus by keyboard, dark mode, EN↔한
   await expect(page.getByRole('table')).toContainText('가브리엘');
   await fits(page, 'history');
   expect(await page.locator('table.tbl').evaluate(t => getComputedStyle(t).minWidth)).not.toBe('860px');
+});
+
+// #146: a 48-char unbroken scenario name and two 40-char unbroken group names, saved for real, render inside the teacher's
+// pick card, the chat header column (clear of the ⋯ button) and modal titles, with no document scroll on the pick and chat screens.
+test('B-4 · #146: saved long unbroken scenario and group names stay inside the pick card, chat header and modal titles', async ({ page }) => {
+  test.slow();
+  const LONG = 'Supercalifragilisticexpialidocious_scenario_name', G40 = 'Supercalifragilisticexpialidocious_group', W40 = 'W'.repeat(40);
+  const TEACHER = 'longname146';
+  await install(page);
+  await page.goto('/admin');
+  await page.getByLabel('Admin ID').fill('admin');
+  await page.getByLabel('Password', { exact: true }).fill('E2eAdmin123');
+  await page.getByRole('button', { name: 'Sign in as admin' }).click();
+  await expect(page).toHaveURL('/admin/scenarios');
+
+  // Gabriel renamed in the wizard and published again
+  await page.getByRole('article').filter({ has: page.getByRole('heading', { name: '가브리엘' }) }).getByRole('button', { name: 'Edit' }).click();
+  await page.locator('#f-name').fill(LONG);
+  await page.locator('.steps button').nth(5).click();
+  for (const check of await page.locator('fieldset.checks input[type="checkbox"]').all()) await check.check();
+  await page.locator('.steps button').nth(6).click();
+  await page.getByRole('button', { name: 'Publish', exact: true }).click();
+  await expect(page).toHaveURL('/admin/scenarios');
+  await expect(page.getByRole('heading', { name: LONG })).toBeVisible();
+
+  // a teacher given that scenario by two 40-char unbroken groups
+  await page.goto('/admin/users');
+  await page.getByRole('button', { name: '＋ Add user' }).click();
+  const add = page.getByRole('dialog', { name: 'Add user' });
+  await add.getByLabel('Nickname').fill(TEACHER);
+  await add.getByLabel('Password', { exact: true }).fill(PW);
+  await add.getByLabel('Confirm password').fill(PW);
+  await add.getByRole('button', { name: 'Add' }).click();
+  await expect(add).toBeHidden();
+  await page.goto('/admin/groups');
+  for (const group of [G40, W40]) await saveGroup(page, group, [TEACHER, LONG]);
+
+  const modal = async (where: string, name: string) => {
+    await expect(page.locator('dialog[open].modal h3')).toBeVisible();
+    const m = await modalTitle(page);
+    expect(m.title.text, `${where}: title text`).toContain(name);
+    inside(m.title, m.box, `${where}: title`);
+    expect.soft(m.sw, `${where}: modal scrollWidth vs clientWidth`).toBeLessThanOrEqual(m.cw);
+    await page.keyboard.press('Escape');
+    await expect(page.locator('dialog[open].modal')).toHaveCount(0);
+  };
+  for (const group of [G40, W40]) {
+    await page.locator('.card').filter({ hasText: group }).getByRole('button', { name: 'Edit' }).click();
+    await modal(`group edit ${group.slice(0, 6)}…`, group);
+  }
+  await page.goto('/admin/scenarios');
+  await page.getByRole('article').filter({ has: page.getByRole('heading', { name: LONG }) }).getByRole('button', { name: 'View prompt' }).click();
+  await modal('prompt view', LONG);
+
+  await page.goto('/');
+  await page.getByLabel('Nickname').fill(TEACHER);
+  await page.getByLabel('Password', { exact: true }).fill(PW);
+  await page.locator('form').getByRole('button', { name: 'Sign in' }).click();
+  await expect(page).toHaveURL('/practice');
+  await expect(page.locator('.pick button')).toHaveCount(1);
+  const pick = await pickCard(page);
+  expect(pick.name.text, 'pick card: name text').toBe(LONG);
+  inside(pick.name, pick.card, 'pick card: name');
+  for (const group of [G40, W40]) expect(pick.pills.some(p => p.text.includes(group)), `pick card: tag with ${group.slice(0, 6)}…`).toBe(true);
+  for (const p of pick.pills) {
+    expect.soft(p.box.left, `pick card: tag "${p.text.slice(0, 20)}…" left edge`).toBeGreaterThanOrEqual(pick.card.left - TOL);
+    expect.soft(p.box.right, `pick card: tag "${p.text.slice(0, 20)}…" right edge`).toBeLessThanOrEqual(pick.card.right + TOL);
+  }
+  await docFits(page, 'pick card');
+
+  await page.locator('.pick button').first().click();
+  await expect(page.getByRole('log').locator('.msg.student').first()).toContainText(GREET);
+  const head = await chatHead(page);
+  expect(head.name.text, 'teacher chat: name text').toBe(LONG);
+  inside(head.name, head.col, 'teacher chat: name in its column');
+  expect.soft(apart(head.col, head.tools), 'teacher chat: column clear of the ⋯ button').toBe(true);
+  for (const r of head.name.rects) expect.soft(apart(r, head.tools), 'teacher chat: name clear of the ⋯ button').toBe(true);
+  expect.soft(head.name.lines, 'teacher chat: name lines').toBeGreaterThanOrEqual(2);
+  await docFits(page, 'teacher chat');
 });
 
 test.describe('1280px', () => {
