@@ -114,7 +114,7 @@ test('B-1: wizard → fill example → review → publish → user and group →
   await expect(page.getByText("No scenarios are assigned to Bora's groups.")).toBeVisible();
   await page.goto('/admin/groups');
   await page.getByRole('article').filter({ has: page.getByRole('heading', { name: 'B반' }) }).getByRole('button', { name: 'Edit' }).click();
-  await dialog.getByRole('checkbox', { name: '🐱 Seoyeon' }).check();
+  await dialog.getByRole('checkbox', { name: '👩‍🦱 Seoyeon' }).check();
   await dialog.getByRole('button', { name: 'Save' }).click();
   await expect(dialog).toBeHidden();
   await teacherHome(page);
@@ -203,9 +203,9 @@ test('fill example → save draft → the group modal and the logs filter tell t
   await page.goto('/admin/groups');
   await page.getByRole('button', { name: '＋ New group' }).click();
   const dialog = page.getByRole('dialog');
-  await expect(dialog.getByRole('checkbox', { name: /^🐱 서연 · seoyeon$/ })).toHaveCount(1);
-  await expect(dialog.getByRole('checkbox', { name: /^🐱 서연 · scenario-[0-9a-f]{8}\b/ })).toHaveCount(1);
-  await expect(dialog.getByRole('checkbox', { name: '🦊 가브리엘', exact: true })).toHaveCount(1);
+  await expect(dialog.getByRole('checkbox', { name: /^👩‍🦱 서연 · seoyeon$/ })).toHaveCount(1);
+  await expect(dialog.getByRole('checkbox', { name: /^👩‍🦱 서연 · scenario-[0-9a-f]{8}\b/ })).toHaveCount(1);
+  await expect(dialog.getByRole('checkbox', { name: '🧑 가브리엘', exact: true })).toHaveCount(1);
 
   await page.goto('/admin/logs');
   const options = page.getByLabel('Scenario').locator('option');

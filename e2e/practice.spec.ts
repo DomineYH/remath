@@ -71,7 +71,7 @@ test('B-1: admin adds a user; the teacher sees no group → no scenario → only
   await expect(page.getByText('Bora is not in any group')).toHaveCount(0);
 
   // assign Seoyeon → only Seoyeon shows, through B반
-  await saveGroup(page, 'B반', ['🐱 서연'], true);
+  await saveGroup(page, 'B반', ['👩‍🦱 서연'], true);
   await expect(card.locator('.pill.lang')).toHaveText(['서연']);
   await page.goto('/practice');
   const picks = page.locator('.pick button');
@@ -119,7 +119,7 @@ test('B-2/B-3: create account → chat → goal → end → report; reload keeps
   await expect(page).toHaveURL('/practice');
 
   await adminLogin(page);
-  await saveGroup(page, 'A반', ['Haneul', '🦊 가브리엘', '🐼 하준']);
+  await saveGroup(page, 'A반', ['Haneul', '🧑 가브리엘', '👦 하준']);
   await page.goto('/practice');
   await expect(page.locator('.pick button')).toHaveCount(2);
   await page.locator('.pick button').filter({ hasText: '가브리엘' }).click();

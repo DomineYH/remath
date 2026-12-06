@@ -69,7 +69,7 @@ test('teacher: the brand goes to /practice from history and from a live chat, wi
   await page.getByRole('button', { name: '＋ New group' }).click();
   const group = page.getByRole('dialog');
   await group.getByLabel('Group name').fill('A반');
-  for (const label of ['Brandt', '🦊 가브리엘']) await group.getByRole('checkbox', { name: label }).check();
+  for (const label of ['Brandt', '🧑 가브리엘']) await group.getByRole('checkbox', { name: label }).check();
   await group.getByRole('button', { name: 'Save' }).click();
   await expect(group).toBeHidden();
   await page.goto('/practice');
