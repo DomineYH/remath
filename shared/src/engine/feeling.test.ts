@@ -179,3 +179,37 @@ describe('feelingFor ko 보여 after a praise word (#139)', () => {
   ];
   for (const [name, input, want] of cases) it(name, () => expect(feelingFor(input)).toBe(want));
 });
+
+// #151: 보이지/보이진/보이질 (보이지 may take 는·도·가·를·만은) then 않·못·안, spaces optional, right after the praise word negates it.
+describe('feelingFor ko 보이지 … 않/못/안 after a praise word (#151)', () => {
+  const cases: [string, FeelingInput, ReturnType<typeof feelingFor>][] = [
+    // not praise: 🤔 with Eliciting/Extending, else 😐
+    ['ko 좋아 보이지않아 → 😐', ko('좋아 보이지않아.'), '😐'],
+    ['ko 좋아 보이진않아 → 🤔', ko('좋아 보이진않아.', { leverage: LEVERAGE.eliciting }), '🤔'],
+    ['ko 좋아 보이지는않아 → 😐', ko('좋아 보이지는않아.', { leverage: 'Other' }), '😐'],
+    ['ko 좋아 보이지도 않아 → 🤔', ko('그렇게 좋아 보이지도 않아.', { leverage: LEVERAGE.extending }), '🤔'],
+    ['ko 좋아 보이질 않아 → 😐', ko('그렇게 좋아 보이질 않아.'), '😐'],
+    ['ko 좋아 보이지가 않아 → 🤔', ko('좋아 보이지가 않아.', { leverage: LEVERAGE.eliciting }), '🤔'],
+    ['ko 좋아 보이지를 않네 → 😐', ko('좋아 보이지를 않네.', { leverage: 'Other' }), '😐'],
+    ['ko 좋아 보이지만은 않아 → 🤔', ko('좋아 보이지만은 않아.', { leverage: LEVERAGE.extending }), '🤔'],
+    ['ko 멋져 보이지않아 → 😐', ko('멋져 보이지않아.'), '😐'],
+    ['ko 훌륭해 보이지도 않아 → 🤔', ko('훌륭해 보이지도 않아.', { leverage: LEVERAGE.eliciting }), '🤔'],
+    ['ko 대단해 보이질 않네 → 😐', ko('대단해 보이질 않네.', { leverage: 'Other' }), '😐'],
+    ['ko 좋아보이지않아 → 🤔', ko('좋아보이지않아', { leverage: LEVERAGE.extending }), '🤔'],
+    ['ko 좋아 보이지는 못해 → 😐', ko('좋아 보이지는 못해.'), '😐'],
+    ['ko 좋아 보이지 못해 → 🤔', ko('좋아 보이지 못해.', { leverage: LEVERAGE.eliciting }), '🤔'],
+    ['ko 좋아 보이진 못하네 → 😐', ko('좋아 보이진 못하네.', { leverage: 'Other' }), '😐'],
+    ['ko 좋아 보이지 안아 → 🤔', ko('좋아 보이지 안아.', { leverage: LEVERAGE.extending }), '🤔'],
+    ['ko 좋아 보이지는 안네 → 😐', ko('좋아 보이지는 안네.'), '😐'],
+    ['ko 좋아 보이지 않네 → 🤔', ko('좋아 보이지 않네', { leverage: LEVERAGE.eliciting }), '🤔'],
+    ['ko 별로 좋아 보이진 않는데 → 😐', ko('별로 좋아 보이진 않는데', { leverage: 'Other' }), '😐'],
+    ['ko 좋아 보이지 않아?, then 다시 봐 → 🤔', ko('좋아 보이지 않아? 다시 봐.', { leverage: LEVERAGE.extending }), '🤔'],
+    // praise
+    ['ko 좋아 보이지만 다시 해 보자 → 😄', ko('좋아 보이지만 다시 해 보자', { leverage: LEVERAGE.eliciting }), '😄'],
+    ['ko 좋아 보이는구나 → 😄', ko('좋아 보이는구나.'), '😄'],
+    ['ko 좋아 보이는걸! → 😄', ko('좋아 보이는걸!', { leverage: 'Other' }), '😄'],
+    ['ko 좋아 보여 틀린 데가 없어 → 😄', ko('좋아 보여 틀린 데가 없어', { leverage: LEVERAGE.extending }), '😄'],
+    ['ko 좋아 보이네 나쁘지 않아 → 😄', ko('좋아 보이네 나쁘지 않아'), '😄'],
+  ];
+  for (const [name, input, want] of cases) it(name, () => expect(feelingFor(input)).toBe(want));
+});
