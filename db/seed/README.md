@@ -4,7 +4,7 @@ Seeds (JSON only) live here. The stage-1 mock API and the stage-2 server seed (`
 
 - `scenarios/{gabriel,noah,jiwoo,hajun,seoyeon}.json` — the five sample scenarios, `ScenarioInput` shape (both language editions). Gabriel, Noah, Jiwoo and Hajun are the mockup `SEED` + `EN`; Seoyeon is the mockup wizard `EXAMPLE` + `EN.seoyeon` and is the source of "Fill with example". Hajun has no classification criteria (analysis skipped).
 - `classification.json` — the default classification set, `{ko, en}`, each `{leverage, object}`.
-- `emoji-presets.json` — student 13 (animals) and mentor 8 (objects), each `{emoji, ko, en}` (D-22).
+- `emoji-presets.json` — student 5 and mentor 1, human faces only, each `{emoji, ko, en}` (D-22, #131). Scenarios already in a database keep the emojis they were saved with.
 
 The mock starts with one admin plus these five samples published; no teachers, groups or sessions. `providers.json` is not a seed: it lives in `shared/` (ticket 18).
 

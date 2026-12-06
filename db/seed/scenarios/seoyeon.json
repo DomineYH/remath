@@ -1,7 +1,7 @@
 {
  "lang": "ko",
- "student_prefix": "🐱",
- "mentor_prefix": "🦉",
+ "student_prefix": "👩‍🦱",
+ "mentor_prefix": "👩‍💼",
  "grade": "5학년 · 소수 크기 비교",
  "internal": {
   "baseline": "- \"65가 7보다 크니까 0.65가 더 길다\"고 답함.\n- 소수점 아래를 하나의 자연수로 읽음(0.65 → \"영점 육십오\").\n- 0.7을 0.70으로 바꿔 생각하지 못함.",
