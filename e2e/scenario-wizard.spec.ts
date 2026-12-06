@@ -294,3 +294,32 @@ test('public texts: labels and hint, fill draft fills only empty fields, languag
   await expect(page.getByRole('button', { name: '초안 채우기' })).toBeVisible();
   await expect(page.locator('.field').filter({ has: page.getByLabel('학생의 풀이') }).locator('.hint')).toContainText('예비교사에게 보입니다');
 });
+
+// #131: a scenario saved before the human-face presets keeps its emojis. The wizard shows the stored value as the selected option,
+// and saving without touching the selects writes it back unchanged.
+test('a scenario with non-preset emojis opens with them selected and keeps them after save', async ({ page }) => {
+  await adminLogin(page);
+  await page.getByRole('button', { name: '＋ New scenario' }).click();
+  await page.locator('#f-name').fill('도윤');
+  await page.getByRole('button', { name: 'Save draft' }).click();
+  await expect(page).toHaveURL('/admin/scenarios');
+  const stored = () => page.evaluate(() => (JSON.parse(localStorage.getItem('remath.mock.v1')!).scenarios as { translations: { ko: { name: string } }; student_prefix: string; mentor_prefix: string }[])
+    .filter(s => s.translations.ko.name === '도윤').map(s => [s.student_prefix, s.mentor_prefix]));
+  await page.evaluate(() => {   // a row written before #131, as a deployed database still holds it
+    const db = JSON.parse(localStorage.getItem('remath.mock.v1')!);
+    for (const s of db.scenarios) if (s.translations.ko.name === '도윤') Object.assign(s, { student_prefix: '🐰', mentor_prefix: '🦉' });
+    localStorage.setItem('remath.mock.v1', JSON.stringify(db));
+  });
+  await page.reload();
+  const card = page.getByRole('article').filter({ has: page.getByRole('heading', { name: '도윤' }) });
+  await card.getByRole('button', { name: 'Edit' }).click();
+  await expect(page.locator('#f-prefix')).toHaveValue('🐰');
+  await expect(page.locator('#f-mprefix')).toHaveValue('🦉');
+  await page.getByRole('button', { name: 'Save draft' }).click();
+  await expect(page).toHaveURL('/admin/scenarios');
+  await page.reload();
+  expect(await stored()).toEqual([['🐰', '🦉']]);
+  await card.getByRole('button', { name: 'Edit' }).click();
+  await expect(page.locator('#f-prefix')).toHaveValue('🐰');
+  await expect(page.locator('#f-mprefix')).toHaveValue('🦉');
+});
