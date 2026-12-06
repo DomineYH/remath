@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 // #101: after a turn the message input gets focus back, unless the session is locked (ended / turn limit).
-import { StrictMode } from 'react';
 import { readFileSync } from 'node:fs';
+import { StrictMode } from 'react';
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { MemoryRouter, Route, Routes, useLocation, useNavigationType } from 'react-router';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -479,7 +479,8 @@ describe('ChatScreen typing indicator (#167)', () => {
     expect(dots!.getAttribute('aria-hidden')).toBe('true');
     expect(dots!.textContent).not.toContain('Typing');
     // jsdom does not apply media queries: the stylesheet must stop the dots under prefers-reduced-motion: reduce
-    const css = readFileSync(new URL('../styles/components.css', import.meta.url), 'utf8').replace(/\s+/g, ' ');
+    // read from the repo root (vitest's root; under jsdom import.meta.url is not a file URL, and CSS imports come back empty)
+    const css = readFileSync('client/src/styles/components.css', 'utf8').replace(/\s+/g, ' ');
     expect(css).toMatch(/\.dots i\s*\{[^}]*animation:/);
     expect(css).toMatch(/@media \(prefers-reduced-motion: ?reduce\) ?\{[^@]*\.dots i\s*\{[^}]*animation: ?none/);
     await c.close();
