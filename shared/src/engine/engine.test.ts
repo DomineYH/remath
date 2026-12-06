@@ -5,7 +5,7 @@ import jiwoo from '@remath/seed/scenarios/jiwoo.json';
 import noah from '@remath/seed/scenarios/noah.json';
 import seoyeon from '@remath/seed/scenarios/seoyeon.json';
 import { describe, expect, it } from 'vitest';
-import { isEndSession, isGreetingOnly, judgeTurn, mockProvider, mockText, runtimeBlock, runTurn, type Bots, type Lang, type SessionState, type Translation } from './index.ts';
+import { isEndSession, isGreetingOnly, isHelpRequest, judgeTurn, mockProvider, mockText, runtimeBlock, runTurn, type Bots, type Lang, type SessionState, type Translation } from './index.ts';
 
 const st = (mis: number[]): SessionState => ({ mis, counts: {}, goalReached: false, takeOverCount: 0 });
 /** 마지막 오개념(m[2])만 1회차인 상태에서 그 키워드가 맞는 발화. */
@@ -252,5 +252,130 @@ describe('judgeTurn with an unusable correction keyword (#159)', () => {
     expect(j1).toEqual({ kind: 'turn', directive: { kind: 'hesitation', text: tr.misconceptions[1].h }, trigger: null, state: { ...fresh(), mis: [0, 1, 0] } });
     if (j1.kind !== 'turn') throw new Error('expected a turn');
     expect(judgeTurn(q, 'ko', null, tr, j1.state)).toEqual({ kind: 'turn', directive: { kind: 'correction', text: tr.misconceptions[1].c }, trigger: null, state: { ...fresh(), mis: [0, 2, 0] } });
+  });
+});
+
+// #155: help = the teacher asks the mentor for a prompt, help or a hint (a closed list of request forms), not "a help word anywhere".
+// The sentences are the brief's acceptance lists, verbatim.
+const HELP_YES = {
+  ko: ['도와줘', '힌트 좀 줘', '힌트 좀 줄래?', '힌트 좀 줄래? 그림으로 보여 줘', '힌트 좀 주세요.', '하준이에게 어떻게 물어보면 좋을까요?', '도와주세요. 가브리엘에게 어떤 방향으로 질문하면 좋을까요?', '힌트 좀 주실 수 있나요?', '가브리엘에게 어떻게 물어봐야 할까요?', '이 상황에서 어떤 질문을 하면 좋을까요?', '지금 뭐라고 물어봐야 할지 모르겠어요.', '질문 추천 부탁드려요.'],
+  en: ['Help', 'help', 'Help!', 'Could you help me with my next step?', 'Can I get a hint on how to guide Noah?', 'What should I ask Noah right now?', 'Which question would work best here?', 'Could you suggest a question I can try?'],
+} as const;
+const HELP_NO = {
+  ko: ['선생님이 도와줄게, 그림을 같이 보자.', '친구를 도와주려면 팝타르트를 어떻게 나눠야 할까?', '친구가 서로 도와서 나누면 몇 조각이 될까?', '조금만 더 생각할 수 있게 선생님이 작은 힌트를 줄게, 조각 크기를 봐 봐.', '친구들이 다 같이 도와서 먹으면 어떻게 나눌까?', '아까 네가 말한 힌트를 다시 떠올려 볼래?', '이 문제는 선생님이 도와주지 않아도 네가 풀 수 있어.', '이 문제에서 어떤 질문이 제일 중요할지 네가 한번 생각해 볼래?', '선생님이 아까 뭐라고 물어봤지?', '친구한테 어떻게 물어볼 거야?', '선생님이 도와줄까?', '도와줘서 고마워.', '친구를 도와줘야 해.', '힌트 줄까?'],
+  en: ['Can I help you draw it?', 'Let me help you look at Table A first.', 'How can your drawing help us compare the two tables?', 'Will cutting the bars help each kid get the same amount?', "I'll give you a small hint: look at the size of one piece.", 'Did that hint make you think about Table B differently?', 'Which question on your worksheet are you working on right now?', 'Think about how sharing equally can help both tables.', 'Can you help me understand how you cut the bars?', 'Help me see what you did here.', 'Do you need help?', 'Does the picture help?', 'Would a hint be useful?', 'What should I ask you about first, the picture or the numbers?'],
+} as const;
+
+describe('help request = a request form addressed to the mentor (#155)', () => {
+  for (const lang of ['ko', 'en'] as const) {
+    it.each(HELP_YES[lang])(`${lang} must detect: %s`, text => {
+      expect(isHelpRequest(text, lang)).toBe(true);
+      expect(judgeTurn(text, lang, null, gabriel.translations[lang], st([0, 0, 0])).kind).toBe('help');
+    });
+    it.each(HELP_NO[lang])(`${lang} must not detect: %s`, text => {
+      expect(isHelpRequest(text, lang)).toBe(false);
+      expect(judgeTurn(text, lang, null, gabriel.translations[lang], st([0, 0, 0])).kind).toBe('turn');
+    });
+  }
+  it('input is normalised like the greeting scanner: whitespace runs, en case and curly apostrophe', () => {
+    expect(isHelpRequest('  HELP!  ', 'en')).toBe(true);
+    expect(isHelpRequest('What  should I\tASK Noah?', 'en')).toBe(true);
+    expect(isHelpRequest('Could you\nhelp me with my next step?', 'en')).toBe(true);
+    expect(isHelpRequest('I’ll give you a small hint.', 'en')).toBe(false);
+    expect(isHelpRequest('힌트   좀\n줘', 'ko')).toBe(true);
+    expect(isHelpRequest('가브리엘에게 어떻게  물어봐야 할까요?', 'ko')).toBe(true);
+  });
+  it('a help request still wins over Taking Over and keeps counting the classification', () => {
+    expect(judgeTurn('Help', 'en', { leverage: 'Taking Over', object: null }, gabriel.translations.en, st([0, 0, 0])))
+      .toEqual({ kind: 'help', state: { ...st([0, 0, 0]), counts: { 'Taking Over': 1 } } });
+  });
+  it('a sentence addressed to the student with Taking Over gets trigger 1, not help', () => {
+    const j = judgeTurn('Can I help you draw it?', 'en', { leverage: 'Taking Over', object: null }, gabriel.translations.en, st([0, 0, 0]));
+    expect(j).toMatchObject({ kind: 'turn', trigger: 1, directive: { kind: 'confused', text: gabriel.translations.en.confused[0] } });
+  });
+});
+
+// #155 review R1: a bare Help is a sentence of its own anywhere in the turn; every form ends in a complete request, not an open stem or a cut word.
+describe('help request forms are complete and bounded (#155 review R1)', () => {
+  const yes = (text: string, lang: Lang) => {
+    expect(isHelpRequest(text, lang), text).toBe(true);
+    expect(judgeTurn(text, lang, null, gabriel.translations[lang], st([0, 0, 0])).kind, text).toBe('help');
+  };
+  const no = (text: string, lang: Lang) => {
+    expect(isHelpRequest(text, lang), text).toBe(false);
+    expect(judgeTurn(text, lang, null, gabriel.translations[lang], st([0, 0, 0])).kind, text).toBe('turn');
+  };
+  it('R1-01 a bare Help sentence at the start or end of a longer turn is help', () => {
+    for (const t of ["Help! I'm stuck.", 'I tried that. Help!', 'I tried that. Help please.', 'Help please! What now?', 'Help. I have no idea what to ask.']) yes(t, 'en');
+  });
+  it('R1-01 help as a word inside a sentence is still not a bare Help', () => {
+    for (const t of ['Do you need help?', 'Does the picture help?', 'Help me see what you did here.', 'Can I help you draw it?', 'I tried that. Help me see your drawing.', 'Okay. Helpful drawing!']) no(t, 'en');
+  });
+  it('R1-02 suggest a question ends at a word boundary', () => {
+    no('Did your group suggest a questionnaire or an interview?', 'en');
+    no('Did your group suggest  a questionnaire or an interview?', 'en');
+    yes('Could you suggest a question I can try?', 'en');
+  });
+  it('R1-02 ko honorific forms end in a complete request, not an open stem', () => {
+    no('다른 선생님도 너를 도와주실 거야.', 'ko');
+    no('친구가 힌트를 주시면 고맙다고 말해 봐.', 'ko');
+    for (const t of ['힌트 좀 주실 수 있나요?', '도와주실 수 있나요?', '도와주시겠어요?', '힌트 좀 주시겠어요?', '도와주세요.']) yes(t, 'ko');
+  });
+  it('R1-02 the other alternatives also end in a complete request', () => {
+    for (const t of ['친구한테 어떻게 물어보면 대답해 줄까?', '친구가 어떤 질문을 하면 대답할 거야?', '네가 질문 추천해 볼래?', '친구한테 힌트 부탁하면 돼.']) no(t, 'ko');
+    for (const t of ['어떻게 물어봐야 해요?', '어떤 질문을 던져야 할까요?', '질문 추천해 주세요.', '힌트 부탁드려요.']) yes(t, 'ko');
+    for (const t of ['Can you help me check your answer?']) no(t, 'en');
+    for (const t of ['Can you help me?', 'Help me out.', 'Could you help me with my next step?']) yes(t, 'en');
+  });
+  it('R1-03 the "you" exclusion after what should I ask is a whole word', () => {
+    yes('What should I ask your student Noah right now?', 'en');
+    no('What should I ask you about first, the picture or the numbers?', 'en');
+  });
+  it('R1-04 a curly apostrophe is folded: I’d like a hint is help', () => {
+    yes('I’d like a hint.', 'en');
+  });
+});
+
+// #155 verifier F1/F2: the bare request sentence also takes "help, please" and "please help" and may end in emoji; ko hint takes a particle + 좀 and emoji after a complete ending.
+describe('bare request sentences with please, commas and emoji (#155 verifier F2)', () => {
+  const kind = (text: string, lang: Lang) => judgeTurn(text, lang, null, gabriel.translations[lang], st([0, 0, 0])).kind;
+  it('en help, please / please help / emoji after Help are help', () => {
+    for (const t of ['Help, please!', 'Please help!', 'Please help', 'Help 🙏', 'Help!🙏', "Help! I don't know what to say next.", 'I tried that. Please help.']) {
+      expect(isHelpRequest(t, 'en'), t).toBe(true);
+      expect(kind(t, 'en'), t).toBe('help');
+    }
+  });
+  it('en help inside a sentence stays an ordinary turn', () => {
+    for (const t of ['Do you need help?', 'Does the picture help?', 'Help me see what you did here.', 'Can I help you draw it?', 'Please help your friend.', 'Please help me see your drawing.']) {
+      expect(isHelpRequest(t, 'en'), t).toBe(false);
+      expect(kind(t, 'en'), t).toBe('turn');
+    }
+  });
+  it('ko hint with a particle and 좀, and emoji right after a complete ending, are help', () => {
+    for (const t of ['힌트를 좀 주세요.', '힌트을 좀 주세요.', '도와줘🙏', '힌트 좀 줘🙏', '도와주세요🙏']) {
+      expect(isHelpRequest(t, 'ko'), t).toBe(true);
+      expect(kind(t, 'ko'), t).toBe('help');
+    }
+  });
+  it('ko lines to the student with the same words stay ordinary', () => {
+    for (const t of ['힌트를 좀 줄까?', '도와줘서 고마워🙏', '친구가 힌트를 좀 주시면 고맙다고 말해 봐.']) {
+      expect(isHelpRequest(t, 'ko'), t).toBe(false);
+      expect(kind(t, 'ko'), t).toBe('turn');
+    }
+  });
+});
+
+// #155 review R2: an emoji ends a bare Help only when the emoji run is followed by the turn end or .!?…; every ko form ends in a complete request + boundary.
+describe('emoji runs and ko subordinate fragments (#155 review R2)', () => {
+  const kind = (text: string, lang: Lang) => judgeTurn(text, lang, null, gabriel.translations[lang], st([0, 0, 0])).kind;
+  const yes = (t: string, lang: Lang) => { expect(isHelpRequest(t, lang), t).toBe(true); expect(kind(t, lang), t).toBe('help'); };
+  const no = (t: string, lang: Lang) => { expect(isHelpRequest(t, lang), t).toBe(false); expect(kind(t, lang), t).toBe('turn'); };
+  it('R2-01 an emoji run after a bare Help ends the request only at the turn end or a sentence boundary', () => {
+    for (const t of ['Please help 🙏', 'Help!🙏', 'Help 🙏', 'Help, please!', 'Please help 👍🏽', 'Help 👩‍🏫', 'Help 🙏 🙏', 'Help 🙏. I am stuck.', 'Help 🙏! What now?']) yes(t, 'en');
+    for (const t of ['Please help 🙏 your friend draw the bars.', 'Please help🙏your friend draw the bars.', 'Help 🙏 me see your drawing.']) no(t, 'en');
+  });
+  it('R2-02 ko question forms that are subordinate or conditional fragments are not help', () => {
+    for (const t of ['네가 친구한테 뭐라고 물어볼지 모르겠으면, 먼저 그림을 보여 줘.', '어떤 질문을 하면 좋을지 네가 한번 생각해 봐.', '어떻게 물어봐야 할지 친구랑 이야기해 봐.', '도와주세요라고 말하면 돼.', '힌트 부탁드려요라고 써 볼래?']) no(t, 'ko');
+    for (const t of ['지금 뭐라고 물어봐야 할지 모르겠어요.', '뭐라고 물어볼지 모르겠어.', '어떤 질문을 하면 좋을지 모르겠어요.', '어떻게 물어보면 좋을까요? 지금 막혔어요.', '힌트 좀 주세요, 어떻게 이어가야 할지 모르겠어요.', '도와주시겠어요? 애가 안 넘어가요.']) yes(t, 'ko');
   });
 });
