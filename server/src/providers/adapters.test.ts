@@ -484,7 +484,8 @@ describe('a key ending in replacement syntax is still masked literally (#162)', 
       for (const e of [await make().listModels().catch((x: unknown) => x), await collect(make().complete(REQ)).catch((x: unknown) => x)] as AdapterError[]) {
         expect(e).toBeInstanceOf(AdapterError);
         expect(e.message, key).toContain(`invalid key ${maskKey(key)} given`);
-        expect(leaksKey(e.message, key), key).toBe(false);
+        // the mask keeps the prefix (sk-proj- is 8 characters, leaksKey's window), so look for key fragments outside the mask
+        expect(leaksKey(e.message.split(maskKey(key)).join(' '), key), key).toBe(false);
       }
     }
   });
