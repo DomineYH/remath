@@ -338,3 +338,63 @@ describe('end-of-session turn makes no classification call (#158)', () => {
     expect(pick(evs, 'done')).toMatchObject({ ended: false });
   });
 });
+
+// #157: 학생·멘토 발화는 공급자가 정상 종료('end')나 길이 상한('length')으로 끝냈고 공백 아닌 글자가 있을 때만 발화다.
+// 막힌 종료('other')는 provider_rejected(재시도 불가), 빈 글·공백뿐은 provider_unavailable(재시도 가능). 분석은 그대로(1회 재요청 → Other).
+describe('an utterance needs a normal or length end and non-whitespace text (#157)', () => {
+  type Stop = 'end' | 'length' | 'other';
+  /** 정해진 델타와 종료 이유로 끝나는 가짜 공급자. calls 는 부른 횟수. */
+  const ending = (parts: string[], stopReason: Stop, id: Provider['id'] = 'gemini') => {
+    const p = { calls: 0, provider: { ...mockProvider, id, async *complete(req: CompleteRequest) { p.calls++; for (const text of parts) yield { type: 'delta' as const, text }; yield { type: 'done' as const, model: req.model, stopReason }; } } as Provider };
+    return p;
+  };
+  /** 턴을 돌려 거절 전까지 나온 이벤트와 거절 오류를 함께 돌려준다. */
+  const settle = async (b: Bots, text = '왜 그렇게 생각했어?') => {
+    const seen: TurnEvent[] = [];
+    try { for await (const e of runTurn({ bots: b, compiled, criteria, tr: gabriel.translations.ko, lang: 'ko', state: fresh(), history: [], text })) seen.push(e); return { seen, error: null }; }
+    catch (error) { return { seen, error }; }
+  };
+  const student = (parts: string[], stop: Stop) => ({ ...bots, student: { ...mock, provider: ending(parts, stop).provider } });
+  const finals = (seen: TurnEvent[]) => seen.filter(e => (e.type === 'student' || e.type === 'mentor') && e.final);
+
+  it.each([
+    ['blocked, no text', [], 'other'], ['blocked after partial text', ['폭탄은 '], 'other'],
+  ] as [string, string[], Stop][])('student %s → provider_rejected, not retryable; no final student event', async (_, parts, stop) => {
+    const { seen, error } = await settle(student(parts, stop));
+    expect(error).toBeInstanceOf(AdapterError);
+    expect(error).toMatchObject({ code: 'provider_rejected', retryable: false, provider: 'gemini' });
+    expect(finals(seen)).toEqual([]);
+    expect(seen.map(e => e.type)).not.toContain('done');
+  });
+  it.each([
+    ['empty, end', [], 'end'], ['whitespace only, end', [' ', '\n\t '], 'end'], ['empty, length', [], 'length'], ['whitespace only, length', ['  '], 'length'],
+  ] as [string, string[], Stop][])('student %s → provider_unavailable, retryable; no final student event', async (_, parts, stop) => {
+    const { seen, error } = await settle(student(parts, stop));
+    expect(error).toMatchObject({ code: 'provider_unavailable', retryable: true, provider: 'gemini' });
+    expect(error).toBeInstanceOf(AdapterError);
+    expect(finals(seen)).toEqual([]);
+  });
+  it('student text that ended at the length cap is an utterance (Q24)', async () => {
+    const { seen, error } = await settle(student(['반은 ', '이분의'], 'length'));
+    expect(error).toBeNull();
+    expect(finals(seen)).toEqual([{ type: 'student', text: '반은 이분의', final: true }]);
+    expect(seen.at(-1)?.type).toBe('done');
+  });
+  it.each([['blocked', ['선생님, '], 'other', 'provider_rejected', false], ['empty', ['   '], 'end', 'provider_unavailable', true]] as [string, string[], Stop, string, boolean][])(
+    'mentor %s → the turn fails with the same codes; the student final came first, no mentor final, no done', async (_, parts, stop, code, retryable) => {
+      const { seen, error } = await settle({ ...bots, mentor: { ...mock, provider: ending(parts, stop, 'openai').provider } }, '힌트 좀 줄래?');
+      expect(error).toMatchObject({ code, retryable, provider: 'openai' });
+      expect(finals(seen).map(e => e.type)).toEqual(['student']);
+      expect(seen.map(e => e.type)).not.toContain('done');
+    });
+  it.each([['empty, end', [], 'end'], ['blocked', [], 'other'], ['blocked after partial text', ['{"lev'], 'other']] as [string, string[], Stop][])(
+    'analysis %s → re-requested once, then Other; the turn goes on to done', async (_, parts, stop) => {
+      const a = ending(parts, stop);
+      const { seen, error } = await settle({ ...bots, analysis: { ...mock, provider: a.provider } });
+      expect(error).toBeNull();
+      expect(a.calls).toBe(2);
+      expect(pick(seen, 'classification')?.cls).toEqual({ leverage: 'Other', object: 'Other' });
+      expect(finals(seen).map(e => e.type)).toEqual(['student']);
+      expect(seen.at(-1)?.type).toBe('done');
+    });
+});

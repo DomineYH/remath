@@ -659,3 +659,40 @@ describe('providersFor', () => {
     expect((['openai', 'anthropic', 'gemini'] as const).map(id => providersFor(id, KEY, { log, role: 'student' }).id)).toEqual(['openai', 'anthropic', 'gemini']);
   });
 });
+
+// #157: 공급자가 막아서 끝낸 호출은 모두 stopReason 'other' 로 나온다(파이프라인 speak() 가 이것을 턴 실패로 바꾼다).
+// 픽스처 = T157-T1 프로브(공급자 문서의 응답 모양을 손으로 적은 SSE).
+describe('provider-blocked ends come out as stopReason other (#157)', () => {
+  const G_USAGE = `"usageMetadata":{"promptTokenCount":1785,"totalTokenCount":1785},"modelVersion":"gemini-3.8-flash"`;
+  const REFUSAL = "I can't help with that.";
+  const blocked: [string, Case['make'], string, string][] = [
+    ['gemini finishReason SAFETY, no content', geminiProvider, '', sseText(`data: {"candidates":[{"finishReason":"SAFETY","index":0}],${G_USAGE}}`)],
+    ['gemini finishReason PROHIBITED_CONTENT, no content', geminiProvider, '', sseText(`data: {"candidates":[{"finishReason":"PROHIBITED_CONTENT","index":0}],${G_USAGE}}`)],
+    ['gemini finishReason SAFETY after partial text', geminiProvider, '폭탄은 ', sseText(
+      `data: {"candidates":[{"content":{"parts":[{"text":"폭탄은 "}],"role":"model"},"index":0}],"modelVersion":"gemini-3.8-flash"}`,
+      `data: {"candidates":[{"finishReason":"SAFETY","index":0}],${G_USAGE}}`)],
+    ['gemini prompt blocked: no candidates, promptFeedback.blockReason', geminiProvider, '', sseText(`data: {"promptFeedback":{"blockReason":"PROHIBITED_CONTENT"},${G_USAGE}}`)],
+    ['openai refusal then response.completed', openaiProvider, '', sseText(
+      `event: response.refusal.delta\ndata: {"type":"response.refusal.delta","sequence_number":2,"item_id":"msg_1","output_index":0,"content_index":0,"delta":"${REFUSAL}"}`,
+      `event: response.refusal.done\ndata: {"type":"response.refusal.done","sequence_number":3,"item_id":"msg_1","output_index":0,"content_index":0,"refusal":"${REFUSAL}"}`,
+      `event: response.completed\ndata: {"type":"response.completed","sequence_number":4,"response":{"id":"resp_1","status":"completed","model":"gpt-6-luna","usage":{"input_tokens":42,"output_tokens":9}}}`)],
+    ['openai response.incomplete content_filter, no text', openaiProvider, '', sseText(
+      `event: response.incomplete\ndata: {"type":"response.incomplete","sequence_number":2,"response":{"id":"resp_1","status":"incomplete","incomplete_details":{"reason":"content_filter"},"model":"gpt-6-luna","usage":{"input_tokens":42,"output_tokens":0}}}`)],
+    ['anthropic stop_reason refusal, no text', anthropicProvider, '', sseText(
+      `event: message_start\ndata: {"type":"message_start","message":{"id":"msg_1","type":"message","role":"assistant","model":"claude-sonnet-5-5","content":[],"stop_reason":null,"usage":{"input_tokens":42,"output_tokens":1}}}`,
+      `event: message_delta\ndata: {"type":"message_delta","delta":{"stop_reason":"refusal","stop_sequence":null},"usage":{"output_tokens":1}}`,
+      `event: message_stop\ndata: {"type":"message_stop"}`)],
+  ];
+  it.each(blocked)('%s → done with stopReason other; the call log has no text', async (_, make, text, sse) => {
+    const m = memLog(), p = make(KEY, { log: m.log, role: 'student', fetch: fakeFetch(() => sseResponse(sse)).fetch });
+    const r = await collect(p.complete(REQ));
+    expect({ text: r.text, stopReason: r.done.stopReason }).toEqual({ text, stopReason: 'other' });
+    expect(m.lines).toEqual([{ level: 'info', msg: 'llm call', obj: expect.objectContaining({ provider: p.id, model: 'm-1', role: 'student', ok: true, stop: 'other' }) }]);
+    const dump = JSON.stringify(m.lines);
+    for (const s of [KEY, REFUSAL, '폭탄은', 'PROHIBITED_CONTENT', 'SAFETY', 'refusal', 'USER-UTTERANCE']) expect(dump).not.toContain(s);
+  });
+  it('openai: output text without a refusal still ends normally (end)', async () => {
+    const r = await collect(openaiProvider(KEY, { log: memLog().log, fetch: fakeFetch(() => sseResponse(OPENAI_OK)).fetch }).complete(REQ));
+    expect([r.text, r.done.stopReason]).toEqual(['반은 이분의 일', 'end']);
+  });
+});
