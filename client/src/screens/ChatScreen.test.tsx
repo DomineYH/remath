@@ -11,7 +11,7 @@ vi.mock('../session.tsx', () => ({ useMe: () => ({ nickname: 'tester' }), useHom
 
 const AT = '2026-11-01T00:00:00.000Z';
 const scenario = { id: 'sc1', lang: 'en', name: 'Mina', description: 'd', problem: 'p', situation: '', student_solution: '', student_prefix: '🙂', mentor_prefix: '🧑‍🏫', classification: { leverage: [], object: [] } };
-const turn = (seq: number, speaker: 'teacher' | 'student' | 'mentor', text: string) => ({ seq, speaker, text, leverage: null, object: null, trigger: null, drawing: null as object | null, created_at: AT });
+const turn = (seq: number, speaker: 'teacher' | 'student' | 'mentor', text: string) => ({ seq, speaker, text, leverage: null as string | null, object: null, trigger: null as number | null, drawing: null as object | null, created_at: AT });
 const detail = (turnCount: number, turnLimit: number, turns: ReturnType<typeof turn>[] = []) => ({
   session: { id: 's1', scenario_id: 'sc1', scenario_name: 'Mina', lang: 'en', user_id: 'u1', nickname: 'tester', started_at: AT, ended_at: null, goal_reached: false, turn_count: turnCount },
   turns, report: null, turn_limit: turnLimit,
@@ -126,5 +126,56 @@ describe('ChatScreen student drawing (#118)', () => {
     expect(screen.getAllByRole('img', { name: 'Mina’s drawing' })).toHaveLength(1);
     expect(drawingOf('look')).not.toBeNull();
     expect(drawingOf('hi')).toBeNull();
+  });
+});
+
+// #131: each student utterance shows a feeling beside its bubble, decided from its turn's teacher text, leverage and mentor trigger.
+// The emoji is decorative (aria-hidden); a screen reader hears the feeling's name. A greeting turn and the opening line show none.
+describe('ChatScreen student feeling (#131)', () => {
+  const row = (seq: number, speaker: 'teacher' | 'student' | 'mentor', text: string, o: { leverage?: string; trigger?: 1 | 2 | 3 } = {}) => ({ ...turn(seq, speaker, text), leverage: o.leverage ?? null, trigger: o.trigger ?? null });
+  const feelOf = (bubbleText: string) => {
+    const f = screen.getByText(bubbleText).closest('.msg')!.querySelector('.feel');
+    return f && { emoji: f.querySelector('[aria-hidden="true"]')?.textContent, said: f.textContent!.replace(f.querySelector('[aria-hidden="true"]')?.textContent ?? '', '').trim() };
+  };
+  const loaded = [
+    row(1, 'student', 'Hi, I am Mina.'),
+    row(2, 'teacher', 'Hi Mina!'), row(3, 'student', 's-greet'),
+    row(4, 'teacher', 'Good job! Why do you think so?', { leverage: 'Eliciting' }), row(5, 'student', 's-praise'),
+    row(6, 'teacher', 'How did you solve it?', { leverage: 'Eliciting' }), row(7, 'student', 's-eliciting'),
+    row(8, 'teacher', 'What if there were 3 friends?', { leverage: 'Extending' }), row(9, 'student', 's-extending'),
+    row(10, 'teacher', 'Can you give me a hint?'), row(11, 'student', 's-help'), row(12, 'mentor', 'Try asking how.', { trigger: 2 }),
+    row(13, 'teacher', 'Great, the answer is 5/8.', { leverage: 'Taking Over' }), row(14, 'student', 's-confused'), row(15, 'mentor', 'You took over.', { trigger: 1 }),
+    row(16, 'teacher', 'This is a fractions problem.', { leverage: 'Other' }), row(17, 'student', 's-other'),
+    row(18, 'teacher', 'Count the pieces again?', { leverage: 'Eliciting' }), row(19, 'student', 's-aha'), row(20, 'mentor', 'Goal reached.', { trigger: 3 }),
+  ];
+
+  it('a loaded session shows each student row its feeling, and none on the opening line or the greeting turn', async () => {
+    api.getSession.mockResolvedValue(detail(9, 20, loaded));
+    await mount();
+    expect(feelOf('Hi, I am Mina.')).toBeNull();
+    expect(feelOf('s-greet')).toBeNull();
+    expect(feelOf('s-praise')).toEqual({ emoji: '😄', said: 'Pleased' });
+    expect(feelOf('s-eliciting')).toEqual({ emoji: '🤔', said: 'Thinking' });
+    expect(feelOf('s-extending')).toEqual({ emoji: '🤔', said: 'Thinking' });
+    expect(feelOf('s-help')).toEqual({ emoji: '🤔', said: 'Thinking' });
+    expect(feelOf('s-confused')).toEqual({ emoji: '😕', said: 'Confused' });
+    expect(feelOf('s-other')).toEqual({ emoji: '😐', said: 'Unsure' });
+    expect(feelOf('s-aha')).toEqual({ emoji: '🤩', said: 'Got it' });
+    for (const text of ['Hi Mina!', 'Try asking how.', 'Goal reached.']) expect(feelOf(text)).toBeNull();
+  });
+
+  it('a live turn shows the same feeling once its done event arrives, taking the trigger from the mentor row', async () => {
+    api.getSession.mockResolvedValue(detail(8, 20, loaded.slice(0, 17)));
+    await mount();
+    const g = gated([
+      { type: 'classification', leverage: 'Eliciting', object: null }, { type: 'student', text: 's-aha', final: true }, { type: 'trigger', trigger: 3 }, { type: 'mentor', text: 'Goal reached.', final: true },
+      { type: 'done', ended: false, turns: loaded.slice(17) },
+    ]);
+    api.sendTurn.mockReturnValue(g.stream);
+    await sendAndWaitBusy('Count the pieces again?');
+    await act(async () => g.open());
+    await waitFor(() => expect(input().disabled).toBe(false));
+    expect(feelOf('s-aha')).toEqual({ emoji: '🤩', said: 'Got it' });
+    expect(feelOf('s-other')).toEqual({ emoji: '😐', said: 'Unsure' });
   });
 });
