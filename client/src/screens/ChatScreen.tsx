@@ -157,7 +157,7 @@ export function ChatScreen({ isAdminTest }: { isAdminTest: boolean }) {
   const ended = !!detail.session.ended_at, atLimit = !ended && detail.session.turn_count >= detail.turn_limit, locked = busy || ended || atLimit;
   const hasCls = view.classification.leverage.length > 0;
   const who = (sp: Speaker) => sp === 'teacher' ? { avatar: '✏️', name: t('me') } : sp === 'student' ? { avatar: view.student_prefix, name: `${view.student_prefix} ${view.name}` } : { avatar: view.mentor_prefix, name: `${view.mentor_prefix} ${t('mentor')}` };
-  const feel = feelings(detail.turns, view.lang, view.name);
+  const feel = feelings(detail.turns, detail.session.lang, detail.session.scenario_name);
   const msg = (key: string | number, sp: Speaker, text: string, cls?: { leverage: string | null; object: string | null }, drawing?: DrawingSpec | null, feeling?: Feeling) => (
     <Turn key={key} speaker={sp} text={text} {...who(sp)}>
       {feeling && <span className="feel"><span aria-hidden="true">{feeling}</span><span className="sr">{t(FEEL_NAME[feeling])}</span></span>}
