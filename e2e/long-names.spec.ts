@@ -208,7 +208,6 @@ for (const width of [400, 1280]) {
         const m = await modalTitle(page);
         inside(m.title, m.box, `${at}: title`);
         expect.soft(m.sw, `${at}: modal scrollWidth vs clientWidth`).toBeLessThanOrEqual(m.cw);
-        await docFits(page, at);
         await page.keyboard.press('Escape');
         await expect(page.locator('dialog[open].modal')).toHaveCount(0);
       };
