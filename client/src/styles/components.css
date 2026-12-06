@@ -140,7 +140,7 @@ pre.prompt{font-family:var(--mono);font-size:12px;line-height:1.6;background:var
 .toggle input{width:auto}
 .problem{background:var(--accent-soft);border:1px solid var(--accent-line);border-radius:14px;padding:14px 18px}
 .problem .eyebrow{color:var(--accent);font-size:11.5px;margin-bottom:4px}
-.problem p{margin:0;font-family:var(--display);font-size:16px;line-height:1.45;color:var(--fg)}
+.problem p{margin:0;font-family:var(--display);font-size:16px;line-height:1.45;color:var(--fg);overflow-wrap:anywhere}
 .log{flex:1;overflow-y:auto;padding:18px;display:flex;flex-direction:column;gap:14px}
 .msg{display:flex;gap:10px;max-width:86%}
 .msg.me{align-self:flex-end;flex-direction:row-reverse}
