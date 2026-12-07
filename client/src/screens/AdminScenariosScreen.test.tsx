@@ -142,6 +142,64 @@ describe('AdminScenariosScreen delete (#180)', () => {
     expect(api.listScenarios).toHaveBeenCalledTimes(1);
   });
 
+  // T180-V1 F1: a delete result that settles after its modal was dismissed changes nothing on screen but the list.
+  /** Opens Mina's confirm, confirms with a pending delete, dismisses with Cancel, and returns the pending request's settlers. */
+  async function dismissDuringDelete() {
+    let settle!: { resolve: (v?: unknown) => void; reject: (e: unknown) => void };
+    api.deleteScenario.mockReturnValue(new Promise((resolve, reject) => { settle = { resolve, reject }; }));
+    fireEvent.click(within(card('Mina')).getByRole('button', { name: 'Delete' }));
+    fireEvent.click(within(openDialog('Delete scenario Mina')).getByRole('button', { name: 'Delete' }));
+    fireEvent.click(within(openDialog('Delete scenario Mina')).getByRole('button', { name: 'Cancel' }));
+    expect(screen.queryByRole('dialog', { name: 'Delete scenario Mina' })).toBeNull();
+    return settle;
+  }
+
+  it('dismissed during a pending delete, then 409: the next card opens the normal confirm, nothing reloads', async () => {
+    await mount([mina, noah]);
+    const settle = await dismissDuringDelete();
+    await act(async () => settle.reject(apiError(409, 'scenario_has_sessions', { session_count: 3 })));
+    expect(screen.queryByRole('dialog', { name: /Can't delete scenario/ })).toBeNull();
+    fireEvent.click(within(card('Noah')).getByRole('button', { name: 'Delete' }));
+    const d = openDialog('Delete scenario Noah');
+    expect(d.textContent).toContain('Alpha, Beta');
+    expect(screen.queryByRole('dialog', { name: /Can't delete scenario/ })).toBeNull();
+    expect(api.listScenarios).toHaveBeenCalledTimes(1);
+  });
+
+  it('dismissed during a pending delete, then another error: the next card opens without an error line', async () => {
+    await mount([mina, noah]);
+    const settle = await dismissDuringDelete();
+    await act(async () => settle.reject(new Error('network')));
+    fireEvent.click(within(card('Noah')).getByRole('button', { name: 'Delete' }));
+    expect(within(openDialog('Delete scenario Noah')).queryByRole('alert')).toBeNull();
+  });
+
+  it('a pending delete settling after another card was opened leaves that modal alone (409 and other error)', async () => {
+    await mount([mina, noah]);
+    let settle = await dismissDuringDelete();
+    fireEvent.click(within(card('Noah')).getByRole('button', { name: 'Delete' }));
+    await act(async () => settle.reject(apiError(409, 'scenario_has_sessions', { session_count: 3 })));
+    expect(openDialog('Delete scenario Noah')).toBeTruthy();
+    expect(screen.queryByRole('dialog', { name: /Can't delete scenario/ })).toBeNull();
+    fireEvent.click(within(openDialog('Delete scenario Noah')).getByRole('button', { name: 'Cancel' }));
+    settle = await dismissDuringDelete();
+    fireEvent.click(within(card('Noah')).getByRole('button', { name: 'Delete' }));
+    await act(async () => settle.reject(new Error('network')));
+    expect(within(openDialog('Delete scenario Noah')).queryByRole('alert')).toBeNull();
+  });
+
+  it('dismissed during a pending delete that succeeds: the list reloads, no toast, the next card opens clean', async () => {
+    await mount([mina, noah]);
+    const settle = await dismissDuringDelete();
+    api.listScenarios.mockResolvedValue([noah]);
+    fireEvent.click(within(card('Noah')).getByRole('button', { name: 'Delete' }));
+    await act(async () => settle.resolve());
+    await waitFor(() => expect(screen.queryByRole('heading', { name: 'Mina' })).toBeNull());
+    expect(api.listScenarios).toHaveBeenCalledTimes(2);
+    expect(screen.getByRole('status', { hidden: true }).textContent).toBe('');
+    expect(openDialog('Delete scenario Noah')).toBeTruthy();
+  });
+
   it('cancel deletes nothing and the next open starts clean', async () => {
     await mount([mina, noah]);
     api.deleteScenario.mockRejectedValue(new Error('network'));
