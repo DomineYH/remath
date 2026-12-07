@@ -1170,26 +1170,25 @@ describe('withTurn END SESSION without a summary (#178)', () => {
     ] as const)('%s', async (_, secondError, expected) => {
       // The first attempt's record_turn is held past its claim; a second end takes the expired claim over and commits; then the first gets a transport error.
       vi.useFakeTimers({ toFake: ['Date'] });
-      const entered = Promise.withResolvers<void>(), held = Promise.withResolvers<void>();
+      const held = gate();
       let records = 0;
       const f = fakeDb({ ai: AI, before: async label => {
         if (label !== 'record_turn' || ++records !== 1) return;
-        entered.resolve();
-        await held.promise;
+        await held.wait();
         throw new Error('record RPC response failed before a commit');
       } });
       const warns: unknown[][] = [];
       try {
         const first = attempt(f.db, warns, failed('provider_rejected'));
-        await entered.promise;
+        await held.arrived;
         vi.setSystemTime(Date.now() + opts(f.db).timeoutMs + 1);
         const second = await attempt(f.db, warns, secondError);
         expect(second).toEqual([{ type: 'done', ended: true, report: expect.objectContaining({ summary: secondError ? null : SUMMARY }) }]);
-        held.resolve();
+        held.release();
         expect(await first).toEqual(second);   // the response is the stored report (unchanged)
         expect(codes(warns)).toEqual(expected);
       } finally {
-        held.resolve();
+        held.release();
         vi.useRealTimers();
       }
     });
