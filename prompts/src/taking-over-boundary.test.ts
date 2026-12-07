@@ -1,0 +1,136 @@
+// #183: the compiled analysis prompt states where Taking Over ends (the triage Agent Brief's four boundaries), only when the scenario's
+// leverage list has a row named exactly `Taking Over`. The rest of the analysis prompt stays byte-identical to the base code: the sha256
+// values below were captured from analysis prompts compiled by 69a9a97 (probe orders/T183-I1-probes/capture-base.ts), not from this code.
+// Student and mentor are compared with the same seed compiled without its Taking Over row (B5), so other PRs may change their templates.
+import gabriel from '@remath/seed/scenarios/gabriel.json';
+import hajun from '@remath/seed/scenarios/hajun.json';
+import jiwoo from '@remath/seed/scenarios/jiwoo.json';
+import noah from '@remath/seed/scenarios/noah.json';
+import seoyeon from '@remath/seed/scenarios/seoyeon.json';
+import { declaresHelpRequest } from '@remath/shared/engine';
+import { describe, expect, it } from 'vitest';
+import { checkTemplates, compileScenario, TEMPLATES } from './index.ts';
+
+type Lang = 'ko' | 'en';
+const LANGS = ['ko', 'en'] as const;
+const SEEDS = { gabriel, hajun, jiwoo, noah, seoyeon };
+/** sha256 hex via Web Crypto (the prompts package has no Node types). */
+const sha = async (s: string) => [...new Uint8Array(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(s)))].map(b => b.toString(16).padStart(2, '0')).join('');
+
+/** sha256 of the analysis prompt compiled by 69a9a97. Only the analysis template feeds it; student and mentor are not pinned here (B5). */
+const BASE = {
+  'gabriel.ko': 'b9acdac97c7e1e48ed790c797ee5ffceca8432093cf03697c7fe7f053b90ef42',
+  'gabriel.en': 'dbafdbde8eed8b4b31b90e18d13d2c8431f950c99df419d864d85a09449ca2b8',
+  'hajun.ko': null,
+  'hajun.en': null,
+  'jiwoo.ko': 'b9acdac97c7e1e48ed790c797ee5ffceca8432093cf03697c7fe7f053b90ef42',
+  'jiwoo.en': 'dbafdbde8eed8b4b31b90e18d13d2c8431f950c99df419d864d85a09449ca2b8',
+  'noah.ko': 'ebae4a076c5522eb5e51a191d64ed457a36464950379743d553a8d356eecfe7b',
+  'noah.en': '62ac31ff53b400d09072a8e6ff0ff573eaa2aa1e6546797c3a9ad8e512a5602a',
+  'seoyeon.ko': 'b9acdac97c7e1e48ed790c797ee5ffceca8432093cf03697c7fe7f053b90ef42',
+  'seoyeon.en': 'dbafdbde8eed8b4b31b90e18d13d2c8431f950c99df419d864d85a09449ca2b8',
+} as Record<string, string | null>;
+const BASE_NO_TAKING_OVER = { ko: 'e6773aedd6f2c4a8c2b568887b313dd993d1655d771c6898242c628c38ac21e0', en: '62cb5714693535f7fdfb6c26454dc0e5629e21cbaa63e4fe6e4c80c1cdf6e996' };
+const BASE_LEVERAGE_ONLY = { ko: '842ce7ec076842934c6e2c2e75bd490421b066d395ca4ed4a4bb9deaa9fb789a', en: 'bb629207e97dc85b0271f282cca1ff44b6e20d15e590b8ff683a0fc9eb97870e' };
+
+// The brief's four boundaries, one bullet each. Boundaries 1–3 take their phrases from the brief's "Desired behavior"; boundary 4 takes
+// them from the brief plus the narrowing decided after the real-model check (work order T183-I2); boundary 2's last sentence is the
+// precedence rule decided after PR review R1-01 (T183-I3). Bullet 1 and that sentence are pinned as whole clauses, so a reversed
+// wording ("is never when", "is not Taking Over") fails (R1-02). The brief is in Korean and names only
+// two English phrases, "What if you…?" and "Do you need help?"; every other English phrase in BOUNDARIES.en is a translation of its Korean.
+const BOUNDARIES: Record<Lang, { has: string[]; not?: string }[]> = {
+  ko: [
+    { has: ['Taking Over는 예비 교사 발화가 답, 추론 단계, 따라 할 절차를 직접 말하거나 형식적 방법(통분, 식 쓰기, 알고리즘)을 요구할 때입니다.'] },
+    { has: ['자르기', '세기', '비교하기', '이름 붙이기', '예측', '학생이 찾', '~해 보면 어떨까?', 'Eliciting', 'Extending',
+      '한 번의 탐색 동작(조각 하나를 반으로 자르기, 세어 보기 등)을 권하는 것은 풀이 길을 학생에게 남깁니다.',
+      '반면 교사가 풀이 절차, 형식적 방법(통분 등), 추론 단계를 정해 주면, 학생이 자기 그림 위에서 하거나 마지막 답을 스스로 구하게 해도 Taking Over입니다.'], not: 'Taking Over' },
+    { has: ['힌트 줄까?', '수학 내용', 'Other', '힌트 내용'], not: 'Taking Over' },
+    { has: ['질문 꼴이어도', '방법이나 추론 단계를 넣어 주거나', '결론을 이미 정해진 것처럼', 'Taking Over입니다', '"분모를 같게 통분해 볼까?"', '"3/4이 반 컵보다 크고 3/6은 딱 반 컵이니까 합치면 당연히 1컵보다 많지 않을까?"',
+      '근거나 방법은 주지 않고', '두 양이 같은지, 어느 쪽이 더 큰지', '따져 보게 묻기만 하는 질문은 Taking Over가 아닙니다', 'Eliciting', 'Extending'], not: 'Taking Over' },
+  ],
+  en: [
+    { has: ["Taking Over is when the teacher's utterance states the answer, the reasoning steps or a procedure to follow, or demands a formal method (finding a common denominator, writing an equation, an algorithm)."] },
+    { has: ['cut', 'count', 'compare', 'name', 'predict', 'student to find', 'What if you', 'Eliciting', 'Extending',
+      'Suggesting a single exploratory move (such as cutting one piece in half or counting) leaves the solution path to the student.',
+      'But if the teacher lays out a solution procedure, a formal method (such as a common denominator) or the reasoning steps, it is Taking Over even when the student carries it out on their own drawing or finds the final answer.'], not: 'Taking Over' },
+    { has: ['"Do you need help?"', 'math content', 'Other', "hint's content"], not: 'Taking Over' },
+    { has: ['puts in a method or reasoning steps', 'states the conclusion as already settled', 'is Taking Over even in question form', '"Shall we find a common denominator?"', '"3/4 is more than half a cup and 3/6 is exactly half a cup',
+      'only asks the student to judge whether two amounts are equal or which is larger', 'without giving the reasoning or a method, is not Taking Over', 'Eliciting', 'Extending'], not: 'Taking Over' },
+  ],
+};
+/** Repair 1 (T183-I2): the block must not quote the real-model check's own sentences (Noah turn 3 compares 2/3 and 4/6). */
+const CAMPAIGN = ['2/3', '4/6'];
+/** A boundary bullet says its leverage is not Taking Over, so "not" checks the phrase is negated, not absent. */
+const NEGATION: Record<Lang, RegExp> = { ko: /Taking Over(가|이)? 아닙니다/, en: /not Taking Over/ };
+
+type Seed = typeof gabriel;
+const analysisOf = (s: Seed, lang: Lang) => compileScenario(s, s.translations[lang], lang, TEMPLATES).analysis;
+/** The text the compiler puts between the end of the leverage list (the line with its last row's last example, taken from the seed
+ *  data) and what follows the list (the Object header, or the section bar when there is no Object list). */
+const split = (a: string, s: Seed) => {
+  const lev = s.classification.leverage, last = lev[lev.length - 1].ex.split('\n').filter(Boolean).at(-1)!;
+  const end = a.indexOf('\n', a.indexOf(`"${last}"`));
+  const next = Math.min(...['\n\n대상 영역(Object)', '\n\nObject (choose', '\n\n====='].map(m => a.indexOf(m, end)).filter(i => i >= 0));
+  return { added: a.slice(end, next), rest: a.slice(0, end) + a.slice(next) };
+};
+
+describe('Taking Over boundaries in the compiled analysis prompt (#183)', () => {
+  for (const lang of LANGS) {
+    for (const [slug, s] of Object.entries({ gabriel, jiwoo, noah, seoyeon })) {
+      it(`B1 ${lang} ${slug}: the four boundaries follow the leverage list, and nothing else in the analysis prompt changed`, async () => {
+        const a = analysisOf(s, lang)!;
+        const { added, rest } = split(a, s);
+        expect(await sha(rest)).toBe(BASE[`${slug}.${lang}`]);
+        const bullets = added.split('\n').filter(l => l.startsWith('- '));
+        expect(bullets).toHaveLength(4);
+        BOUNDARIES[lang].forEach((b, n) => {
+          for (const p of b.has) expect(bullets[n], `boundary ${n + 1}: ${p}`).toContain(p);
+          if (b.not) expect(bullets[n], `boundary ${n + 1} negates Taking Over`).toMatch(NEGATION[lang]);
+        });
+        for (const q of CAMPAIGN) expect(added, `no campaign test sentence: ${q}`).not.toContain(q);
+      });
+    }
+    it(`B2 ${lang}: leverage-only criteria (no Object list) still get the boundaries, before the section bar`, async () => {
+      const s = { ...gabriel, classification: { ...gabriel.classification, object: [] } };
+      const { added, rest } = split(analysisOf(s, lang)!, s);
+      expect(await sha(rest)).toBe(BASE_LEVERAGE_ONLY[lang]);
+      expect(added.split('\n').filter(l => l.startsWith('- '))).toHaveLength(4);
+    });
+    it(`B3 ${lang}: leverage without a row named exactly "Taking Over" gets no rule naming it; the prompt is the base prompt`, async () => {
+      const s = { ...gabriel, classification: { ...gabriel.classification, leverage: gabriel.classification.leverage.filter(r => r.name !== 'Taking Over') } };
+      const a = analysisOf(s, lang)!;
+      expect(a).not.toContain('Taking Over');
+      expect(await sha(a)).toBe(BASE_NO_TAKING_OVER[lang]);
+    });
+    it(`B3b ${lang}: a row whose name only resembles "Taking Over" (other case, trailing space, a Korean name) gets no boundary block`, () => {
+      for (const name of ['Taking over', 'Taking Over ', '주도권 빼앗기']) {
+        const leverage = gabriel.classification.leverage.map(r => r.name === 'Taking Over' ? { ...r, name } : r);
+        const s = { ...gabriel, classification: { ...gabriel.classification, leverage } };
+        const a = analysisOf(s, lang)!;
+        expect(split(a, s).added, name).toBe('');
+        expect(a, name).not.toMatch(/Taking Over (경계|boundaries):/);
+      }
+    });
+    it(`B4 ${lang}: no criteria, still no analysis prompt`, () => {
+      expect(analysisOf(hajun, lang)).toBeNull();
+    });
+    it(`B5 ${lang}: the boundary touches only the analysis prompt — student and mentor equal the compile without the Taking Over row`, () => {
+      for (const [slug, s] of Object.entries(SEEDS)) {
+        const without = { ...s, classification: { ...s.classification, leverage: s.classification.leverage.filter(r => r.name !== 'Taking Over') } };
+        const c = compileScenario(s, s.translations[lang], lang, TEMPLATES), w = compileScenario(without, s.translations[lang], lang, TEMPLATES);
+        expect(c.student, `${slug} student`).toBe(w.student);
+        expect(c.mentor, `${slug} mentor`).toBe(w.mentor);
+      }
+    });
+    it(`B6 ${lang}: fresh compiles still declare help_request, with the output block unchanged`, () => {
+      for (const [slug, s] of Object.entries({ gabriel, jiwoo, noah, seoyeon })) {
+        const a = analysisOf(s, lang)!;
+        expect(declaresHelpRequest(a), slug).toBe(true);
+        expect(a, slug).toMatch(/\n\[CLASSIFICATION\]\n\{\n {2}"leverage": "<Eliciting \| Extending \| Taking Over \| Other>",\n {2}"object": "<[^>]+>",\n {2}"show_drawing": <true \| false>,\n {2}"help_request": <true \| false>\n\}\n/);
+      }
+    });
+  }
+  it('B7 checkTemplates is ok for every template', () => {
+    expect(checkTemplates().every(c => c.ok)).toBe(true);
+  });
+});
