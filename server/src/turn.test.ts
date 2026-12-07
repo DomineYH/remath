@@ -114,7 +114,8 @@ function fakeDb(o: FakeOpts = {}) {
     const a = args as Record<string, unknown>;
     switch (label) {
       case 'claim_turn':
-        if (o.claim === false) return { data: false, error: null };
+        // 0003 claim_turn: only an open session with no claim, or a claim older than p_timeout_ms (an orphan).
+        if (o.claim === false || row.ended_at || (row.turn_claim && Date.now() - claimedAt <= (a.p_timeout_ms as number))) return { data: false, error: null };
         row.turn_claim = a.p_token as string; claimedAt = Date.now();
         return o.claimLost ? lost : { data: true, error: null };
       case 'record_turn': {
@@ -1142,6 +1143,56 @@ describe('withTurn END SESSION without a summary (#178)', () => {
     expect(labels(f.calls).at(-1)).toBe('release_turn');
     expect(f.row.turn_claim).toBeNull();
     expect(noSummary()).toEqual([]);
+  });
+
+  // PR #195 review R1-01: on the record recovery path (ambiguous record_turn, release false) the warning follows the stored report,
+  // and carries this attempt's code only when this attempt is the one that committed the end.
+  describe('the warning follows the end that was recorded (review R1-01)', () => {
+    const MESSAGE = 'session ended without summary', SUMMARY = 'The classification is complete.';
+    /** One end attempt with its own log; the analysis provider answers SUMMARY, or throws `err`. `now` is the real (faked) clock, so two attempts submit different ended_at. */
+    const attempt = (db: Db, entries: unknown[][], err?: AdapterError) => {
+      const providersFor: ProvidersFor = provider => ({ id: provider, listModels: async () => [],
+        async *complete(req) { if (err) throw err; yield { type: 'delta', text: SUMMARY }; yield { type: 'done', model: req.model, stopReason: 'end' }; } });
+      const log = { warn: (...a: unknown[]) => entries.push(a), error: () => {} } as never;
+      return withTurn({ ...opts(db), log, now: () => new Date(), live: { providersFor, secret: SECRET } }, session, 'END SESSION', collect) as Promise<AdminSseEvent[]>;
+    };
+    const failed = (code: 'provider_rejected' | 'provider_unavailable') => new AdapterError('anthropic', code, 'provider error');
+    const codes = (entries: unknown[][]) => entries.filter(w => w[1] === MESSAGE).map(w => (w[0] as { code: string }).code);
+
+    it('(a) this attempt committed a null-summary end and only lost the response: one warning with this attempt\'s code', async () => {
+      const f = fakeDb({ ai: AI, record: 'after' }), warns: unknown[][] = [];
+      expect(await attempt(f.db, warns, failed('provider_rejected'))).toEqual([{ type: 'done', ended: true, report: expect.objectContaining({ summary: null }) }]);
+      expect(codes(warns)).toEqual(['provider_rejected']);
+    });
+    it.each([
+      ['(b) another request committed the end with a summary: no warning from either', undefined, []],
+      ['(c) another request committed the end with summary null: exactly one warning, with that request\'s code', failed('provider_unavailable'), ['provider_unavailable']],
+    ] as const)('%s', async (_, secondError, expected) => {
+      // The first attempt's record_turn is held past its claim; a second end takes the expired claim over and commits; then the first gets a transport error.
+      vi.useFakeTimers({ toFake: ['Date'] });
+      const entered = Promise.withResolvers<void>(), held = Promise.withResolvers<void>();
+      let records = 0;
+      const f = fakeDb({ ai: AI, before: async label => {
+        if (label !== 'record_turn' || ++records !== 1) return;
+        entered.resolve();
+        await held.promise;
+        throw new Error('record RPC response failed before a commit');
+      } });
+      const warns: unknown[][] = [];
+      try {
+        const first = attempt(f.db, warns, failed('provider_rejected'));
+        await entered.promise;
+        vi.setSystemTime(Date.now() + opts(f.db).timeoutMs + 1);
+        const second = await attempt(f.db, warns, secondError);
+        expect(second).toEqual([{ type: 'done', ended: true, report: expect.objectContaining({ summary: secondError ? null : SUMMARY }) }]);
+        held.resolve();
+        expect(await first).toEqual(second);   // the response is the stored report (unchanged)
+        expect(codes(warns)).toEqual(expected);
+      } finally {
+        held.resolve();
+        vi.useRealTimers();
+      }
+    });
   });
 
   it('a normal (non-end) live turn gives every provider call the one turn signal object, unwrapped, as before', async () => {
