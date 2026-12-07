@@ -1,0 +1,159 @@
+// @vitest-environment jsdom
+// #180: every admin scenario card has a Delete button. No records → ConfirmModal (scenario name in the title, irreversible,
+// the groups using it); records (admin test chats included) → an info modal with the count and Close only. A 409 after
+// confirming switches to the same info with the server's count and reloads; 404 closes and reloads; cancel deletes nothing.
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { MemoryRouter } from 'react-router';
+import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
+import { ApiError } from '../api/index.ts';
+import { Toast } from '../components/Toast.tsx';
+import { LangProvider } from '../i18n/index.tsx';
+import { AdminScenariosScreen } from './AdminScenariosScreen.tsx';
+
+const api = vi.hoisted(() => ({ listScenarios: vi.fn(), deleteScenario: vi.fn(), getScenarioPrompt: vi.fn(), downloadSessionsCsv: vi.fn() }));
+vi.mock('../apis.ts', () => ({ teacherApi: api, adminApi: api }));
+vi.mock('../session.tsx', () => ({ useMe: () => ({ nickname: 'admin' }), useHomePath: () => '/admin/scenarios' }));
+
+const AT = '2026-11-01T00:00:00.000Z';
+const ID = { mina: '00000000-0000-4000-8000-000000000001', noah: '00000000-0000-4000-8000-000000000002' };
+const summary = (id: string, name: string, over: object = {}) => ({
+  id, slug: name.toLowerCase(), status: 'draft', lang: 'en', student_prefix: '🙂', grade: 'Grade 5', name, problem: 'p',
+  misconception_count: 3, classification_count: { leverage: 0, object: 0 }, groups: [] as { id: string; name: string }[], session_count: 0, updated_at: AT, ...over,
+});
+const mina = summary(ID.mina, 'Mina');
+const noah = summary(ID.noah, 'Noah', { status: 'published', groups: [{ id: 'g1', name: 'Alpha' }, { id: 'g2', name: 'Beta' }] });
+const apiError = (status: number, code: string, details?: object) => new ApiError(status, { error: { code, message: code, details } });
+
+// jsdom has no showModal/close on <dialog>: open and close by the attribute.
+beforeAll(() => {
+  HTMLDialogElement.prototype.showModal ??= function (this: HTMLDialogElement) { this.open = true; };
+  HTMLDialogElement.prototype.close ??= function (this: HTMLDialogElement) { this.open = false; };
+});
+beforeEach(() => {
+  globalThis.matchMedia = vi.fn(() => ({ matches: false, addEventListener() {}, removeEventListener() {} })) as unknown as typeof matchMedia;
+  localStorage.clear();
+});
+afterEach(() => { cleanup(); document.body.replaceChildren(); vi.clearAllMocks(); vi.resetAllMocks(); });
+
+async function mount(list: object[], lang: 'en' | 'ko' = 'en') {
+  localStorage.setItem('remath.ui.lang', lang);
+  api.listScenarios.mockResolvedValue(list);
+  render(<LangProvider><MemoryRouter initialEntries={['/admin/scenarios']}><AdminScenariosScreen /><Toast /></MemoryRouter></LangProvider>);
+  await screen.findAllByRole('article');
+}
+const card = (name: string) => screen.getAllByRole('article').find(a => within(a).queryByRole('heading', { name }))!;
+const openDialog = (name: string | RegExp) => screen.getByRole('dialog', { name });
+
+describe('AdminScenariosScreen delete (#180)', () => {
+  it('every card has an enabled Delete button (en)', async () => {
+    await mount([mina, noah]);
+    for (const a of screen.getAllByRole('article')) expect((within(a).getByRole('button', { name: 'Delete' }) as HTMLButtonElement).disabled).toBe(false);
+  });
+
+  it('every card has an enabled 삭제 button (ko)', async () => {
+    await mount([mina, noah], 'ko');
+    for (const a of screen.getAllByRole('article')) expect((within(a).getByRole('button', { name: '삭제' }) as HTMLButtonElement).disabled).toBe(false);
+  });
+
+  it('no records: confirm deletes, closes, shows a toast and reloads the list', async () => {
+    await mount([mina, noah]);
+    api.deleteScenario.mockResolvedValue(undefined);
+    api.listScenarios.mockResolvedValue([noah]);
+    fireEvent.click(within(card('Mina')).getByRole('button', { name: 'Delete' }));
+    const d = openDialog('Delete scenario Mina');
+    expect(d.textContent).toContain('cannot be undone');
+    await act(async () => fireEvent.click(within(d).getByRole('button', { name: 'Delete' })));
+    expect(api.deleteScenario).toHaveBeenCalledWith(ID.mina);
+    await waitFor(() => expect(screen.queryByRole('heading', { name: 'Mina' })).toBeNull());
+    expect(screen.queryByRole('dialog', { name: 'Delete scenario Mina' })).toBeNull();
+    expect(api.listScenarios).toHaveBeenCalledTimes(2);
+    expect(screen.getByRole('status').textContent).toBe('Deleted scenario Mina.');
+  });
+
+  it('no records, assigned to groups: the confirm body names the groups and says members lose it (en, ko)', async () => {
+    await mount([mina, noah]);
+    fireEvent.click(within(card('Noah')).getByRole('button', { name: 'Delete' }));
+    const d = openDialog('Delete scenario Noah');
+    expect(d.textContent).toContain('Alpha, Beta');
+    expect(d.textContent).toContain('can no longer use this scenario');
+    cleanup();
+    await mount([mina, noah], 'ko');
+    fireEvent.click(within(card('Noah')).getByRole('button', { name: '삭제' }));
+    const k = openDialog('Noah 시나리오 삭제');
+    expect(k.textContent).toContain('Alpha, Beta');
+    expect(k.textContent).toContain('되돌릴 수 없습니다');
+  });
+
+  it('records > 0: an info modal with the count and "admin test chats included", Close only, nothing deleted', async () => {
+    await mount([summary(ID.mina, 'Mina', { session_count: 3 }), noah]);
+    fireEvent.click(within(card('Mina')).getByRole('button', { name: 'Delete' }));
+    const d = openDialog("Can't delete scenario Mina");
+    expect(d.textContent).toContain('3 conversation records');
+    expect(d.textContent).toContain('admin test chats included');
+    expect(within(d).getAllByRole('button').map(b => b.textContent)).toEqual(['Close']);
+    fireEvent.click(within(d).getByRole('button', { name: 'Close' }));
+    expect(screen.queryByRole('dialog', { name: "Can't delete scenario Mina" })).toBeNull();
+    expect(api.deleteScenario).not.toHaveBeenCalled();
+    expect(card('Mina')).toBeTruthy();
+  });
+
+  it('records > 0 (ko): count and 관리자 대화 테스트 포함', async () => {
+    await mount([summary(ID.mina, 'Mina', { session_count: 1 })], 'ko');
+    fireEvent.click(within(card('Mina')).getByRole('button', { name: '삭제' }));
+    const d = openDialog('Mina 시나리오는 삭제할 수 없습니다');
+    expect(d.textContent).toContain('1건');
+    expect(d.textContent).toContain('관리자 대화 테스트 포함');
+    expect(within(d).getAllByRole('button').map(b => b.textContent)).toEqual(['닫기']);
+  });
+
+  it('409 after confirm: the open modal turns into the info with the server count, the list reloads, the card stays with its new count', async () => {
+    await mount([mina, noah]);
+    api.deleteScenario.mockRejectedValue(apiError(409, 'scenario_has_sessions', { session_count: 2 }));
+    api.listScenarios.mockResolvedValue([summary(ID.mina, 'Mina', { session_count: 2 }), noah]);
+    fireEvent.click(within(card('Mina')).getByRole('button', { name: 'Delete' }));
+    await act(async () => fireEvent.click(within(openDialog('Delete scenario Mina')).getByRole('button', { name: 'Delete' })));
+    const d = await screen.findByRole('dialog', { name: "Can't delete scenario Mina" });
+    expect(d.textContent).toContain('2 conversation records');
+    expect(d.textContent).toContain('admin test chats included');
+    expect(within(d).queryByRole('button', { name: 'Delete' })).toBeNull();
+    expect(api.listScenarios).toHaveBeenCalledTimes(2);
+    await waitFor(() => expect(within(card('Mina')).getByRole('button', { name: 'Chats CSV (2)' })).toBeTruthy());
+    expect(screen.getByRole('status').textContent).toBe('');
+  });
+
+  it('404 after confirm: the modal closes and the list reloads', async () => {
+    await mount([mina, noah]);
+    api.deleteScenario.mockRejectedValue(apiError(404, 'not_found'));
+    api.listScenarios.mockResolvedValue([noah]);
+    fireEvent.click(within(card('Mina')).getByRole('button', { name: 'Delete' }));
+    await act(async () => fireEvent.click(within(openDialog('Delete scenario Mina')).getByRole('button', { name: 'Delete' })));
+    await waitFor(() => expect(screen.queryByRole('heading', { name: 'Mina' })).toBeNull());
+    expect(screen.queryByRole('dialog', { name: 'Delete scenario Mina' })).toBeNull();
+    expect(api.listScenarios).toHaveBeenCalledTimes(2);
+  });
+
+  it('other errors: the existing error text inside the confirm modal, which stays open', async () => {
+    await mount([mina, noah]);
+    api.deleteScenario.mockRejectedValue(new Error('network'));
+    fireEvent.click(within(card('Mina')).getByRole('button', { name: 'Delete' }));
+    await act(async () => fireEvent.click(within(openDialog('Delete scenario Mina')).getByRole('button', { name: 'Delete' })));
+    const d = openDialog('Delete scenario Mina');
+    expect(within(d).getByRole('alert').textContent).toBe('Something went wrong. Please try again.');
+    expect(api.listScenarios).toHaveBeenCalledTimes(1);
+  });
+
+  it('cancel deletes nothing and the next open starts clean', async () => {
+    await mount([mina, noah]);
+    api.deleteScenario.mockRejectedValue(new Error('network'));
+    fireEvent.click(within(card('Mina')).getByRole('button', { name: 'Delete' }));
+    await act(async () => fireEvent.click(within(openDialog('Delete scenario Mina')).getByRole('button', { name: 'Delete' })));
+    fireEvent.click(within(openDialog('Delete scenario Mina')).getByRole('button', { name: 'Cancel' }));
+    expect(screen.queryByRole('dialog', { name: 'Delete scenario Mina' })).toBeNull();
+    expect(api.deleteScenario).toHaveBeenCalledTimes(1);
+    fireEvent.click(within(card('Noah')).getByRole('button', { name: 'Delete' }));
+    expect(within(openDialog('Delete scenario Noah')).queryByRole('alert')).toBeNull();
+    fireEvent.click(within(openDialog('Delete scenario Noah')).getByRole('button', { name: 'Cancel' }));
+    expect(api.deleteScenario).toHaveBeenCalledTimes(1);
+    expect(screen.getAllByRole('article')).toHaveLength(2);
+  });
+});
