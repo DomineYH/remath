@@ -208,7 +208,8 @@ test('B-2/B-3: create account → chat → goal → end → report; reload keeps
   await page.getByRole('button', { name: 'End session', exact: true }).click();
   const report = page.getByRole('region', { name: 'Session analysis · question types' });
   await expect(report).toContainText('8 turns');
-  await expect(report).toContainText('학생이 스스로 결론을 수정하는 지점까지 도달했습니다.');
+  await expect(report).toContainText('세션 내내 학생의 생각을 끌어내는 질문(Eliciting 5회)과 확장하는 질문(Extending 2회)으로만 진행했어요.');
+  await expect(report).not.toContainText('학생이 스스로 결론을 수정하는 지점까지 도달했습니다.');   // #186: no reached sentence
   await expect(report.getByRole('listitem')).toHaveCount(8);
   for (const m of MIS) await expect(page.locator('main')).not.toContainText(m);
   const shown = await report.innerText();

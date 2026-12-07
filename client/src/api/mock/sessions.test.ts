@@ -119,7 +119,7 @@ describe('A-3 turn pipeline through sendTurn', () => {
     const [end] = await replay(env.teacher, sid, ['END SESSION']);
     expect(end.map(e => e.type)).toEqual(['done']);
     const report = (end[0] as Extract<Ev, { type: 'done'; ended: true }>).report!;
-    expect([report.total, report.reached, report.verdict, report.summary]).toEqual([8, true, 'clean', `${TXT.ko.clean(5, 2)}\n${TXT.ko.endReached}`]);
+    expect([report.total, report.reached, report.verdict, report.summary]).toEqual([8, true, 'clean', TXT.ko.clean(5, 2)]);
     expect(report.rows.map(r => [r.name, r.count, r.turns.map(t => t.seq)])).toEqual([['Eliciting', 5, [4, 6, 8, 14, 16]], ['Extending', 2, [10, 12]], ['Taking Over', 0, []], ['Other', 1, [2]]]);
     expect(report.rows[0].desc).toBe(gabriel.classification.leverage[0].desc);
     const after = await env.teacher.getSession(sid);
@@ -134,7 +134,7 @@ describe('A-3 turn pipeline through sendTurn', () => {
     expect(log.slice(1).map(trigger)).toEqual([1, 1, undefined]);
     expect(pick(log[1], 'mentor')?.text).toBe(ko.t1);
     const report = await env.admin.endSession(sid);
-    expect([report?.verdict, report?.reached, report?.summary]).toEqual(['heavy', false, `${TXT.ko.heavy(2, 1)}\n${TXT.ko.endNot}`]);
+    expect([report?.verdict, report?.reached, report?.summary]).toEqual(['heavy', false, TXT.ko.heavy(2, 1)]);
   });
   it('help request (en): fixed line, trigger 2, helpLead frames', async () => {
     const env = await setup(), noah = (await env.admin.getScenario(env.ids.noah)).translations.en;

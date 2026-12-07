@@ -78,11 +78,12 @@ test('admin test chat: panel per turn, goal → report, reload keeps it, recover
   await expect(log.locator('.msg.mentor')).toContainText(T3);
   await expect(lastTrigger).toContainText('Trigger 3 · Goal reached');
 
-  // end → report (bars, lists, verdict + reach sentence; no goal or misconception text)
+  // end → report (bars, lists, verdict sentence; no reach sentence, goal or misconception text)
   await page.getByRole('button', { name: 'End session', exact: true }).click();
   const report = page.getByRole('region', { name: 'Session analysis · question types' });
   await expect(report).toContainText('8 turns');
-  await expect(report).toContainText('학생이 스스로 결론을 수정하는 지점까지 도달했습니다.');
+  await expect(report).toContainText('세션 내내 학생의 생각을 끌어내는 질문(Eliciting 5회)과 확장하는 질문(Extending 2회)으로만 진행했어요.');
+  await expect(report).not.toContainText('학생이 스스로 결론을 수정하는 지점까지 도달했습니다.');   // #186: no reached sentence
   await expect(report.getByRole('listitem')).toHaveCount(8);
   for (const m of MIS) await expect(report).not.toContainText(m);
   await expect(input).toBeDisabled();

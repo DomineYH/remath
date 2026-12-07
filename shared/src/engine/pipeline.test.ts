@@ -105,7 +105,7 @@ describe('mockup replays through runTurn', () => {
     expect(mentor(r.log[7])).toBe(ko.t3);
     expect(r.log.slice(0, 8).map(leverage)).toEqual(['Other', 'Eliciting', 'Eliciting', 'Eliciting', 'Extending', 'Extending', 'Eliciting', 'Eliciting']);
     expect(r.state).toEqual({ mis: [2, 2, 2], counts: { Other: 1, Eliciting: 5, Extending: 2 }, goalReached: true, takeOverCount: 0 });
-    expect(r.summary).toBe(`${TXT.ko.clean(5, 2)}\n${TXT.ko.endReached}`);
+    expect(r.summary).toBe(TXT.ko.clean(5, 2));   // verdict sentence only, no reached sentence (#186)
     expect(r.history.some(t => /^(Mentor|멘토|Student|학생):/.test(t.text))).toBe(false);
   });
   it('L2 · Taking Over twice (ko)', async () => {
@@ -114,7 +114,7 @@ describe('mockup replays through runTurn', () => {
     expect(r.log.slice(1, 4).map(student)).toEqual([ko.confused[0], ko.confused[1], ko.elicit[0]]);
     expect(r.log.slice(1, 4).map(trigger)).toEqual([1, 1, undefined]);
     expect(mentor(r.log[1])).toBe(ko.t1);
-    expect(r.summary).toBe(`${TXT.ko.heavy(2, 1)}\n${TXT.ko.endNot}`);
+    expect(r.summary).toBe(TXT.ko.heavy(2, 1));
   });
   it('help request (en, no criteria): fixed line, trigger 2, helpLead frames, no analysis', async () => {
     const en = gabriel.translations.en;

@@ -22,7 +22,7 @@ The user message contains the previous student line and the pre-service teacher'
 ========================================================
 C) Session summary (when the user message starts with [REPORT])
 ========================================================
-The user message contains the per-leverage counts, the verdict, and whether the goal was reached, all computed by the server.
+The user message contains the per-leverage counts and the verdict, both computed by the server.
 {{END_RULE}}
 
 ========================================================

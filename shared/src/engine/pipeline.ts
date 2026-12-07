@@ -91,7 +91,7 @@ export async function* runTurn(p: { bots: Bots; compiled: Compiled; criteria: Cr
     // SessionReport.summary 의 상한을 넘으면 요약 없음: summary_failed 뒤 done. try 는 호출과 판정만 감싼다(done 은 하나).
     let summary: string | undefined, failure: SummaryFailure | null = null;
     if (criteria && compiled.analysis) {
-      const report = reportInput(criteria.leverage.map(r => r.name), p.state.counts, p.state.goalReached);
+      const report = reportInput(criteria.leverage.map(r => r.name), p.state.counts);
       try {
         const out = await collect(bots.analysis.provider.complete({ system: compiled.analysis, messages: [{ role: 'user', content: `[REPORT]\n${JSON.stringify(report)}` }], ...call(bots.analysis), context: { role: 'analysis', lang, purpose: 'report', report } }));
         failure = out.done.stopReason === 'other' ? { reason: 'blocked' } : !out.text.trim() ? { reason: 'empty' }

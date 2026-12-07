@@ -15,16 +15,14 @@ export const TXT = {
     none: '아직 발문이 거의 없었어요. 다음 세션에서는 학생의 그림과 풀이에 대해 먼저 물어보는 것으로 시작해 보세요.',
     clean: (e: number, x: number) => `세션 내내 학생의 생각을 끌어내는 질문(Eliciting ${e}회)과 확장하는 질문(Extending ${x}회)으로만 진행했어요. 학생이 자기 전략 위에서 생각을 바꿀 수 있는 좋은 흐름이었습니다.`,
     heavy: (b: number, g: number) => `방법을 직접 제시하는 발화(Taking Over ${b}회)가 끌어내기·확장 질문(${g}회)보다 많았어요. 학생이 혼란스러워한 순간을 돌아보고, 그 자리에 "어떻게 생각했어?"류 질문을 넣어 보세요.`,
-    mixed: (g: number, b: number) => `끌어내기·확장 질문 ${g}회, 주도권을 가져간 발화 ${b}회였어요. 대체로 학생 중심이었고, Taking Over 지점만 질문으로 바꾸면 더 좋아질 거예요.`,
-    endReached: '학생이 스스로 결론을 수정하는 지점까지 도달했습니다.', endNot: '학생은 아직 처음 생각에 머물러 있어요. 학생의 그림과 조각 크기에 대한 질문을 더 이어가 보세요.' },
+    mixed: (g: number, b: number) => `끌어내기·확장 질문 ${g}회, 주도권을 가져간 발화 ${b}회였어요. 대체로 학생 중심이었고, Taking Over 지점만 질문으로 바꾸면 더 좋아질 거예요.` },
   en: { helpLead: 'Try starting with questions like these:', idk: "Huh? Um… I don't really know.",
     reached: ["Yeah! I get it now. I'm changing my answer.", 'Right, like I said before. I could explain it to my friends too.'],
     dist: (n: string[], c: Record<string, number>) => `Your questions this session: ${n.map(x => `${x} ×${c[x] ?? 0}`).join(', ')}. Compare them with each category's description and look back at how your questioning flowed.`,
     none: "You asked very few questions this time. Next session, start by asking about the student's drawing and solution.",
     clean: (e: number, x: number) => `You kept the whole session to questions that drew out the student's thinking (Eliciting ×${e}) and extended it (Extending ×${x}). That let the student change their mind from inside their own strategy.`,
     heavy: (b: number, g: number) => `Moves that handed over the method (Taking Over ×${b}) outnumbered eliciting and extending questions (×${g}). Look back at the moments the student got confused and try a "How did you think about it?" question there instead.`,
-    mixed: (g: number, b: number) => `You asked ${g} eliciting/extending questions and made ${b} Taking Over moves. The session was mostly student-centered; turning those Taking Over moments into questions would make it stronger.`,
-    endReached: 'The student reached the point of revising their own conclusion.', endNot: 'The student is still holding on to their first idea. Keep asking about their drawing and the size of the pieces.' },
+    mixed: (g: number, b: number) => `You asked ${g} eliciting/extending questions and made ${b} Taking Over moves. The session was mostly student-centered; turning those Taking Over moments into questions would make it stronger.` },
 } as const;
 
 /** 회전 인덱스는 저장하지 않고 "지금까지 낸 같은 세트의 대사 수"로 유도한다(ADR-0002 Consequences). MOCK 은 대사를 그대로 내므로 정확히 셀 수 있다. */
@@ -46,10 +44,10 @@ function studentText(req: CompleteRequest, c: Extract<MockContext, { role: 'stud
   return T.idk;
 }
 
+/** 판정 문장만 낸다(#186): 요약은 도달점·도달 여부를 말하지 않는다. */
 function reportText(lang: Lang, r: ReportInput): string {
   const T = TXT[lang], c = r.counts, { good, bad } = tally(c);
-  const fb = r.verdict === 'dist' ? T.dist(r.names, c) : r.verdict === 'none' ? T.none : r.verdict === 'clean' ? T.clean(c[LEVERAGE.eliciting] ?? 0, c[LEVERAGE.extending] ?? 0) : r.verdict === 'heavy' ? T.heavy(bad, good) : T.mixed(good, bad);
-  return `${fb}\n${r.reached ? T.endReached : T.endNot}`;
+  return r.verdict === 'dist' ? T.dist(r.names, c) : r.verdict === 'none' ? T.none : r.verdict === 'clean' ? T.clean(c[LEVERAGE.eliciting] ?? 0, c[LEVERAGE.extending] ?? 0) : r.verdict === 'heavy' ? T.heavy(bad, good) : T.mixed(good, bad);
 }
 
 function mentorText(c: Extract<MockContext, { role: 'mentor' }>): string {
