@@ -34,7 +34,12 @@ export function AdminScenariosScreen() {
   // 목록 새로 읽기(성공 시)만 하고 화면은 건드리지 않는다(T180-V1 F1). pending = 요청 중인 창의 gen(같은 창에서 겹쳐 보내지 않는다).
   const [target, setTarget] = useState<Summary>(), [blocked, setBlocked] = useState<number>(), [delErr, setDelErr] = useState('');
   const gen = useRef(0), pending = useRef<number>();
-  const load = useCallback(() => { adminApi.listScenarios().then(setList, setErr); }, []);
+  // 목록 읽기는 요청마다 번호를 매겨 가장 나중 요청의 결과·오류만 쓴다: 먼저 보낸 새로 읽기가 늦게 와도 지운 카드를 되살리지 않는다(T180-R1).
+  const loads = useRef(0);
+  const load = useCallback(() => {
+    const n = ++loads.current;
+    adminApi.listScenarios().then(l => { if (n === loads.current) setList(l); }, e => { if (n === loads.current) setErr(e); });
+  }, []);
   useEffect(load, [load]);
   const openDel = (s?: Summary) => { gen.current++; setTarget(s); setBlocked(undefined); setDelErr(''); };
   const closeDel = () => openDel(undefined);
