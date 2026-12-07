@@ -1,4 +1,4 @@
-// #184 + #185: the mentor output rules. Expected lines are the Agent Brief's wording (orders/T184.impl-issue.md), not the template's.
+// #184 + #185: the mentor output rules. Expected lines are the wording of the Agent Briefs of issues #184 and #185, not the template's.
 // #184 adds output rule 5) (start with the words for the user; no trigger number/name, no rule terms, no announcement).
 // #185 makes the trigger-2 line say: pick 1–3 frames, exactly as written, one per line, nothing that is not a frame.
 // Repair 1 (T184-I2, real-model check on c892735): Korean trigger-2 turns still opened with a sentence narrating the instruction, so the
