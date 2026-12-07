@@ -79,6 +79,8 @@ interface FakeOpts {
   before?: (label: string, detail: unknown) => Promise<void> | void;
   /** ai_settings 행(실 모드). */
   ai?: AiRow[];
+  /** ai_settings 읽기가 실패한다. */
+  aiFails?: boolean;
 }
 
 /**
@@ -129,7 +131,7 @@ function fakeDb(o: FakeOpts = {}) {
         if (ok) row.turn_claim = null;
         return { data: ok, error: null };
       }
-      case 'select ai_settings': return { data: structuredClone(o.ai ?? []), error: null };
+      case 'select ai_settings': return o.aiFails ? lost : { data: structuredClone(o.ai ?? []), error: null };
       case 'teacher_scenarios': return { data: [{ id: SC }], error: null };
       case 'start_session':
         if (o.startDup) return { data: null, error: { code: '23505', message: 'duplicate key value violates unique constraint "sessions_one_active"' } };
@@ -1073,6 +1075,15 @@ describe('withTurn END SESSION without a summary (#178)', () => {
     expect(rec(f)).toHaveLength(1);
     expect(noSummary()).toEqual([[{ role: 'analysis', code }, 'session ended without summary']]);
     expect(JSON.stringify(lines)).not.toContain('sk-');
+  });
+  it('the AI settings read fails on an end turn (C2): the end is recorded with summary null, no provider call, warn code unexpected', async () => {
+    lines.length = 0;
+    const p = endProviders(), { f, run } = endTurn(p, { fake: { aiFails: true } });
+    expect(await run).toEqual([{ type: 'done', ended: true, report: expect.objectContaining({ summary: null }) }]);
+    expect(p.called).toEqual([]);
+    expect(rec(f)).toHaveLength(1);
+    expect(noSummary()).toEqual([[{ role: 'analysis', code: 'unexpected' }, 'session ended without summary']]);
+    expect(JSON.stringify(lines)).not.toContain('fetch failed');
   });
   it('no criteria: with no AI settings at all the end succeeds with report null, no provider call, no ai_settings read', async () => {
     lines.length = 0;
