@@ -1,10 +1,10 @@
 // A-2 (practice-session rules), A-3 (L1·L2 replays through sendTurn), A-6 (admin `state`).
 // HTTP groups run on any target (seam.ts); the [mock] group reloads the store and injects turnLimit.
 import * as S from '@remath/shared';
-import { HELP_LINE, TXT } from '@remath/shared/engine';
+import { AdapterError, HELP_LINE, mockProvider, TXT, type CompleteRequest } from '@remath/shared/engine';
 import gabriel from '@remath/seed/scenarios/gabriel.json';
 import { SEED_DRAWINGS } from '@remath/shared/drawing-fixtures';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { ApiError, type AdminApi, type AdminSseEvent, type Api } from '../types.ts';
 import { ADMIN_PW, describeMock, mockTarget, T0, target, type Target } from '../seam.ts';
 import { createMockApi } from './index.ts';
@@ -281,5 +281,36 @@ describe('A-6 admin state', () => {
     expect((await env.admin.getAdminSession(sid)).state).toEqual({ mis: [0, 0, 0], counts: { Other: 1, Eliciting: 1 }, goal_reached: false, last_trigger: null });
     const otherBrowser = env.t.browser()('teacher');
     await rejects(otherBrowser.getAdminSession(sid), 401, 'unauthorized');
+  });
+});
+
+// #178: the mock API runs the same runTurn, so a summary call that throws still ends the session with summary: null.
+describeMock('A-2 end without a summary (#178)', () => {
+  it('a throwing summary call: endSession returns the report with summary null and the rows intact; no current session; a second end is 409', async () => {
+    const env = await setup();
+    const ended = async (sid: string) => { await replay(env.admin, sid, L2, S.AdminSseEvent); return env.admin.endSession(sid); };
+    const baseline = await ended((await env.admin.startSession({ scenario_id: env.ids.gabriel })).session.id);
+    const complete = mockProvider.complete.bind(mockProvider), reports: string[] = [];
+    const spy = vi.spyOn(mockProvider, 'complete').mockImplementation((req: CompleteRequest) => {
+      if (req.context && 'purpose' in req.context && req.context.purpose === 'report') {
+        reports.push('report');
+        return { [Symbol.asyncIterator]: () => ({ next: () => Promise.reject(new AdapterError('anthropic', 'provider_rejected', 'Your credit balance is too low')) }) };   // the first pull rejects
+      }
+      return complete(req);
+    });
+    try {
+      const sid = (await env.admin.startSession({ scenario_id: env.ids.gabriel })).session.id;
+      const report = await ended(sid);
+      expect(reports).toEqual(['report']);
+      expect(baseline?.summary).toEqual(expect.any(String));
+      expect(report).toEqual({ ...baseline, summary: null });
+      expect((await env.admin.getSession(sid)).report).toEqual(report);
+      expect(await env.admin.getCurrentSession()).toBeNull();
+      await rejects(env.admin.endSession(sid), 409, 'session_ended');
+      const sid2 = (await env.admin.startSession({ scenario_id: env.ids.gabriel })).session.id;
+      const [evs] = await replay(env.admin, sid2, ['END SESSION'], S.AdminSseEvent);
+      expect(evs.map(e => e.type)).toEqual(['state', 'done']);
+      expect(evs.at(-1)).toMatchObject({ type: 'done', ended: true, report: { summary: null } });
+    } finally { spy.mockRestore(); }
   });
 });

@@ -280,6 +280,7 @@ export const dict = {
   endNoCls: { ko: '세션 종료 · 분류 기준 미설정으로 분석 생략', en: 'Session ended · analysis skipped (no classification criteria)' },
   repHead: { ko: '세션 분석 · 발문 분류', en: 'Session analysis · question types' },
   repN: { ko: n => `${n}개 발화`, en: n => (n === '1' ? '1 turn' : `${n} turns`) },
+  repNoSum: { ko: '요약 문장을 만들지 못했습니다. 위 분류 결과는 그대로입니다.', en: 'The summary could not be generated. The classification above is complete.' },
   turnLimit: { ko: n => `대화 상한(${n}턴)에 도달했습니다. 세션을 종료해 주세요.`, en: n => `Turn limit (${n}) reached. Please end the session.` },
   turnFailed: { ko: '응답을 받지 못했습니다. 같은 내용을 다시 보내 주세요. 계속되면 관리자에게 알려 주세요.', en: 'No response was received. Please send it again. If this keeps happening, tell your administrator.' },
   turnBusy: { ko: '이전 발화를 아직 처리 중입니다. 잠시 후 다시 보내 주세요.', en: 'Your previous message is still being processed. Please try again shortly.' },

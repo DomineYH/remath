@@ -79,6 +79,8 @@ interface FakeOpts {
   before?: (label: string, detail: unknown) => Promise<void> | void;
   /** ai_settings 행(실 모드). */
   ai?: AiRow[];
+  /** ai_settings 읽기가 실패한다. */
+  aiFails?: boolean;
 }
 
 /**
@@ -104,15 +106,16 @@ function fakeDb(o: FakeOpts = {}) {
   const commit = (a: Record<string, unknown>) => {
     if (row.turn_claim !== a.p_token || row.ended_at || Date.now() - claimedAt > (a.p_timeout_ms as number)) return false;
     turns.push(...(a.p_turns as Record<string, unknown>[]).map(t => ({ ...t, created_at: T1 })));
-    Object.assign(row, { turn_claim: null, ended_at: a.p_ended_at, report: a.p_report });
+    Object.assign(row, { turn_claim: null, ended_at: a.p_ended_at, report: a.p_report, progress: a.p_progress });   // 0008 also writes progress
     return true;
   };
   let inflight: (() => boolean) | null = null;
-  const answer = (label: string, args: unknown) => {
+  const answer = (label: string, args: unknown, open: boolean) => {
     const a = args as Record<string, unknown>;
     switch (label) {
       case 'claim_turn':
-        if (o.claim === false) return { data: false, error: null };
+        // 0003 claim_turn: only an open session with no claim, or a claim older than p_timeout_ms (an orphan).
+        if (o.claim === false || row.ended_at || (row.turn_claim && Date.now() - claimedAt <= (a.p_timeout_ms as number))) return { data: false, error: null };
         row.turn_claim = a.p_token as string; claimedAt = Date.now();
         return o.claimLost ? lost : { data: true, error: null };
       case 'record_turn': {
@@ -129,7 +132,7 @@ function fakeDb(o: FakeOpts = {}) {
         if (ok) row.turn_claim = null;
         return { data: ok, error: null };
       }
-      case 'select ai_settings': return { data: structuredClone(o.ai ?? []), error: null };
+      case 'select ai_settings': return o.aiFails ? lost : { data: structuredClone(o.ai ?? []), error: null };
       case 'teacher_scenarios': return { data: [{ id: SC }], error: null };
       case 'start_session':
         if (o.startDup) return { data: null, error: { code: '23505', message: 'duplicate key value violates unique constraint "sessions_one_active"' } };
@@ -138,19 +141,20 @@ function fakeDb(o: FakeOpts = {}) {
       case 'select scenarios': return { data: { lang: 'ko', internal: gabriel.internal, scenario_translations: translations }, error: null };
       case 'select sessions':
         if (o.readFails && String(args).startsWith('turn_claim')) return lost;
-        return { data: started ? structuredClone(row) : null, error: null };
+        return { data: started && !(open && row.ended_at) ? structuredClone(row) : null, error: null };
       default: return { data: null, error: null };
     }
   };
   const call = (label: string, detail: unknown) => {
+    let open = false;   // is('ended_at', null): 끝난 행은 보이지 않는다(진행 중 세션 조회). 다른 필터는 무시한다.
     const b = {
       select: (cols: string) => { if (label.startsWith('select ')) detail = cols; return b; },
-      order: () => b, eq: () => b, is: () => b, not: () => b, single: () => b, maybeSingle: () => b,
+      order: () => b, eq: () => b, is: (col: string, v: unknown) => { if (col === 'ended_at' && v === null) open = true; return b; }, not: () => b, single: () => b, maybeSingle: () => b,
       update: (v: unknown) => { label = label.replace('select', 'update'); detail = v; return b; },
       then: (res: (v: unknown) => unknown, rej: (e: unknown) => unknown) => (async () => {
         await o.before?.(label, detail);
         calls.push([label, detail]);
-        return answer(label, detail);
+        return answer(label, detail, open);
       })().then(res, rej),
     };
     return b;
@@ -449,6 +453,7 @@ describe('POST …/end goes through the same claim → record_turn(token) fence 
     const fenced = fakeDb({ record: 'fenced' }), app2 = await buildApp({ db: fenced.db, config });
     const f = await app2.inject({ method: 'POST', url: `/api/sessions/${SID}/end`, headers: { cookie: TEACHER.cookie, 'x-remath-realm': 'teacher' } });
     expect(f.statusCode).toBe(502);
+    expect(f.json().error.code).toBe('provider_unavailable');   // the turn error's code, passed through (#178: the remaining failure path)
 
     const unknown = fakeDb({ record: 'before', releaseLost: true }), app3 = await buildApp({ db: unknown.db, config });
     const u = await app3.inject({ method: 'POST', url: `/api/sessions/${SID}/end`, headers: { cookie: TEACHER.cookie, 'x-remath-realm': 'teacher' } });
@@ -602,20 +607,34 @@ describe('POST …/turns with MOCK_LLM=0 takes the injected providersFor and the
     expect(evs.at(-1)).toMatchObject({ type: 'done', ended: false });
     expect(p.called.map(c => [c.role, c.key])).toEqual([['analysis', 'sk-ant-2'], ['student', 'sk-student-1']]);
   });
-  it('POST …/end keeps Q7\'s code: the analysis provider rejects the summary → provider_rejected; unavailable stays provider_unavailable; nothing recorded', async () => {
+  it('POST …/end when the analysis provider rejects (401) or is unavailable (503) for the summary: 200, one record_turn with ended_at and the report, summary null, same counts as a working summary (#178)', async () => {
     const liveConfig = loadConfig({ SUPABASE_URL: 'https://example.supabase.co', SUPABASE_SERVICE_KEY: 'k', MOCK_LLM: '0', KEY_VAULT_SECRET: SECRET },
       p => readFileSync(new URL(p, new URL('../../', import.meta.url)), 'utf8'));
+    const end = async (fail?: (provider: string) => Promise<never>) => {
+      const p = fakeProviders(fail), f = fakeDb({ ai: AI, teacherTurns: 2 }), app = await buildApp({ db: f.db, config: liveConfig, providersFor: p.providersFor });
+      const r = await app.inject({ method: 'POST', url: `/api/sessions/${SID}/end`, headers: { cookie: TEACHER.cookie, 'x-remath-realm': 'teacher' } });
+      return { p, f, r, app };
+    };
+    const ok = await end();
+    const baseline = (ok.f.calls.find(c => c[0] === 'record_turn')![1] as { p_report: z.infer<typeof S.SessionReport> }).p_report;
+    expect(baseline.summary).toEqual(expect.any(String));
     for (const [status, code] of [[401, 'provider_rejected'], [503, 'provider_unavailable']] as const) {
-      const p = fakeProviders(async provider => {
-        if (provider === 'anthropic') throw new AdapterError('anthropic', code, `${status} no`, { status, retryable: status >= 500 });
+      const { p, f, r, app } = await end(async provider => {
+        if (provider === 'anthropic') throw new AdapterError('anthropic', code, `${status} Your credit balance is too low sk-ant-2`, { status, retryable: status >= 500 });
         return undefined as never;
       });
-      const f = fakeDb({ ai: AI }), app = await buildApp({ db: f.db, config: liveConfig, providersFor: p.providersFor });
-      const r = await app.inject({ method: 'POST', url: `/api/sessions/${SID}/end`, headers: { cookie: TEACHER.cookie, 'x-remath-realm': 'teacher' } });
-      expect(p.called.map(c => c.role)).toContain('analysis');
-      expect(r.statusCode).toBe(502);
-      expect(r.json().error.code).toBe(code);
-      expect(labels(f.calls)).not.toContain('record_turn');
+      expect(p.called.map(c => c.role)).toEqual(['analysis']);   // exactly one summary call, no retry
+      expect(r.statusCode).toBe(200);
+      expect(r.json()).toEqual({ ...baseline, summary: null });
+      const recs = f.calls.filter(c => c[0] === 'record_turn');
+      expect(recs).toHaveLength(1);
+      expect(recs[0][1]).toMatchObject({ p_turns: [], p_ended_at: expect.any(String), p_report: { ...baseline, summary: null } });
+      expect(f.row.ended_at).not.toBeNull();
+      // the same user's current session is now null; a second end is 409 session_ended
+      const cur = await app.inject({ url: '/api/sessions/current', headers: TEACHER });
+      expect([cur.statusCode, cur.json()]).toEqual([200, null]);
+      const again = await app.inject({ method: 'POST', url: `/api/sessions/${SID}/end`, headers: { cookie: TEACHER.cookie, 'x-remath-realm': 'teacher' } });
+      expect([again.statusCode, again.json().error.code]).toEqual([409, 'session_ended']);
     }
   });
 });
@@ -650,8 +669,37 @@ describe('withTurn drawing on request, mock mode (#118)', () => {
   });
 });
 
+const DRAW = own('drawing', 'gemini', 'sk-draw-3', 'gem-d');
+/**
+ * 문맥 읽기가 setupMs 걸리는 턴을 가짜 시계로 돌린다(AbortSignal.timeout 도 가짜 setTimeout 으로, R1-F2 재현).
+ * checkAt(턴 시작부터 ms)에 끝났는지 보고, 턴 기한을 넘겨 마저 돌린다.
+ */
+async function slowSetup(setupMs: number, p: { providersFor: ProvidersFor }, o: { text?: string; live?: boolean; checkAt?: number; at?: 'select sessions' | 'select ai_settings'; wallMs?: number; timeoutMs?: number } = {}) {
+  vi.useFakeTimers();
+  const timeout = vi.spyOn(AbortSignal, 'timeout').mockImplementation(ms => {
+    const c = new AbortController();
+    setTimeout(() => c.abort(new DOMException('timeout', 'TimeoutError')), ms);
+    return c.signal;
+  });
+  try {
+    const at = o.at ?? 'select sessions';
+    const f = fakeDb({ ai: [...AI.slice(0, 3), DRAW],
+      before: (label, cols) => label === at && (at !== 'select sessions' || String(cols).startsWith('ended_at'))
+        ? new Promise<void>(r => setTimeout(r, setupMs)).then(() => { if (o.wallMs) vi.setSystemTime(Date.now() + o.wallMs); }) : undefined });
+    let settled = false;
+    const result = withTurn({ ...opts(f.db), log: liveLog, ...o.timeoutMs ? { timeoutMs: o.timeoutMs } : {}, ...o.live === false ? {} : { live: { providersFor: p.providersFor, secret: SECRET } } },
+      session, o.text ?? ASK, collect).finally(() => { settled = true; }) as Promise<AdminSseEvent[]>;
+    await vi.advanceTimersByTimeAsync(o.checkAt ?? 0);
+    const early = settled;
+    await vi.advanceTimersByTimeAsync(125_000);
+    return { f, early, events: await result };
+  } finally {
+    timeout.mockRestore();
+    vi.useRealTimers();
+  }
+}
+
 describe('withTurn drawing on request, live mode (#118)', () => {
-  const DRAW = own('drawing', 'gemini', 'sk-draw-3', 'gem-d');
   /** 그림 역할만 draw 로 답하고 나머지는 MOCK. 그림 요청을 남긴다. */
   function drawProviders(draw: (req: CompleteRequest) => AsyncIterable<never> | Promise<never>, o: { student?: (req: CompleteRequest) => Promise<never>; analysis?: () => Promise<void> } = {}) {
     const called: string[] = [], drawReqs: CompleteRequest[] = [], studentReqs: CompleteRequest[] = [];
@@ -738,34 +786,7 @@ describe('withTurn drawing on request, live mode (#118)', () => {
     doneWithoutDrawing(await run, f);
     expect(warned()).toEqual([[{ role: 'drawing', code: 'timeout' }, 'turn drawing failed']]);
   });
-  /**
-   * 문맥 읽기가 setupMs 걸리는 턴을 가짜 시계로 돌린다(AbortSignal.timeout 도 가짜 setTimeout 으로, R1-F2 재현).
-   * checkAt(턴 시작부터 ms)에 끝났는지 보고, 턴 기한을 넘겨 마저 돌린다.
-   */
-  async function slowSetup(setupMs: number, p: { providersFor: ProvidersFor }, o: { text?: string; live?: boolean; checkAt?: number; at?: 'select sessions' | 'select ai_settings'; wallMs?: number; timeoutMs?: number } = {}) {
-    vi.useFakeTimers();
-    const timeout = vi.spyOn(AbortSignal, 'timeout').mockImplementation(ms => {
-      const c = new AbortController();
-      setTimeout(() => c.abort(new DOMException('timeout', 'TimeoutError')), ms);
-      return c.signal;
-    });
-    try {
-      const at = o.at ?? 'select sessions';
-      const f = fakeDb({ ai: [...AI.slice(0, 3), DRAW],
-        before: (label, cols) => label === at && (at !== 'select sessions' || String(cols).startsWith('ended_at'))
-          ? new Promise<void>(r => setTimeout(r, setupMs)).then(() => { if (o.wallMs) vi.setSystemTime(Date.now() + o.wallMs); }) : undefined });
-      let settled = false;
-      const result = withTurn({ ...opts(f.db), log: liveLog, ...o.timeoutMs ? { timeoutMs: o.timeoutMs } : {}, ...o.live === false ? {} : { live: { providersFor: p.providersFor, secret: SECRET } } },
-        session, o.text ?? ASK, collect).finally(() => { settled = true; }) as Promise<AdminSseEvent[]>;
-      await vi.advanceTimersByTimeAsync(o.checkAt ?? 0);
-      const early = settled;
-      await vi.advanceTimersByTimeAsync(125_000);
-      return { f, early, events: await result };
-    } finally {
-      timeout.mockRestore();
-      vi.useRealTimers();
-    }
-  }
+
   const hang = (req: CompleteRequest) => new Promise<never>((_, rej) => req.signal!.addEventListener('abort', () => rej(new AdapterError('gemini', 'provider_unavailable', 'aborted'))));
 
   it.each([65_000, 85_000])('S6b a context read of %i ms leaves no drawing time (cutoff = turn start + 60 s): done, claim + record only, no drawing call, one timeout warn', async setupMs => {
@@ -941,5 +962,309 @@ describe('withTurn live mode: a provider-blocked or empty utterance fails the tu
       dumps.push(JSON.stringify(logged));
     }
     for (const s of [HARMFUL, '폭탄', REFUSAL, GKEY, 'sk-mentor-3', 'SAFETY', 'refusal', gabriel.translations.ko.greet]) for (const d of dumps) expect(d).not.toContain(s);
+  });
+});
+
+// ---- #178: the end turn never fails for AI reasons (decision #14): no summary → summary: null, recorded once ----------------
+describe('withTurn END SESSION without a summary (#178)', () => {
+  type Stop = 'end' | 'length' | 'other';
+  /** The analysis role answers the report call per `summary` (text + stop reason, a throw, or a hang until our signal aborts); every other call answers as MOCK. */
+  function endProviders(summary?: { parts?: string[]; stop?: Stop; err?: unknown; hang?: boolean }) {
+    const called: string[] = [], signals: (AbortSignal | undefined)[] = [];
+    const providersFor: ProvidersFor = (provider, _key, { role }) => ({
+      id: provider, listModels: async () => [],
+      async *complete(req) {
+        called.push(role!); signals.push(req.signal);
+        if (summary && req.context && 'purpose' in req.context && req.context.purpose === 'report') {
+          if (summary.err) throw summary.err;
+          if (summary.hang) await new Promise<never>((_, rej) => req.signal!.addEventListener('abort', () => rej(new AdapterError(provider, 'provider_unavailable', 'aborted'))));
+          for (const text of summary.parts ?? []) yield { type: 'delta', text };
+          yield { type: 'done', model: req.model, stopReason: summary.stop ?? 'end' }; return;
+        }
+        yield* mockProvider.complete(req);
+      },
+    });
+    return { called, signals, providersFor };
+  }
+  const liveConfig = loadConfig({ SUPABASE_URL: 'https://example.supabase.co', SUPABASE_SERVICE_KEY: 'k', MOCK_LLM: '0', KEY_VAULT_SECRET: SECRET },
+    p => readFileSync(new URL(p, new URL('../../', import.meta.url)), 'utf8'));
+  const endTurn = (p: { providersFor: ProvidersFor }, o: { ai?: AiRow[]; fake?: FakeOpts; timeoutMs?: number; signal?: AbortSignal; text?: string } = {}) => {
+    const f = fakeDb({ ai: o.ai ?? AI, teacherTurns: 2, ...o.fake });
+    const run = withTurn({ ...opts(f.db, o.signal), log: liveLog, ...o.timeoutMs ? { timeoutMs: o.timeoutMs } : {}, live: { providersFor: p.providersFor, secret: SECRET } }, session, o.text ?? 'END SESSION', collect) as Promise<AdminSseEvent[]>;
+    return { f, run };
+  };
+  const rec = (f: ReturnType<typeof fakeDb>) => f.calls.filter(c => c[0] === 'record_turn').map(c => c[1] as { p_ended_at: string | null; p_report: z.infer<typeof S.SessionReport> | null });
+  const noSummary = () => lines.filter(a => a[1] === 'session ended without summary');
+  const rejected = new AdapterError('anthropic', 'provider_rejected', '400 Your credit balance is too low to access the Anthropic API sk-ant-2', { status: 400, retryable: false, kind: 'invalid_request_error' });
+  const baseline = async () => {
+    const { f, run } = endTurn(endProviders());
+    const evs = await run;
+    expect(evs.at(-1)).toMatchObject({ type: 'done', ended: true, report: { summary: expect.any(String) } });
+    return rec(f)[0].p_report!;
+  };
+
+  it('END SESSION utterance with a rejected summary: exactly one done(ended) with the report and summary null — no error, no engine event on the wire', async () => {
+    const want = { ...await baseline(), summary: null };
+    const p = endProviders({ err: rejected }), { f, run } = endTurn(p);
+    expect(await run).toEqual([{ type: 'done', ended: true, report: want }]);
+    expect(p.called).toEqual(['analysis']);
+    expect(rec(f)).toEqual([expect.objectContaining({ p_ended_at: expect.any(String), p_report: want })]);
+    expect(f.row.turn_claim).toBeNull();
+  });
+  it('an unavailable (retryable) summary error: the same result, and the summary is called exactly once', async () => {
+    const want = { ...await baseline(), summary: null };
+    const p = endProviders({ err: new AdapterError('anthropic', 'provider_unavailable', 'connect ECONNRESET', { retryable: true }) }), { f, run } = endTurn(p);
+    expect(await run).toEqual([{ type: 'done', ended: true, report: want }]);
+    expect(p.called).toEqual(['analysis']);
+    expect(rec(f)).toHaveLength(1);
+  });
+  it('an admin-owned session (admin test chat): state then done with summary null', async () => {
+    const p = endProviders({ err: rejected }), { f, run } = endTurn(p, { fake: {} });
+    f.row.user.role = 'admin';
+    const evs = await run;
+    expect(evs.map(e => e.type)).toEqual(['state', 'done']);
+    expect(evs.at(-1)).toMatchObject({ type: 'done', ended: true, report: { summary: null } });
+  });
+  it.each([
+    ['whitespace only', [' ', '\n '], 'end', 'empty'], ['blocked by the provider (stop other)', ['세션 동안 '], 'other', 'blocked'],
+    ['over the 1,000-character cap', ['가'.repeat(1001)], 'end', 'too_long'],
+  ] as [string, string[], Stop, string][])('a summary that is %s is stored as null; /end and the session detail are both 200; one warn with the reason code', async (_, parts, stop, code) => {
+    lines.length = 0;
+    const p = endProviders({ parts, stop }), f = fakeDb({ ai: AI, teacherTurns: 2 }), app = await buildApp({ db: f.db, config: liveConfig, providersFor: p.providersFor });
+    const r = await app.inject({ method: 'POST', url: `/api/sessions/${SID}/end`, headers: { cookie: TEACHER.cookie, 'x-remath-realm': 'teacher' } });
+    expect(r.statusCode).toBe(200);
+    expect(r.json()).toMatchObject({ summary: null, verdict: expect.any(String) });
+    expect(rec(f)[0].p_report?.summary).toBeNull();
+    const d = await app.inject({ url: `/api/sessions/${SID}`, headers: TEACHER });
+    expect(d.statusCode).toBe(200);
+    expect(d.json().report).toEqual(r.json());
+    // the warn over withTurn's own logger
+    lines.length = 0;
+    await endTurn(endProviders({ parts, stop })).run;
+    expect(noSummary()).toEqual([[{ role: 'analysis', code }, 'session ended without summary']]);
+  });
+
+  it('one warn line per end without a summary: fixed code, provider, status and kind only — no provider message, key or utterance; no turn failed line', async () => {
+    lines.length = 0;
+    await endTurn(endProviders({ err: rejected })).run;
+    expect(noSummary()).toEqual([[{ role: 'analysis', provider: 'anthropic', code: 'provider_rejected', status: 400, kind: 'invalid_request_error' }, 'session ended without summary']]);
+    expect(lines.filter(a => a[1] === 'turn failed')).toEqual([]);
+    const logged = JSON.stringify(lines);
+    for (const s of ['sk-', 'credit balance', 'END SESSION']) expect(logged).not.toContain(s);
+  });
+  it('a summary that works logs nothing about the summary', async () => {
+    lines.length = 0;
+    await baseline();
+    expect(noSummary()).toEqual([]);
+  });
+
+  it('the mentor role has no key: the end still succeeds, the summary comes from the analysis role, and only the analysis role is called', async () => {
+    lines.length = 0;
+    const p = endProviders(), { f, run } = endTurn(p, { ai: [AI[0], AI[1], { ...AI[0], role: 'mentor', key_ciphertext: null }] });
+    expect((await run).at(-1)).toMatchObject({ type: 'done', ended: true, report: { summary: expect.any(String) } });
+    expect(p.called).toEqual(['analysis']);
+    expect(rec(f)).toHaveLength(1);
+    expect(noSummary()).toEqual([]);
+  });
+  it.each([
+    ['no ciphertext', (r: AiRow): AiRow => ({ ...r, key_ciphertext: null }), 'ai_not_configured'],
+    ['a ciphertext the vault cannot open', (r: AiRow): AiRow => ({ ...r, key_ciphertext: seal('sk-ant-2', Buffer.alloc(32, 9).toString('base64')) }), 'vault_decrypt_failed'],
+  ] as const)('the analysis role is unresolved (%s): the end is recorded with summary null, no provider call, one warn with the code', async (_, broken, code) => {
+    lines.length = 0;
+    const p = endProviders(), { f, run } = endTurn(p, { ai: [AI[0], broken(AI[1]), AI[2]] });
+    expect(await run).toEqual([{ type: 'done', ended: true, report: expect.objectContaining({ summary: null }) }]);
+    expect(p.called).toEqual([]);
+    expect(rec(f)).toHaveLength(1);
+    expect(noSummary()).toEqual([[{ role: 'analysis', code }, 'session ended without summary']]);
+    expect(JSON.stringify(lines)).not.toContain('sk-');
+  });
+  it('the AI settings read fails on an end turn (C2): the end is recorded with summary null, no provider call, warn code unexpected', async () => {
+    lines.length = 0;
+    const p = endProviders(), { f, run } = endTurn(p, { fake: { aiFails: true } });
+    expect(await run).toEqual([{ type: 'done', ended: true, report: expect.objectContaining({ summary: null }) }]);
+    expect(p.called).toEqual([]);
+    expect(rec(f)).toHaveLength(1);
+    expect(noSummary()).toEqual([[{ role: 'analysis', code: 'unexpected' }, 'session ended without summary']]);
+    expect(JSON.stringify(lines)).not.toContain('fetch failed');
+  });
+  it('no criteria: with no AI settings at all the end succeeds with report null, no provider call, no ai_settings read', async () => {
+    lines.length = 0;
+    const p = endProviders(), { f, run } = endTurn(p, { ai: [] });
+    f.row.scenario.classification = { ...f.row.scenario.classification, leverage: [] };
+    expect(await run).toEqual([{ type: 'done', ended: true, report: null }]);
+    expect(p.called).toEqual([]);
+    expect(labels(f.calls)).not.toContain('select ai_settings');
+    expect(rec(f)).toEqual([expect.objectContaining({ p_report: null })]);
+    expect(noSummary()).toEqual([]);
+  });
+
+  it('a hung summary call is cut by its own budget (half of a 400 ms turn): done with summary null, warn code timeout, not a turn timeout', async () => {
+    lines.length = 0;
+    const p = endProviders({ hang: true }), { f, run } = endTurn(p, { timeoutMs: 400 });
+    expect(await run).toEqual([{ type: 'done', ended: true, report: expect.objectContaining({ summary: null }) }]);
+    expect(rec(f)).toHaveLength(1);
+    expect(noSummary()).toEqual([[{ role: 'analysis', code: 'timeout' }, 'session ended without summary']]);
+    expect(lines.filter(a => a[1] === 'turn failed')).toEqual([]);
+  });
+  it.each([
+    [0, 29_999, false], [0, 30_000, true], [20_000, 29_999, false], [20_000, 30_000, true],
+  ])('default 120 s turn, context read %i ms: the hung summary is cut 30 s after the claim — at %i ms settled = %s; recorded with summary null', async (setupMs, checkAt, settled) => {
+    lines.length = 0;
+    const r = await slowSetup(setupMs, endProviders({ hang: true }), { text: 'END SESSION', checkAt });
+    expect(r.early).toBe(settled);
+    expect(r.events).toEqual([{ type: 'done', ended: true, report: expect.objectContaining({ summary: null }) }]);
+    expect(rec(r.f)).toHaveLength(1);
+    expect(noSummary()).toEqual([[{ role: 'analysis', code: 'timeout' }, 'session ended without summary']]);
+  });
+
+  it('summary fails and the record is fenced off: the end is the retryable error as before (502 over /end); no summary warn', async () => {
+    lines.length = 0;
+    const { f, run } = endTurn(endProviders({ err: rejected }), { fake: { record: 'fenced' } });
+    expect(await run).toEqual([{ type: 'error', code: 'provider_unavailable', message: 'turn expired', retryable: true }]);
+    expect(f.row.ended_at).toBeNull();
+    expect(noSummary()).toEqual([]);
+    const g = fakeDb({ ai: AI, record: 'fenced' }), app = await buildApp({ db: g.db, config: liveConfig, providersFor: endProviders({ err: rejected }).providersFor });
+    const r = await app.inject({ method: 'POST', url: `/api/sessions/${SID}/end`, headers: { cookie: TEACHER.cookie, 'x-remath-realm': 'teacher' } });
+    expect([r.statusCode, r.json().error.code]).toEqual([502, 'provider_unavailable']);
+  });
+  it('summary fails and the record outcome is unknown: no terminal event, as before; no summary warn', async () => {
+    lines.length = 0;
+    const { run } = endTurn(endProviders({ err: rejected }), { fake: { record: 'before', releaseLost: true } });
+    expect(await run).toEqual([]);
+    expect(noSummary()).toEqual([]);
+  });
+  it('the client leaves during the summary call: nothing recorded, the claim is released, no summary warn', async () => {
+    lines.length = 0;
+    const ac = new AbortController(), p = endProviders({ hang: true });
+    const { f, run } = endTurn(p, { signal: ac.signal });
+    await vi.waitFor(() => expect(p.called).toEqual(['analysis']));
+    ac.abort();
+    await run;
+    expect(labels(f.calls)).not.toContain('record_turn');
+    expect(labels(f.calls).at(-1)).toBe('release_turn');
+    expect(f.row.turn_claim).toBeNull();
+    expect(noSummary()).toEqual([]);
+  });
+
+  // PR #195 review R1-01: on the record recovery path (ambiguous record_turn, release false) the warning follows the stored report,
+  // and carries this attempt's code only when this attempt is the one that committed the end.
+  describe('the warning follows the end that was recorded (review R1-01)', () => {
+    const MESSAGE = 'session ended without summary', SUMMARY = 'The classification is complete.';
+    /** One end attempt with its own log; the analysis provider answers SUMMARY, or throws `err`. `now` is the real (faked) clock, so two attempts submit different ended_at. */
+    const attempt = (db: Db, entries: unknown[][], err?: AdapterError) => {
+      const providersFor: ProvidersFor = provider => ({ id: provider, listModels: async () => [],
+        async *complete(req) { if (err) throw err; yield { type: 'delta', text: SUMMARY }; yield { type: 'done', model: req.model, stopReason: 'end' }; } });
+      const log = { warn: (...a: unknown[]) => entries.push(a), error: () => {} } as never;
+      return withTurn({ ...opts(db), log, now: () => new Date(), live: { providersFor, secret: SECRET } }, session, 'END SESSION', collect) as Promise<AdminSseEvent[]>;
+    };
+    const failed = (code: 'provider_rejected' | 'provider_unavailable') => new AdapterError('anthropic', code, 'provider error');
+    const codes = (entries: unknown[][]) => entries.filter(w => w[1] === MESSAGE).map(w => (w[0] as { code: string }).code);
+
+    it('(a) this attempt committed a null-summary end and only lost the response: one warning with this attempt\'s code', async () => {
+      const f = fakeDb({ ai: AI, record: 'after' }), warns: unknown[][] = [];
+      expect(await attempt(f.db, warns, failed('provider_rejected'))).toEqual([{ type: 'done', ended: true, report: expect.objectContaining({ summary: null }) }]);
+      expect(codes(warns)).toEqual(['provider_rejected']);
+    });
+    it.each([
+      ['(b) another request committed the end with a summary: no warning from either', undefined, []],
+      ['(c) another request committed the end with summary null: exactly one warning, with that request\'s code', failed('provider_unavailable'), ['provider_unavailable']],
+    ] as const)('%s', async (_, secondError, expected) => {
+      // The first attempt's record_turn is held past its claim; a second end takes the expired claim over and commits; then the first gets a transport error.
+      vi.useFakeTimers({ toFake: ['Date'] });
+      const held = gate();
+      let records = 0;
+      const f = fakeDb({ ai: AI, before: async label => {
+        if (label !== 'record_turn' || ++records !== 1) return;
+        await held.wait();
+        throw new Error('record RPC response failed before a commit');
+      } });
+      const warns: unknown[][] = [];
+      try {
+        const first = attempt(f.db, warns, failed('provider_rejected'));
+        await held.arrived;
+        vi.setSystemTime(Date.now() + opts(f.db).timeoutMs + 1);
+        const second = await attempt(f.db, warns, secondError);
+        expect(second).toEqual([{ type: 'done', ended: true, report: expect.objectContaining({ summary: secondError ? null : SUMMARY }) }]);
+        held.release();
+        expect(await first).toEqual(second);   // the response is the stored report (unchanged)
+        expect(codes(warns)).toEqual(expected);
+      } finally {
+        held.release();
+        vi.useRealTimers();
+      }
+    });
+    // PR #195 re-review R2-01: ended_at comes from each app instance's clock while claim expiry is the DB's, so an attempt that
+    // submits just before its deadline and the replacement that took its expired claim can submit the same millisecond.
+    // Ownership must follow the attempt (its claim token), not the timestamp.
+    it('(d) two attempts with distinct claim tokens submit the same ended_at millisecond: exactly one warning, with the committing attempt\'s code', async () => {
+      vi.useFakeTimers();
+      const timeout = vi.spyOn(AbortSignal, 'timeout').mockImplementation(ms => {
+        const ac = new AbortController();
+        setTimeout(() => ac.abort(new DOMException('timer', 'TimeoutError')), ms);
+        return ac.signal;
+      });
+      const t0 = Date.now(), T = opts(fakeDb().db).timeoutMs, settings = gate(), held = gate();
+      let reads = 0;
+      const submissions: { p_token: string; p_ended_at: string }[] = [], warns: unknown[][] = [];
+      const f = fakeDb({ ai: AI, before: async (label, detail) => {
+        if (label === 'select ai_settings' && ++reads === 1) await settings.wait();
+        if (label !== 'record_turn') return;
+        submissions.push(detail as (typeof submissions)[number]);
+        if (submissions.length === 1) { await held.wait(); throw new Error('record RPC response failed before a commit'); }
+      } });
+      const log = { warn: (...a: unknown[]) => warns.push(a), error: () => {} } as never;
+      const end = (err: AdapterError, skew: number) => withTurn({ ...live(f.db, fakeProviders(async () => { throw err; })), log, now: () => new Date(Date.now() + skew) },
+        session, 'END SESSION', collect) as Promise<AdminSseEvent[]>;
+      try {
+        const first = end(failed('provider_rejected'), 0);
+        await settings.arrived;
+        await vi.advanceTimersByTimeAsync(T - 1);   // the first submits its record at deadline − 1 ms
+        settings.release();
+        await held.arrived;
+        await vi.advanceTimersByTimeAsync(2);       // its claim has expired in the DB's eyes
+        const second = await end(failed('provider_unavailable'), -2);   // a clock 2 ms behind: the same ended_at
+        held.release();
+        expect(await first).toEqual(second);
+        expect(submissions).toHaveLength(2);
+        expect(submissions[0].p_token).not.toBe(submissions[1].p_token);
+        expect(submissions[0].p_ended_at).toBe(submissions[1].p_ended_at);
+        expect(f.row.ended_at).toBe(new Date(t0 + T - 1).toISOString());
+        expect(codes(warns)).toEqual(['provider_unavailable']);
+      } finally {
+        settings.release();
+        held.release();
+        timeout.mockRestore();
+        vi.useRealTimers();
+      }
+    });
+  });
+
+  it('p_progress: a normal turn writes { mis } exactly as before; an end writes this attempt\'s claim token as end_token, which reaches no response (R2-01)', async () => {
+    const turn = fakeDb({ ai: AI }), n = await withTurn(live(turn.db, fakeProviders()), session, '그림을 설명해 줄래?', collect);
+    expect(n.at(-1)).toMatchObject({ type: 'done', ended: false });
+    expect((turn.calls.find(c => c[0] === 'record_turn')![1] as { p_progress: unknown }).p_progress).toEqual({ mis: [0, 0, 0] });
+    const f = fakeDb({ ai: AI, teacherTurns: 2 }), e = await withTurn(live(f.db, fakeProviders()), session, 'END SESSION', collect);
+    const claim = (f.calls.find(c => c[0] === 'claim_turn')![1] as { p_token: string }).p_token;
+    expect((f.calls.find(c => c[0] === 'record_turn')![1] as { p_progress: unknown }).p_progress).toEqual({ mis: [0, 0, 0], end_token: claim });
+    expect(JSON.stringify(e)).not.toContain(claim);
+    expect(JSON.stringify(e)).not.toContain('end_token');
+    // over HTTP: neither the end response nor the session detail carries the stored token or the key name
+    const liveConfig = loadConfig({ SUPABASE_URL: 'https://example.supabase.co', SUPABASE_SERVICE_KEY: 'k', MOCK_LLM: '0', KEY_VAULT_SECRET: SECRET },
+      p => readFileSync(new URL(p, new URL('../../', import.meta.url)), 'utf8'));
+    const g = fakeDb({ ai: AI, teacherTurns: 2 }), app = await buildApp({ db: g.db, config: liveConfig, providersFor: fakeProviders().providersFor });
+    const r = await app.inject({ method: 'POST', url: `/api/sessions/${SID}/end`, headers: { cookie: TEACHER.cookie, 'x-remath-realm': 'teacher' } });
+    const d = await app.inject({ url: `/api/sessions/${SID}`, headers: TEACHER });
+    expect([r.statusCode, d.statusCode]).toEqual([200, 200]);
+    const stored = (g.row.progress as { end_token?: string }).end_token;
+    expect(stored).toEqual(expect.any(String));
+    for (const body of [r.body, d.body]) { expect(body).not.toContain(stored); expect(body).not.toContain('end_token'); }
+  });
+
+  it('a normal (non-end) live turn gives every provider call the one turn signal object, unwrapped, as before', async () => {
+    const p = endProviders(), { run } = endTurn(p, { text: '그림을 설명해 줄래?' });
+    expect((await run).at(-1)).toMatchObject({ type: 'done', ended: false });
+    expect(p.called).toEqual(['analysis', 'student']);
+    expect(p.signals[0]).toBeInstanceOf(AbortSignal);
+    expect(p.signals[1]).toBe(p.signals[0]);
   });
 });

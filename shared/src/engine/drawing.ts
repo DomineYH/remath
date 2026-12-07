@@ -8,10 +8,14 @@ import type { BotCfg } from './pipeline.ts';
 export const DRAWING_MAX_OUTPUT_TOKENS = 8192;
 
 /** 로그에 넣어도 되는 값만(Q9·#89): 공급자 메시지도, 던져진 값도, 그 이름도 싣지 않는다. 이름은 자유 문자열이라 모양 검사로 안전해지지 않는다. */
-export type DrawingFailure =
-  | { reason: 'invalid_spec' }
+export type CallFailure =
   | { reason: 'provider'; provider: ProviderId; code: string; status?: number; kind?: string }
   | { reason: 'error' };
+export type DrawingFailure = { reason: 'invalid_spec' } | CallFailure;
+
+/** 던져진 값 → CallFailure. 어댑터 오류는 공급자·코드·상태·종류만, 그 밖의 값은 이유만(그림과 종료 요약이 같이 쓴다). */
+export const callFailure = (err: unknown): CallFailure => err instanceof AdapterError
+  ? { reason: 'provider', provider: err.provider, code: err.code, status: err.status, kind: err.kind } : { reason: 'error' };
 
 /** 첫 `{` 부터 마지막 `}` 까지를 읽는다(코드 펜스·앞뒤 문장 허용). 스펙, 또는 재요청에 붙일 이유. */
 function parseDrawing(text: string): DrawingSpec | string {
@@ -44,8 +48,7 @@ export async function generateDrawing(p: {
     const again = parseDrawing(await ask(retry));
     if (typeof again !== 'string') return { drawing: again, failure: null };
   } catch (err) {
-    return { drawing: null, failure: err instanceof AdapterError ? { reason: 'provider', provider: err.provider, code: err.code, status: err.status, kind: err.kind }
-      : { reason: 'error' } };
+    return { drawing: null, failure: callFailure(err) };
   }
   return { drawing: null, failure: { reason: 'invalid_spec' } };
 }
