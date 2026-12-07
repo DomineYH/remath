@@ -1,7 +1,7 @@
 // 프롬프트 스파인(F-29~F-31, ADR-0001): 템플릿 8개 + 오버레이 주입 compileScenario + 그림 챗봇 drawingPrompt(#117) + 두 판 구조 점검 checkTemplates(c7).
 // 템플릿은 주입받는다: 브라우저(목 API)는 아래 `?raw` 번들 TEMPLATES 를, 서버(2단계)는 같은 .md 파일을 디스크에서 읽어 넘긴다.
 import type { z } from 'zod';
-import { DRAWING_COLORS, DRAWING_LIMITS } from '@remath/shared';
+import { DRAWING_COLORS, DRAWING_LIMITS, LEVERAGE } from '@remath/shared';
 import { CLS_RULE_TAIL } from '@remath/shared/engine';
 import type * as S from '@remath/shared';
 import analysisEn from '../templates/analysis.en.md?raw';
@@ -28,6 +28,20 @@ const CLS_LANG_RULE = {
   ko: '- [CLASSIFICATION] 블록의 키와 분류명은 정의된 그대로 유지합니다.',
   en: '- Keep the keys and category names of the [CLASSIFICATION] block exactly as defined.',
 };
+// #183: Taking Over 와 다른 레버리지의 경계. 레버리지에 이름이 정확히 `Taking Over` 인 분류가 있을 때만 그 목록 뒤에 붙는다(시나리오 데이터가 아닌 고정 문구).
+const TAKING_OVER_RULE = {
+  ko: `Taking Over 경계:
+- Taking Over는 예비 교사 발화가 답, 추론 단계, 따라 할 절차를 직접 말하거나 형식적 방법(통분, 식 쓰기, 알고리즘)을 요구할 때입니다.
+- 학생이 자기 그림·조각·전략 위에서 무엇을 해 보거나(자르기, 세기, 비교하기, 이름 붙이기) 예측하게 하고 결과는 학생이 찾게 두는 질문은 Taking Over가 아닙니다. "~해 보면 어떨까?" 같은 제안 꼴이어도 같습니다. 분류의 설명에 따라 Eliciting이나 Extending으로 분류합니다.
+- 수학 내용 없이 도움이나 힌트를 줄지 묻기만 하는 말("힌트 줄까?", "도와줄까?")은 Taking Over가 아닙니다. Other로 분류합니다. 같은 발화가 힌트 내용까지 말하면 그 힌트 내용으로 판단합니다.
+- 질문 꼴이어도 방법이나 결론을 넣는 발화는 Taking Over입니다. 예: "분모를 같게 통분해 볼까?" / "3/4이 반 컵보다 크고 3/6은 딱 반 컵이니까 합치면 당연히 1컵보다 많지 않을까?"`,
+  en: `Taking Over boundaries:
+- Taking Over is when the teacher's utterance states the answer, the reasoning steps or a procedure to follow, or demands a formal method (finding a common denominator, writing an equation, an algorithm).
+- A question that has the student do something on their own drawing, pieces or strategy (cut, count, compare, name) or predict, and leaves the result for the student to find, is not Taking Over, even in suggestion form ("What if you…?"). Classify it as Eliciting or Extending according to the category descriptions.
+- An utterance that only asks whether to give help or a hint, with no math content ("Do you need help?", "Do you want a hint?"), is Other, not Taking Over. If the same utterance also states the hint's content, judge it by that content.
+- An utterance that puts in a method or a conclusion is Taking Over even in question form. Examples: "Shall we find a common denominator?" / "3/4 is more than half a cup and 3/6 is exactly half a cup, so together it must be more than 1 cup, right?"`,
+};
+const takingOverRule = (lev: Row[], lang: Lang) => lev.some(r => r.name === LEVERAGE.takingOver) ? '\n\n' + TAKING_OVER_RULE[lang] : '';
 // 출력 블록의 끝 줄(show_drawing·help_request·}): 서버가 저장본이 help_request 를 요구하는지 이 줄들로 본다(declaresHelpRequest, #156).
 const RULE_TAIL = CLS_RULE_TAIL.join('\n');
 const MISSING = { ko: (k: string) => `(${k} 미입력)`, en: (k: string) => `(${k} not provided)` };
@@ -40,12 +54,12 @@ const list = (rows: Row[], lang: Lang) => rows.map(r => {
 type Tr = Pick<z.infer<typeof S.Translation>, 'name' | 'description' | 'problem' | 'chars' | 't1' | 't2' | 't3'>;
 // 플레이스홀더 값 조립에 쓰는 고정 문구(언어별). 템플릿이 아니라 compile 상수다.
 const T = {
-  ko: { cls: (lev: Row[], obj: Row[]) => `사용자의 가장 최근 메시지에 대해 다음 항목으로 분류하십시오. 각 분류의 설명과 예시를 근거로 판단합니다.\n\n레버리지(Leverage) (정확히 하나 선택):\n${list(lev, 'ko')}` + (obj.length ? `\n\n대상 영역(Object) (정확히 하나 선택):\n${list(obj, 'ko')}` : ''),
+  ko: { cls: (lev: Row[], obj: Row[]) => `사용자의 가장 최근 메시지에 대해 다음 항목으로 분류하십시오. 각 분류의 설명과 예시를 근거로 판단합니다.\n\n레버리지(Leverage) (정확히 하나 선택):\n${list(lev, 'ko')}` + takingOverRule(lev, 'ko') + (obj.length ? `\n\n대상 영역(Object) (정확히 하나 선택):\n${list(obj, 'ko')}` : ''),
     rule: (lev: Row[], obj: Row[]) => `출력은 정확히 다음 블록 하나뿐입니다 (백틱이나 추가 텍스트 없이):\n[CLASSIFICATION]\n{\n  "leverage": "<${names(lev)}>"${obj.length ? `,\n  "object": "<${names(obj)}>"` : ''},\n${RULE_TAIL}`,
     end: (lev: Row[]) => `사용된 레버리지 카테고리(${names(lev)})에만 집중하여 예비 교사를 위한 요약과 피드백을 2~4문장으로 씁니다. 4문장을 넘기지 마십시오. 카테고리마다 한 문장씩 나열하지 말고 가장 중요한 점을 묶어 씁니다.\n대상 영역(Object) 카테고리는 언급하지 마십시오.\n도달 단계(plateau), 오개념 목록, 진전 규칙을 공개하지 마십시오.\n[CLASSIFICATION] 블록이나 다른 형식 없이 문장만 출력합니다.`,
     trig: (n: string, t: Tr) => `트리거 1 — 주도권 빼앗기(Taking Over): 사용자가 ${n}이(가) 이해하지 못하는 형식적 방법을 강요하거나 ${n}의 전략과 거리가 먼 방법을 물었을 때.\n- 코칭 지침: ${t.t1}\n\n트리거 2 — 도움 요청: 사용자가 멘토에게 명시적으로 도움을 요청했을 때.\n- 제시할 질문 프레임:\n${frames(t.t2)}\n\n트리거 3 — 도달점 도달: 모든 오개념이 교정되었을 때.\n- 코칭 지침: ${t.t3}`,
     none: '(설명 없음)', ex: '예시' },
-  en: { cls: (lev: Row[], obj: Row[]) => `Classify the user's most recent message using the categories below. Judge by each category's description and examples.\n\nLeverage (choose exactly one):\n${list(lev, 'en')}` + (obj.length ? `\n\nObject (choose exactly one):\n${list(obj, 'en')}` : ''),
+  en: { cls: (lev: Row[], obj: Row[]) => `Classify the user's most recent message using the categories below. Judge by each category's description and examples.\n\nLeverage (choose exactly one):\n${list(lev, 'en')}` + takingOverRule(lev, 'en') + (obj.length ? `\n\nObject (choose exactly one):\n${list(obj, 'en')}` : ''),
     rule: (lev: Row[], obj: Row[]) => `Your output is exactly this one block (no backticks, no extra text):\n[CLASSIFICATION]\n{\n  "leverage": "<${names(lev)}>"${obj.length ? `,\n  "object": "<${names(obj)}>"` : ''},\n${RULE_TAIL}`,
     end: (lev: Row[]) => `Focus only on the leverage categories used (${names(lev)}) and write a 2 to 4 sentence summary with feedback for the pre-service teacher. Never exceed 4 sentences. Do not give each category its own sentence; group the most important points.\nDo not mention Object categories.\nDo not reveal the plateau, the misconception list, or the progression rule.\nOutput sentences only, with no [CLASSIFICATION] block or other formatting.`,
     trig: (n: string, t: Tr) => `Trigger 1 — Taking Over: the user pushes a formal method ${n} does not understand, or asks about a method far from ${n}'s strategy.\n- Coaching guidance: ${t.t1}\n\nTrigger 2 — Help request: the user explicitly asks the mentor for help.\n- Question frames to offer:\n${frames(t.t2)}\n\nTrigger 3 — Goal reached: every misconception has been corrected.\n- Coaching guidance: ${t.t3}`,
