@@ -20,15 +20,21 @@ const NOAH = ScenarioInput.parse(JSON.parse(readFileSync(new URL('db/seed/scenar
 let tick = Date.parse('2026-10-28T00:00:00Z');
 const stamp = () => new Date(tick += 1000).toISOString();   // every write moves updated_at (set_updated_at)
 
-/** 임베드 select 결과 = projection.ts 의 *_SELECT 가 PostgREST 에서 받는 모양. */
-function view(t: Tables, table: string, r: Row): Row {
+/**
+ * 임베드 select 결과 = projection.ts 의 *_SELECT 가 PostgREST 에서 받는 모양. `embeds` = `.eq('<alias>.<col>', v)` 로 건
+ * 임베드 필터: PostgREST 처럼 그 별칭의 임베드 행만 거르고 부모 행은 거르지 않는다. scenarios 의 `test_sessions:sessions(count)` 는
+ * select 에 있을 때만 나오고, 필터가 없으면 sessions 와 같은 전체 수다.
+ */
+function view(t: Tables, table: string, r: Row, cols = '', embeds: Row = {}): Row {
   const groupRef = (id: string) => { const g = t.groups.find(x => x.id === id)!; return { id: g.id, name: g.name }; };
   const count = (pred: (s: Row) => boolean) => [{ count: t.sessions.filter(pred).length }];
+  const embedded = (alias: string) => (s: Row) => Object.entries(embeds).every(([k, v]) => !k.startsWith(`${alias}.`) || s[k.slice(alias.length + 1)] === v);
   if (table === 'auth_sessions') return { ...r, user: t.users.find(u => u.id === r.user_id) };
   if (table === 'scenarios') return { ...r,
     scenario_translations: t.scenario_translations.filter(x => x.scenario_id === r.id).map(({ scenario_id: _, ...x }) => x),
     group_scenarios: t.group_scenarios.filter(x => x.scenario_id === r.id).map(x => ({ groups: groupRef(x.group_id) })),
-    sessions: count(s => s.scenario_id === r.id) };
+    sessions: count(s => s.scenario_id === r.id),
+    ...(cols.includes('test_sessions:sessions(count)') ? { test_sessions: count(s => s.scenario_id === r.id && embedded('test_sessions')(s)) } : {}) };
   if (table === 'users') return { ...r,
     group_members: t.group_members.filter(m => m.user_id === r.id).map(m => ({ groups: { ...groupRef(m.group_id),
       group_scenarios: t.group_scenarios.filter(x => x.group_id === m.group_id).map(x => ({ scenario_id: x.scenario_id })) } })),
@@ -53,8 +59,8 @@ function remove(t: Tables, table: string, ids: string[]) {
 
 function fakeDb(t: Tables, hooks: Hooks = {}, calls: { name: string; args: Row }[] = []) {
   const from = (table: string) => {
-    let op = 'select', values: Row = {}, mode: 'many' | 'one' | 'maybe' = 'many', offset = 0, limit = Infinity;
-    const filters: ((r: Row) => boolean)[] = [];
+    let op = 'select', values: Row = {}, mode: 'many' | 'one' | 'maybe' = 'many', offset = 0, limit = Infinity, cols = '';
+    const filters: ((r: Row) => boolean)[] = [], embeds: Row = {};
     const run = async () => {
       await hooks.before?.(op, table);
       if (hooks.fail?.(op, table)) return { data: null, error: { code: 'XX000', message: 'injected failure' } };
@@ -68,13 +74,13 @@ function fakeDb(t: Tables, hooks: Hooks = {}, calls: { name: string; args: Row }
         if (op === 'select') out = out.slice(offset, offset + Math.min(limit, hooks.maxRows ?? Infinity));
         if (op === 'delete') { const e = remove(t, table, out.map(r => r.id)); if (e) return { data: null, error: e }; }
       }
-      const data = structuredClone(out.map(r => view(t, table, r)));
+      const data = structuredClone(out.map(r => view(t, table, r, cols, embeds)));
       const picked = mode === 'many' ? data : data[0] ?? null;
       return mode === 'one' && !picked ? { data: null, error: { code: 'PGRST116', message: 'no rows' } } : { data: picked, error: null };
     };
     const b = {
-      select: () => b, order: () => b, insert: (v: Row) => { op = 'insert'; values = v; return b; }, delete: () => { op = 'delete'; return b; },
-      eq: (c: string, v: unknown) => { filters.push(r => r[c] === v); return b; },
+      select: (c?: string) => { cols = c ?? cols; return b; }, order: () => b, insert: (v: Row) => { op = 'insert'; values = v; return b; }, delete: () => { op = 'delete'; return b; },
+      eq: (c: string, v: unknown) => { if (c.includes('.')) embeds[c] = v; else filters.push(r => r[c] === v); return b; },
       in: (c: string, v: unknown[]) => { filters.push(r => v.includes(r[c])); return b; },
       single: () => { mode = 'one'; return b; }, maybeSingle: () => { mode = 'maybe'; return b; },
       range: (a: number, z: number) => { offset = a; limit = z - a + 1; return b; },
@@ -306,6 +312,28 @@ describe('scenarios', () => {
     expect((await saving).statusCode).toBe(200);
     expect(s.t.scenarios[0]).toMatchObject({ status: 'draft', compiled_prompt: null });
     expect(s.t.scenario_translations.find(x => x.lang === NOAH.lang)!.problem).toBe('changed');
+  });
+
+  // #181: teacher_session_count = session_count − the admin's sessions, read in the same select (test_sessions alias filtered to the actor).
+  it('list and detail carry session_count and teacher_session_count: mixed 2/1, admin-only 1/0, teacher-only 1/1, empty 0/0', async () => {
+    const s = await setup();
+    const [mixed, adminOnly, teacherOnly, empty] = [await s.createScenario(), await s.createScenario(), await s.createScenario(), await s.createScenario()];
+    const sess = (user_id: string, scenario_id: string) => s.t.sessions.push({ id: crypto.randomUUID(), user_id, scenario_id });
+    sess(T1, mixed); sess(ADMIN, mixed); sess(ADMIN, adminOnly); sess(T2, teacherOnly);
+    const want = { [mixed]: [2, 1], [adminOnly]: [1, 0], [teacherOnly]: [1, 1], [empty]: [0, 0] };
+    const list = (await s.req('GET', '/api/admin/scenarios')).json() as Row[];
+    for (const [id, [session_count, teacher_session_count]] of Object.entries(want)) {
+      expect(list.find(x => x.id === id), `list ${id}`).toMatchObject({ session_count, teacher_session_count });
+      expect((await s.req('GET', `/api/admin/scenarios/${id}`)).json(), `detail ${id}`).toMatchObject({ session_count, teacher_session_count });
+    }
+  });
+
+  it('the update and publish read-backs count the teacher sessions the same way (2/1)', async () => {
+    const s = await setup();
+    const id = await s.createScenario();
+    s.t.sessions.push({ id: crypto.randomUUID(), user_id: T1, scenario_id: id }, { id: crypto.randomUUID(), user_id: ADMIN, scenario_id: id });
+    expect((await s.req('PUT', `/api/admin/scenarios/${id}`, NOAH)).json()).toMatchObject({ session_count: 2, teacher_session_count: 1 });
+    expect((await s.req('POST', `/api/admin/scenarios/${id}/publish`, { confirmed: ALL })).json()).toMatchObject({ session_count: 2, teacher_session_count: 1 });
   });
 
   it('delete with sessions is 409 with the count and keeps the scenario, no audit', async () => {

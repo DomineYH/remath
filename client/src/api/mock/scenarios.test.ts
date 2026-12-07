@@ -187,6 +187,33 @@ describe('A-4 publish', () => {
   });
 });
 
+// #181: an admin test chat is the admin's own practice session. session_count counts every session; teacher_session_count only
+// the teachers' (예비교사), the ones that block a delete.
+/** Four published scenarios; teacher Haneul's group has `mixed` and `teacherOnly`. Each session is started and ended. */
+async function counted() {
+  const { admin, teacher } = await env();
+  const make = async () => (await admin.publishScenario((await admin.createScenario(SEO)).id, { confirmed: [...ALL] })).id;
+  const ids = { mixed: await make(), adminOnly: await make(), teacherOnly: await make(), empty: await make() };
+  const me = await teacher.signup({ nickname: 'Haneul', password: PW });
+  await admin.createGroup({ name: 'A', member_ids: [me.id], scenario_ids: [ids.mixed, ids.teacherOnly] });
+  for (const id of [ids.mixed, ids.adminOnly]) await admin.endSession((await admin.startSession({ scenario_id: id })).session.id);
+  for (const id of [ids.mixed, ids.teacherOnly]) await teacher.endSession((await teacher.startSession({ scenario_id: id })).session.id);
+  return { admin, teacher, ids };
+}
+
+describe('#181 teacher_session_count', () => {
+  it('list and detail: one teacher + one admin session 2/1, admin-only 1/0, teacher-only 1/1, none 0/0', async () => {
+    const { admin, ids } = await counted();
+    const want = [[ids.mixed, 2, 1], [ids.adminOnly, 1, 0], [ids.teacherOnly, 1, 1], [ids.empty, 0, 0]] as const;
+    const list = await admin.listScenarios();
+    for (const s of list) expect(S.ScenarioSummary.strict().parse(s)).toEqual(s);
+    for (const [id, session_count, teacher_session_count] of want) {
+      expect(list.find(s => s.id === id), `list ${id}`).toMatchObject({ session_count, teacher_session_count });
+      expect(await admin.getScenario(id), `detail ${id}`).toMatchObject({ session_count, teacher_session_count });
+    }
+  });
+});
+
 describe('A-4 delete', () => {
   it('409 scenario_has_sessions with details.session_count; without records it is removed, also from groups', async () => {
     const { admin } = await env();
