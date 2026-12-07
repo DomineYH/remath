@@ -11,25 +11,29 @@ import { checkTemplates, compileScenario, drawingPrompt, TEMPLATES } from './ind
 
 const SEEDS = { gabriel, hajun, jiwoo, noah, seoyeon };
 
-/** Per language: the phrase that names the rule (found exactly once), and the phrases for brief points 1–4. */
+/**
+ * Per language: the phrase that names the rule (found exactly once), and brief points 1–4 as whole phrases with their
+ * verb and negation, so a rule that permits stage directions, routes hesitation into gestures, or forbids math
+ * parentheses cannot pass (review R1-1). `name` is the student's name in that edition.
+ */
 const RULE = {
   ko: {
     marker: '지문',
-    points: [
-      ['소리 내어 말하는 내용만'],
-      ['행동', '표정', '몸짓', '말투', '속마음', '괄호', '대괄호', '별표', '표시 없이', '어느 위치'],
-      ['망설임', '감정', '말로 드러냅니다', '"음…"'],
-      ['그림', '말로 설명', '수식', '괄호는 써도 됩니다'],
+    points: (name: string) => [
+      [`${name}이(가) 소리 내어 말하는 내용만 출력합니다.`],
+      ['행동, 표정, 몸짓, 말투, 속마음을 묘사하는 지문은 쓰지 않습니다.', '괄호, 대괄호, 별표로 감싼 것이든 표시 없이 서술한 것이든, 발화의 어느 위치에서든 마찬가지입니다.'],
+      ['망설임이나 감정은 말로 드러냅니다(예: "음…").'],
+      ['그림은 지금처럼 말로 설명하고,', '수식에 필요한 괄호는 써도 됩니다.'],
     ],
     header: { a: 'A) 전체 출력 규칙', b: 'B) 시작 흐름' },
   },
   en: {
     marker: 'stage direction',
-    points: [
-      ['Output only what', 'says aloud'],
-      ['actions', 'facial expressions', 'gestures', 'tone of voice', 'inner thoughts', 'parentheses', 'brackets', 'asterisks', 'without any marker', 'wherever'],
-      ['hesitation', 'feelings', 'in words', '"Um…"'],
-      ['drawings in words', 'math expressions', 'allowed'],
+    points: (name: string) => [
+      [`Output only what ${name} says aloud.`],
+      ['Do not write stage directions describing actions, facial expressions, gestures, tone of voice, or inner thoughts,', 'whether wrapped in parentheses, brackets, or asterisks or narrated without any marker, and wherever they would appear in the line.'],
+      ['Show hesitation or feelings in words (e.g., "Um…").'],
+      ['Keep describing drawings in words', 'parentheses needed in math expressions are allowed.'],
     ],
     header: { a: 'A) Global output rules', b: 'B) Opening flow' },
   },
@@ -53,16 +57,15 @@ describe('#187 student spine: no stage directions', () => {
         expect(at).toBeGreaterThan(a);
         expect(at).toBeLessThan(b);
         const rule = lineWith(student, r.marker);
-        for (const phrase of r.points.flat()) expect(rule, phrase).toContain(phrase);
-        expect(rule).toContain(s.translations[lang].name);
-        for (const w of OBSERVED) expect(rule, w).not.toContain(w);
+        for (const phrase of r.points(s.translations[lang].name).flat()) expect(rule, phrase).toContain(phrase);
+        for (const w of OBSERVED) expect(rule.toLowerCase(), w).not.toContain(w.toLowerCase());
         expect(student).not.toMatch(/\{\{/);
       });
       it(`${slug} ${lang}: the analysis, mentor and drawing prompts do not carry the rule`, () => {
         const { analysis, mentor } = compileScenario(s, s.translations[lang], lang, TEMPLATES);
         for (const p of [analysis ?? '', mentor, drawingPrompt(lang, TEMPLATES)]) {
           expect(p).not.toContain(r.marker);
-          expect(p).not.toContain(r.points[0].at(-1)!);
+          expect(p).not.toContain(lang === 'ko' ? '소리 내어 말하는 내용만' : 'says aloud');
         }
       });
     }
