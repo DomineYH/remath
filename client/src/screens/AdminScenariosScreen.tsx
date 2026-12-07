@@ -22,15 +22,15 @@ import { useMe } from '../session.tsx';
 
 type Summary = z.infer<typeof S.ScenarioSummary>;
 
-/** 409 scenario_has_sessions 의 details.session_count(없으면 undefined). */
-const sessionCount = (e: ApiError) => { const n = (e.body.error.details as { session_count?: unknown } | undefined)?.session_count; return typeof n === 'number' && n > 0 ? n : undefined; };
+/** 409 scenario_has_sessions 의 details.teacher_session_count(없으면 undefined, #181). */
+const teacherCount = (e: ApiError) => { const n = (e.body.error.details as { teacher_session_count?: unknown } | undefined)?.teacher_session_count; return typeof n === 'number' && n > 0 ? n : undefined; };
 
 /** 시나리오 목록(I-43): 워크플로 5단계 + 시나리오 카드 + "프롬프트 보기" 모달(저장본을 getScenarioPrompt 로, F-31) + 삭제(#180). */
 export function AdminScenariosScreen() {
   const t = useT(), me = useMe(), navigate = useNavigate(), csv = useDownloadCsv();
   const [list, setList] = useState<Summary[]>(), [err, setErr] = useState<unknown>();
   const [viewing, setViewing] = useState<Summary>(), [compiled, setCompiled] = useState<z.infer<typeof S.Compiled>>(), [promptErr, setPromptErr] = useState<unknown>();
-  // 삭제(#180): 대상 카드, 확인 뒤 409 가 준 건수, 창 안 오류 줄. 창을 열고 닫을 때마다 gen 을 올려, 닫힌 창의 요청이 뒤늦게 끝나면
+  // 삭제(#180): 대상 카드, 확인 뒤 409 가 준 예비교사 건수(#181), 창 안 오류 줄. 창을 열고 닫을 때마다 gen 을 올려, 닫힌 창의 요청이 뒤늦게 끝나면
   // 목록 새로 읽기(성공 시)만 하고 화면은 건드리지 않는다(T180-V1 F1). pending = 요청 중인 창의 gen(같은 창에서 겹쳐 보내지 않는다).
   const [target, setTarget] = useState<Summary>(), [blocked, setBlocked] = useState<number>(), [delErr, setDelErr] = useState('');
   const gen = useRef(0), pending = useRef<number>();
@@ -53,7 +53,7 @@ export function AdminScenariosScreen() {
       if (g === gen.current) { closeDel(); toast(t('scenarioDeleted', target.name)); }
     } catch (e) {
       if (g !== gen.current) return;
-      const n = e instanceof ApiError && e.code === 'scenario_has_sessions' ? sessionCount(e) : undefined;
+      const n = e instanceof ApiError && e.code === 'scenario_has_sessions' ? teacherCount(e) : undefined;
       if (n) { setBlocked(n); load(); }
       else if (e instanceof ApiError && e.status === 404) { closeDel(); load(); }
       else setDelErr(errorText(t, e));
@@ -74,7 +74,7 @@ export function AdminScenariosScreen() {
         {promptErr !== undefined && <ErrorLine message={errorText(t, promptErr)} />}
         {compiled && <CompiledPrompt compiled={compiled} />}
       </Modal>
-      <DeleteScenarioModal s={target} blocked={blocked} error={delErr} onConfirm={del} onClose={closeDel} />
+      <DeleteScenarioModal s={target} blocked={blocked} error={delErr} onConfirm={del} onCsv={() => target && csv({ scenario_id: target.id }, 'scenario', target.slug)} onClose={closeDel} />
     </AppShell>
   );
 }
