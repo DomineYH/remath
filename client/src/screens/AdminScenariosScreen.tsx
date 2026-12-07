@@ -53,8 +53,13 @@ export function AdminScenariosScreen() {
       if (g === gen.current) { closeDel(); toast(t('scenarioDeleted', target.name)); }
     } catch (e) {
       if (g !== gen.current) return;
-      const n = e instanceof ApiError && e.code === 'scenario_has_sessions' ? teacherCount(e) : undefined;
-      if (n) { setBlocked(n); load(); }
+      // 409 는 늘 목록을 다시 읽는다. 예비교사 건수가 있으면 그 안내, 0건(되돌린 뒤 다시 센 세션이 없음, 그새 시나리오가 지워졌을 수도)이면
+      // 창을 닫고 그 코드의 문구를 알린다(T181-R1).
+      if (e instanceof ApiError && e.code === 'scenario_has_sessions') {
+        const n = teacherCount(e);
+        if (n) setBlocked(n); else { closeDel(); toast(errorText(t, e)); }
+        load();
+      }
       else if (e instanceof ApiError && e.status === 404) { closeDel(); load(); }
       else setDelErr(errorText(t, e));
     } finally { if (pending.current === g) pending.current = undefined; }
