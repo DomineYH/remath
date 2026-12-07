@@ -661,3 +661,39 @@ describe('an end turn whose summary is unusable still ends without a summary (#1
     expect(a.purposes).toEqual(['turn']);
   });
 });
+
+// #186: the summary call does not carry whether the goal was reached. The end turn's one analysis call sends `[REPORT]` and a JSON object
+// whose keys are exactly names, counts and verdict, so a reached and an unreached session with the same counts send the same input; the
+// MOCK summary is the verdict sentence only, with no reached / not-reached sentence (the old ones are quoted from the triage, not TXT).
+describe('the summary input and the MOCK summary leave out whether the goal was reached (#186)', () => {
+  const counts = { Eliciting: 5, Extending: 2, Other: 1 };
+  const at = (goalReached: boolean): SessionState => ({ mis: [2, 2, goalReached ? 2 : 1], counts: { ...counts }, goalReached, takeOverCount: 0 });
+  const OLD = ['학생이 스스로 결론을 수정하는 지점까지 도달했습니다.', '학생은 아직 처음 생각에 머물러 있어요.', 'The student reached the point of revising their own conclusion.', 'The student is still holding on to their first idea.'];
+  it.each([true, false])('reached %s: one analysis call; its user message is [REPORT] + JSON with keys exactly names, counts, verdict', async reached => {
+    const seen: CompleteRequest[] = [];
+    const evs = await events(runTurn({ bots: { ...bots, analysis: { ...mock, provider: chunks(['요약'], seen) } }, compiled, criteria, tr: gabriel.translations.ko, lang: 'ko', state: at(reached), history: [], text: 'END SESSION' }));
+    expect(pick(evs, 'done')?.summary).toBe('요약');
+    expect(seen).toHaveLength(1);
+    const [msg] = seen[0].messages, [head, json] = [msg.content.slice(0, msg.content.indexOf('\n')), msg.content.slice(msg.content.indexOf('\n') + 1)];
+    expect([msg.role, head]).toEqual(['user', '[REPORT]']);
+    expect(JSON.parse(json)).toEqual({ names: ['Eliciting', 'Extending', 'Taking Over', 'Other'], counts, verdict: 'clean' });
+    expect(Object.keys((seen[0].context as Extract<CompleteRequest['context'], { purpose: 'report' }>).report).sort()).toEqual(['counts', 'names', 'verdict']);
+  });
+  it('a reached and an unreached session with the same counts send the same summary request', async () => {
+    const sent = async (reached: boolean) => {
+      const seen: CompleteRequest[] = [];
+      await events(runTurn({ bots: { ...bots, analysis: { ...mock, provider: chunks(['요약'], seen) } }, compiled, criteria, tr: gabriel.translations.en, lang: 'en', state: at(reached), history: [], text: 'END SESSION' }));
+      return { messages: seen[0].messages, context: seen[0].context };
+    };
+    expect(await sent(true)).toEqual(await sent(false));
+  });
+  for (const lang of ['ko', 'en'] as const) {
+    it(`MOCK summary (${lang}): the verdict sentence only, the same text whether the goal was reached or not`, async () => {
+      const summary = async (reached: boolean) => pick(await events(runTurn({ bots, compiled, criteria, tr: gabriel.translations[lang], lang, state: at(reached), history: [], text: 'END SESSION' })), 'done')?.summary;
+      const [yes, no] = [await summary(true), await summary(false)];
+      expect(yes).toBe(TXT[lang].clean(5, 2));
+      expect(no).toBe(yes);
+      for (const s of OLD) expect(yes).not.toContain(s);
+    });
+  }
+});
