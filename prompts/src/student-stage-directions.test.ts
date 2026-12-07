@@ -71,8 +71,8 @@ describe('#187 student spine: no stage directions', () => {
     }
   }
 
-  it('checkTemplates still reports the student spine ok with 13 placeholders and sections ABCEFG', () => {
+  it('checkTemplates still reports the student spine ok with 13 placeholders and sections ABCDEFG', () => {
     const master = checkTemplates().find(c => c.name === 'master')!;
-    expect([master.ok, master.placeholders.length, master.sections]).toEqual([true, 13, 'ABCEFG']);
+    expect([master.ok, master.placeholders.length, master.sections]).toEqual([true, 13, 'ABCDEFG']);
   });
 });
