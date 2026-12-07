@@ -64,14 +64,16 @@ export const Compiled = z.object({ student: z.string(), analysis: z.string().nul
 export const ScenarioAdmin = ScenarioBase.extend({
   id: Uuid, slug: z.string(), status: z.enum(['draft', 'published']), created_at: Iso, updated_at: Iso,
   groups: z.array(z.object({ id: Uuid, name: z.string() })),
-  session_count: z.number().int().nonnegative(),
+  // session_count = 이 시나리오의 연습 세션 전체(관리자 대화 테스트도 센다). teacher_session_count = 그중 예비교사의 것: 삭제를 막는 기록(#181).
+  session_count: z.number().int().nonnegative(), teacher_session_count: z.number().int().nonnegative(),
 });
 /** 목록 카드(PRD 3절, I-43): 이모지·이름·학년·문제·상태·언어·오개념 수·분류 수·이용 그룹. 활성 언어판 문구만. */
 export const ScenarioSummary = z.object({
   id: Uuid, slug: z.string(), status: z.enum(['draft', 'published']), lang: Lang, student_prefix: z.string(), grade: z.string(),
   name: z.string(), problem: z.string(), misconception_count: z.number().int().nonnegative(),
   classification_count: z.object({ leverage: z.number().int(), object: z.number().int() }),
-  groups: z.array(z.object({ id: Uuid, name: z.string() })), session_count: z.number().int().nonnegative(), updated_at: Iso,
+  groups: z.array(z.object({ id: Uuid, name: z.string() })), session_count: z.number().int().nonnegative(),
+  teacher_session_count: z.number().int().nonnegative(), updated_at: Iso,   // ScenarioAdmin 과 같은 두 건수(#181)
 });
 /** 검수(SCN-4): 자동 점검 c1~c6(목업) + c7 두 판 템플릿 구조 일치(티켓 9). 관리자 확인 m1~m4 는 게시 본문으로 받는다. */
 export const ReviewResult = z.object({

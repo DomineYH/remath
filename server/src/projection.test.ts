@@ -16,20 +16,37 @@ const row: ScenarioDbRow = {
   compiled_prompt: { student: 'secret', analysis: null, mentor: 'secret' }, created_at: T, updated_at: T,
   scenario_translations: [tr('en', 'Noah'), tr('ko', '노아')],
   group_scenarios: [{ groups: { id: G1, name: 'A반' } }],
-  sessions: [{ count: 3 }],
+  sessions: [{ count: 3 }], test_sessions: [{ count: 1 }],
 };
 
 describe('scenario projection', () => {
-  it('ScenarioAdmin has no compiled_prompt, inlines ko/en translations and joins groups and session_count', () => {
+  it('ScenarioAdmin has no compiled_prompt, inlines ko/en translations and joins groups, session_count and teacher_session_count', () => {
     const a = toAdmin(row);
     expect(Object.keys(a).sort()).toEqual(['classification', 'created_at', 'grade', 'groups', 'id', 'internal', 'lang', 'mentor_prefix',
-      'session_count', 'slug', 'status', 'student_prefix', 'translations', 'updated_at']);
+      'session_count', 'slug', 'status', 'student_prefix', 'teacher_session_count', 'translations', 'updated_at']);
     expect(a.translations.ko.name).toBe('노아');
     expect(a.translations.en).not.toHaveProperty('lang');
     expect(a.translations.ko).toMatchObject({ situation: '노아 situation', student_solution: '노아 solution' });
     expect(a.groups).toEqual([{ id: G1, name: 'A반' }]);
     expect(a.session_count).toBe(3);
+    expect(a).toMatchObject({ teacher_session_count: 2 });
     expect(S.ScenarioAdmin.strict().parse(a)).toEqual(a);
+  });
+
+  // #181: test_sessions = the same scenario's sessions embedded again under an alias the admin routes filter to the actor (the one admin).
+  it('SCENARIO_SELECT embeds the session count twice: all sessions and the test_sessions alias', () => {
+    expect(SCENARIO_SELECT).toMatch(/(^|[\s,])sessions\(count\)/);
+    expect(SCENARIO_SELECT).toContain('test_sessions:sessions(count)');
+  });
+
+  it('teacher_session_count = session_count − test_sessions: one teacher and one admin session give 2/1 in detail and summary', () => {
+    const mixed = { ...row, sessions: [{ count: 2 }], test_sessions: [{ count: 1 }] };
+    expect(toAdmin(mixed)).toMatchObject({ session_count: 2, teacher_session_count: 1 });
+    expect(toSummary(mixed)).toMatchObject({ session_count: 2, teacher_session_count: 1 });
+    for (const [all, test, teacher] of [[1, 1, 0], [1, 0, 1], [0, 0, 0]]) {
+      const r = { ...row, sessions: [{ count: all }], test_sessions: [{ count: test }] };
+      for (const x of [toAdmin(r), toSummary(r)]) expect(x, `${all}/${test}`).toMatchObject({ session_count: all, teacher_session_count: teacher });
+    }
   });
 
   it('SCENARIO_SELECT reads every Translation key of each edition, so a save reads back what it wrote (#110)', () => {
@@ -43,7 +60,8 @@ describe('scenario projection', () => {
 
   it('ScenarioSummary uses the active lang texts and counts', () => {
     expect(toSummary(row)).toMatchObject({ name: '노아', problem: '노아 problem', misconception_count: 1,
-      classification_count: { leverage: 1, object: 0 }, session_count: 3 });
+      classification_count: { leverage: 1, object: 0 }, session_count: 3, teacher_session_count: 2 });
+    expect(S.ScenarioSummary.strict().parse(toSummary(row))).toEqual(toSummary(row));
   });
 });
 

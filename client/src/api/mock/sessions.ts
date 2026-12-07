@@ -58,6 +58,9 @@ export function sessions(c: Ctx, p: Projection) {
         else if (ev.type === 'trigger') { pending.push({ speaker: 'mentor', text: '', trigger: ev.trigger }); yield ev; }
         else if (ev.type === 'mentor') { pending[pending.length - 1].text = ev.text; yield ev; }
         else if (ev.type === 'done') {
+          // 그새 세션이 지워졌으면(관리자 대화 테스트와 함께 시나리오 삭제, #181) 아무것도 기록하지 않는다. 서버 record_turn 도 거절하고
+          // (행·토큰 없음) 턴은 시간 초과 경로와 같은 오류로 끝난다(server/src/turn.ts record(): 'turn expired').
+          if (!db.sessions.some(x => x.id === s.id)) { yield { type: 'error', code: 'provider_unavailable', message: 'turn expired', retryable: true }; return; }
           const at = now();
           s.updated_at = at;
           if (ev.ended) { s.ended_at = at; s.report = sessionReport(sc.classification.leverage, history, s.goal_reached, ev.summary ?? null); }

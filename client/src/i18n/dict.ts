@@ -17,7 +17,7 @@ const errors = {
   'err.session_active': { ko: '진행 중인 연습 세션이 있습니다.', en: 'A practice session is already in progress.' },
   'err.session_ended': { ko: '이미 끝난 연습 세션입니다.', en: 'This practice session has ended.' },
   'err.turn_in_progress': { ko: '이전 발화를 처리하는 중입니다.', en: 'The previous turn is still being processed.' },
-  'err.scenario_has_sessions': { ko: '대화 기록이 있는 시나리오는 삭제할 수 없습니다.', en: 'A scenario with conversation records cannot be deleted.' },
+  'err.scenario_has_sessions': { ko: '예비교사의 대화 기록이 있는 시나리오는 삭제할 수 없습니다.', en: 'A scenario with teacher conversation records cannot be deleted.' },
   'err.review_failed': { ko: '검수를 통과하지 못했습니다.', en: 'The review did not pass.' },
   'err.turn_limit_reached': { ko: '발화 수 상한에 닿았습니다. 세션을 종료해 주세요.', en: 'The turn limit has been reached. Please end the session.' },
   'err.too_many_attempts': { ko: '시도가 너무 많습니다. 잠시 뒤 다시 해 주세요.', en: 'Too many attempts. Please try again shortly.' },
@@ -151,12 +151,13 @@ export const dict = {
   promptMentor: { ko: '멘토', en: 'Mentor' },
   notCompiled: { ko: '컴파일 안 함 (분류 기준 없음)', en: 'Not compiled (no classification criteria)' },
   close: { ko: '닫기', en: 'Close' },
-  // 시나리오 삭제 (#180): 기록이 없으면 확인창, 있으면(관리자 대화 테스트 포함) 건수와 함께 안내만.
+  // 시나리오 삭제 (#180, #181): 예비교사 기록이 있으면 그 건수와 함께 안내만. 없으면 확인창이고, 관리자 대화 테스트 기록은 함께 지워진다고 알린다.
   mDelScenario: { ko: n => `${n} 시나리오 삭제`, en: n => `Delete scenario ${n}` },
   delScenarioBody: { ko: '시나리오를 삭제하면 되돌릴 수 없습니다. 이 시나리오를 이용하는 그룹이 없습니다.', en: 'Deleting the scenario cannot be undone. No group uses this scenario.' },
   delScenarioBodyGroups: { ko: g => `시나리오를 삭제하면 되돌릴 수 없습니다. 이 시나리오를 이용하는 그룹(${g})의 구성원은 더는 이 시나리오를 쓸 수 없습니다.`, en: g => `Deleting the scenario cannot be undone. Members of the groups using it (${g}) can no longer use this scenario.` },
   mScenarioBlocked: { ko: n => `${n} 시나리오는 삭제할 수 없습니다`, en: n => `Can't delete scenario ${n}` },
-  scenarioBlockedBody: { ko: c => `대화 기록 ${c}건(관리자 대화 테스트 포함)이 있어 삭제할 수 없습니다. 대화 기록이 있는 시나리오는 삭제할 수 없습니다.`, en: c => `This scenario has ${c === '1' ? '1 conversation record' : `${c} conversation records`} (admin test chats included). A scenario with conversation records cannot be deleted.` },
+  delScenarioTests: { ko: m => `관리자 대화 테스트 기록 ${m}건도 함께 삭제됩니다.`, en: m => `This also deletes ${m === '1' ? '1 admin test chat record' : `${m} admin test chat records`}.` },
+  scenarioBlockedBody: { ko: c => `예비교사 대화 기록 ${c}건이 있어 삭제할 수 없습니다. 예비교사의 대화 기록이 있는 시나리오는 삭제할 수 없습니다.`, en: c => `This scenario has ${c === '1' ? '1 teacher conversation record' : `${c} teacher conversation records`}. A scenario with teacher conversation records cannot be deleted.` },
   scenarioDeleted: { ko: n => `${n} 시나리오를 삭제했습니다.`, en: n => `Deleted scenario ${n}.` },
   // 사용자 (I-45)
   usersEyebrow: { ko: 'Admin · 사용자', en: 'Admin · Users' },
