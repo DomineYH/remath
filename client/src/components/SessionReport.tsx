@@ -15,7 +15,7 @@ export function LeverageBar({ name, count, max, title }: { name: string; count: 
   );
 }
 
-/** 세션 분석(D-17): 분류별 막대·설명·발화 목록 + 판정·도달 문장(summary). 도달점·오개념 목록은 없다. */
+/** 세션 분석(D-17): 분류별 막대·설명·발화 목록 + 판정·도달 문장(summary, 없으면 안내 한 줄 #178). 도달점·오개념 목록은 없다. */
 export function SessionReport({ report }: { report: z.infer<typeof S.SessionReport> }) {
   const t = useT(), id = useId(), max = Math.max(...report.rows.map(r => r.count));
   return (
@@ -28,7 +28,8 @@ export function SessionReport({ report }: { report: z.infer<typeof S.SessionRepo
           {r.turns.length > 0 && <ul>{r.turns.map(x => <li key={x.seq}>{x.text}</li>)}</ul>}
         </div>
       ))}
-      {report.summary && <p className="rsum">{report.summary}</p>}
+      {/* 요약이 없으면(null·빈 글: 요약 호출 실패, #178) 그 자리에 안내 한 줄 */}
+      <p className="rsum">{report.summary?.trim() ? report.summary : t('repNoSum')}</p>
     </section>
   );
 }
