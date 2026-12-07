@@ -106,7 +106,7 @@ function fakeDb(o: FakeOpts = {}) {
   const commit = (a: Record<string, unknown>) => {
     if (row.turn_claim !== a.p_token || row.ended_at || Date.now() - claimedAt > (a.p_timeout_ms as number)) return false;
     turns.push(...(a.p_turns as Record<string, unknown>[]).map(t => ({ ...t, created_at: T1 })));
-    Object.assign(row, { turn_claim: null, ended_at: a.p_ended_at, report: a.p_report });
+    Object.assign(row, { turn_claim: null, ended_at: a.p_ended_at, report: a.p_report, progress: a.p_progress });   // 0008 also writes progress
     return true;
   };
   let inflight: (() => boolean) | null = null;
@@ -1237,6 +1237,27 @@ describe('withTurn END SESSION without a summary (#178)', () => {
         vi.useRealTimers();
       }
     });
+  });
+
+  it('p_progress: a normal turn writes { mis } exactly as before; an end writes this attempt\'s claim token as end_token, which reaches no response (R2-01)', async () => {
+    const turn = fakeDb({ ai: AI }), n = await withTurn(live(turn.db, fakeProviders()), session, '그림을 설명해 줄래?', collect);
+    expect(n.at(-1)).toMatchObject({ type: 'done', ended: false });
+    expect((turn.calls.find(c => c[0] === 'record_turn')![1] as { p_progress: unknown }).p_progress).toEqual({ mis: [0, 0, 0] });
+    const f = fakeDb({ ai: AI, teacherTurns: 2 }), e = await withTurn(live(f.db, fakeProviders()), session, 'END SESSION', collect);
+    const claim = (f.calls.find(c => c[0] === 'claim_turn')![1] as { p_token: string }).p_token;
+    expect((f.calls.find(c => c[0] === 'record_turn')![1] as { p_progress: unknown }).p_progress).toEqual({ mis: [0, 0, 0], end_token: claim });
+    expect(JSON.stringify(e)).not.toContain(claim);
+    expect(JSON.stringify(e)).not.toContain('end_token');
+    // over HTTP: neither the end response nor the session detail carries the stored token or the key name
+    const liveConfig = loadConfig({ SUPABASE_URL: 'https://example.supabase.co', SUPABASE_SERVICE_KEY: 'k', MOCK_LLM: '0', KEY_VAULT_SECRET: SECRET },
+      p => readFileSync(new URL(p, new URL('../../', import.meta.url)), 'utf8'));
+    const g = fakeDb({ ai: AI, teacherTurns: 2 }), app = await buildApp({ db: g.db, config: liveConfig, providersFor: fakeProviders().providersFor });
+    const r = await app.inject({ method: 'POST', url: `/api/sessions/${SID}/end`, headers: { cookie: TEACHER.cookie, 'x-remath-realm': 'teacher' } });
+    const d = await app.inject({ url: `/api/sessions/${SID}`, headers: TEACHER });
+    expect([r.statusCode, d.statusCode]).toEqual([200, 200]);
+    const stored = (g.row.progress as { end_token?: string }).end_token;
+    expect(stored).toEqual(expect.any(String));
+    for (const body of [r.body, d.body]) { expect(body).not.toContain(stored); expect(body).not.toContain('end_token'); }
   });
 
   it('a normal (non-end) live turn gives every provider call the one turn signal object, unwrapped, as before', async () => {
