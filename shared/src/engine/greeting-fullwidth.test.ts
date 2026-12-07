@@ -11,7 +11,7 @@ const NAME = { ko: '지우', en: 'Noah' } as const;
 
 describe('greeting-only turn with full-width punctuation and emoji (#179)', () => {
   const greetings: Record<Lang, string[]> = {
-    ko: ['지우야 안녕？', '지우야 안녕！', '안녕 지우야 👋', '안녕～', '안녕，지우야', '안녕． 지우야', '안녕。', '안녕、지우야', '안녕👋', '안녕 지우야👋🏻', '지우야👋 안녕', '안녕하세요 😊 선생님이에요'],
+    ko: ['지우야 안녕？', '지우야 안녕！', '안녕 지우야 👋', '안녕～', '안녕，지우야', '안녕． 지우야', '안녕。', '안녕、지우야', '안녕👋', '안녕 지우야👋🏻', '지우야👋 안녕', '안녕하세요 😊 선생님이에요', '지우야 안녕〜'],
     en: ['Hi Noah 👋', 'Hi Noah! 😊', 'Hi Noah？', 'Hi，Noah！', 'Hi Noah～', 'Hi Noah👋', '👋 Hi Noah', 'Hi 👋 Noah', 'Hi Noah 👋🏽', 'Hi Noah ❤️', 'Hi Noah 👨‍👩‍👧', 'Hi Noah 👋👋 😊!'],
   };
   const notGreetings: Record<string, [string, Lang][]> = {
@@ -66,6 +66,6 @@ describe('a whole turn with full-width punctuation and emoji (#179, seeds 지우
 });
 
 describe('help request with full-width punctuation (#179)', () => {
-  for (const [text, lang] of [['도와주세요？', 'ko'], ['도와주세요！', 'ko'], ['도와주세요。', 'ko'], ['힌트 좀 주세요～', 'ko'], ['Help！', 'en'], ['Please help？', 'en'], ['Help me！', 'en']] as const)
+  for (const [text, lang] of [['도와주세요？', 'ko'], ['도와주세요！', 'ko'], ['도와주세요。', 'ko'], ['힌트 좀 주세요～', 'ko'], ['힌트 좀 주세요〜', 'ko'], ['Help！', 'en'], ['Please help？', 'en'], ['Help me！', 'en']] as const)
     it(`${lang}: ${JSON.stringify(text)} is a help request`, () => expect(isHelpRequest(text, lang)).toBe(true));
 });

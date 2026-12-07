@@ -77,7 +77,7 @@ export function isGreetingOnly(text: string, lang: Lang, name: string): boolean 
  * "도와주세요라고" 같은 종속·인용 조각은 아니다. 맨 "help"("please help", "help, please")는 발화 처음이나 .!?…+공백 뒤에서 시작해
  * .!?…(+공백·끝·이모지)나 발화 끝에서 끝나는 한 문장일 때만. 바로 이모지가 오면 그 이모지 묶음(공백 포함) 뒤가 발화 끝이나 .!?…(+공백·끝)일
  * 때만이다(emojiRunEnds). "Please help 🙏 your friend" 는 아니다. ko 요청 어미 뒤에는 이모지가 바로 붙어도 된다(도와줘🙏).
- * lookbehind 없음(#135). 입력은 isGreetingOnly 와 같이 맞춘 뒤 본다(en 은 소문자·’→').
+ * lookbehind 없음(#135). 입력은 isGreetingOnly 와 같이 맞춘 뒤 본다(전각 문장부호→반각, en 은 소문자·’→').
  * 요청 꼴 그대로 학생에게 하는 말("친구 좀 도와줘.", "Can you help me with the drawing?")은 정규식으로 가를 수 없어 도움 요청으로 남는다.
  */
 const KO_GIVE = '주(?:세요|십시오|시겠어요|시겠습니까|실 수 있(?:나요|을까요|어요|습니까))';   // 도와·힌트 뒤 존댓말 요청
