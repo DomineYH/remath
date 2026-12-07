@@ -34,12 +34,12 @@ const TAKING_OVER_RULE = {
 - Taking Over는 예비 교사 발화가 답, 추론 단계, 따라 할 절차를 직접 말하거나 형식적 방법(통분, 식 쓰기, 알고리즘)을 요구할 때입니다.
 - 학생이 자기 그림·조각·전략 위에서 무엇을 해 보거나(자르기, 세기, 비교하기, 이름 붙이기) 예측하게 하고 결과는 학생이 찾게 두는 질문은 Taking Over가 아닙니다. "~해 보면 어떨까?" 같은 제안 꼴이어도 같습니다. 분류의 설명에 따라 Eliciting이나 Extending으로 분류합니다.
 - 수학 내용 없이 도움이나 힌트를 줄지 묻기만 하는 말("힌트 줄까?", "도와줄까?")은 Taking Over가 아닙니다. Other로 분류합니다. 같은 발화가 힌트 내용까지 말하면 그 힌트 내용으로 판단합니다.
-- 질문 꼴이어도 방법이나 결론을 넣는 발화는 Taking Over입니다. 예: "분모를 같게 통분해 볼까?" / "3/4이 반 컵보다 크고 3/6은 딱 반 컵이니까 합치면 당연히 1컵보다 많지 않을까?"`,
+- 질문 꼴이어도 방법이나 추론 단계를 넣어 주거나 결론을 이미 정해진 것처럼 말하는 발화는 Taking Over입니다. 예: "분모를 같게 통분해 볼까?" / "3/4이 반 컵보다 크고 3/6은 딱 반 컵이니까 합치면 당연히 1컵보다 많지 않을까?" 근거나 방법은 주지 않고 두 양이 같은지, 어느 쪽이 더 큰지 학생이 따져 보게 묻기만 하는 질문은 Taking Over가 아닙니다. 분류의 설명에 따라 Eliciting이나 Extending으로 분류합니다.`,
   en: `Taking Over boundaries:
 - Taking Over is when the teacher's utterance states the answer, the reasoning steps or a procedure to follow, or demands a formal method (finding a common denominator, writing an equation, an algorithm).
 - A question that has the student do something on their own drawing, pieces or strategy (cut, count, compare, name) or predict, and leaves the result for the student to find, is not Taking Over, even in suggestion form ("What if you…?"). Classify it as Eliciting or Extending according to the category descriptions.
 - An utterance that only asks whether to give help or a hint, with no math content ("Do you need help?", "Do you want a hint?"), is Other, not Taking Over. If the same utterance also states the hint's content, judge it by that content.
-- An utterance that puts in a method or a conclusion is Taking Over even in question form. Examples: "Shall we find a common denominator?" / "3/4 is more than half a cup and 3/6 is exactly half a cup, so together it must be more than 1 cup, right?"`,
+- An utterance that puts in a method or reasoning steps, or states the conclusion as already settled, is Taking Over even in question form. Examples: "Shall we find a common denominator?" / "3/4 is more than half a cup and 3/6 is exactly half a cup, so together it must be more than 1 cup, right?" A question that only asks the student to judge whether two amounts are equal or which is larger, without giving the reasoning or a method, is not Taking Over. Classify it as Eliciting or Extending according to the category descriptions.`,
 };
 const takingOverRule = (lev: Row[], lang: Lang) => lev.some(r => r.name === LEVERAGE.takingOver) ? '\n\n' + TAKING_OVER_RULE[lang] : '';
 // 출력 블록의 끝 줄(show_drawing·help_request·}): 서버가 저장본이 help_request 를 요구하는지 이 줄들로 본다(declaresHelpRequest, #156).
