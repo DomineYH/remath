@@ -63,7 +63,7 @@ scripts/deploy.sh --new --with-samples; echo "exit $?"
 기대값:
 - 사전 점검 통과: `deploy.sh: current production (remath-eight.vercel.app): https://remath-<id>-domines-projects.vercel.app (dpl_…)` 한 줄(되돌리기 대상, 적어 둔다). 못 찾으면 `note: no current production deployment found …`이고 계속한다. 실패하면 그 이유(`vercel whoami failed`, `.vercel/project.json is missing`, `git tree is not clean`, `CRON_SECRET is not set`, `KEY_VAULT_SECRET … not set`/`not 32 bytes` 등) 한 줄, 프로젝트를 만들지 않는다.
 - `== 1/6 new Supabase project` … 새 ref 출력, 이어서 `deploy.sh: new project's SUPABASE_* saved to …/.config/remath/deploy.env (600)`(값은 출력되지 않는다).
-- `== 2/6 migrations`(0001–0007), `== 3/6 seed`, `== 4/6 smoke`: 스모크 줄이 모두 `ok`(관리자 1, `ai_settings` 4, 샘플 5, 번역 10, anon 거부 `42501`).
+- `== 2/6 migrations`(0001–0010), `== 3/6 seed`, `== 4/6 smoke`: 스모크 줄이 모두 `ok`(관리자 1, `ai_settings` 4, 샘플 5, 번역 10, anon 거부 `42501`).
 - `== 5/6 switch to https://<ref>.supabase.co` → `deploy.sh: Production env set (SUPABASE_URL SUPABASE_SERVICE_KEY MOCK_LLM KEY_VAULT_SECRET CRON_SECRET)` → `deploying commit <sha>` → Vercel 빌드 진행 표시 → `deployed https://remath-<id>-domines-projects.vercel.app` → `the new deployment serves (…/healthz 200, new DB answers)`.
 - `== 6/6 backup` → `deploy.sh: backup ok remath-<YYYYMMDD>.sqlite (Blob)` → `deploy.sh: production domain https://remath-eight.vercel.app/healthz 200` → `note: if production was rolled back before, …` → `deploy.sh: ok (commit <sha>, new deployment <url>)`, **`exit 0`**. 도메인 줄이 `WARNING … answered <코드>`면 아래 확인의 `$B/healthz`로 다시 보고, 그래도 아니면 `vercel promote <url>`.
 - 출력 어디에도 키·비밀 값이 없다.
