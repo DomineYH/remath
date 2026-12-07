@@ -156,6 +156,31 @@ describe('AdminScenariosScreen delete (#180)', () => {
     expect(screen.getByRole('status', { hidden: true }).textContent).toBe('');
   });
 
+  // T181-R1 F2: the server answers 409 with both counts 0 when its recount after a rollback finds no sessions (e.g. the scenario
+  // vanished under a concurrent delete). The list still reloads; the confirm closes and the code's error text shows as a toast.
+  it('409 with zero counts after confirm: the list reloads (the vanished card goes), the confirm closes, the generic text shows', async () => {
+    await mount([mina, noah]);
+    api.deleteScenario.mockRejectedValue(apiError(409, 'scenario_has_sessions', { session_count: 0, teacher_session_count: 0 }));
+    api.listScenarios.mockResolvedValue([noah]);
+    fireEvent.click(within(card('Mina')).getByRole('button', { name: 'Delete' }));
+    await act(async () => fireEvent.click(within(openDialog('Delete scenario Mina')).getByRole('button', { name: 'Delete' })));
+    expect(api.listScenarios).toHaveBeenCalledTimes(2);
+    await waitFor(() => expect(screen.queryByRole('heading', { name: 'Mina' })).toBeNull());
+    expect(document.querySelector('dialog[open]')).toBeNull();
+    expect(screen.getByRole('status').textContent).toBe('A scenario with teacher conversation records cannot be deleted.');
+  });
+
+  it('409 with zero counts (ko): the same generic text in Korean', async () => {
+    await mount([mina, noah], 'ko');
+    api.deleteScenario.mockRejectedValue(apiError(409, 'scenario_has_sessions', { session_count: 0, teacher_session_count: 0 }));
+    api.listScenarios.mockResolvedValue([mina, noah]);
+    fireEvent.click(within(card('Mina')).getByRole('button', { name: '삭제' }));
+    await act(async () => fireEvent.click(within(openDialog('Mina 시나리오 삭제')).getByRole('button', { name: '삭제' })));
+    expect(api.listScenarios).toHaveBeenCalledTimes(2);
+    expect(document.querySelector('dialog[open]')).toBeNull();
+    expect(screen.getByRole('status').textContent).toBe('예비교사의 대화 기록이 있는 시나리오는 삭제할 수 없습니다.');
+  });
+
   it('404 after confirm: the modal closes and the list reloads', async () => {
     await mount([mina, noah]);
     api.deleteScenario.mockRejectedValue(apiError(404, 'not_found'));

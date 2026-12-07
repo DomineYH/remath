@@ -326,6 +326,34 @@ describeMock('A-4 stored compiled prompt, template injection', () => {
   });
 });
 
+// T181-R1 F1: a turn already in flight on an admin test chat must not write the deleted session back. The server's record_turn
+// refuses it (no row, token gone) and the stream ends with error provider_unavailable 'turn expired' (server/src/turn.ts record()).
+describeMock('#181 delete while an admin test chat turn is in flight', () => {
+  it('the scenario is deleted; the pending turn ends with the expired-turn error and the session and its turns stay absent from the store', async () => {
+    const storage = memoryStorage(), store = new Store(storage, () => seedDb(T0));
+    const { admin } = await env(mockTarget({ store }));
+    const draft = await admin.createScenario(SEO);
+    const { session } = await admin.startSession({ scenario_id: draft.id });
+    const stream = admin.sendTurn(session.id, { text: '어떻게 계산했니?' })[Symbol.asyncIterator]();
+    const first = await stream.next();
+    expect(first.done).toBe(false);
+    expect(store.db.sessions.find(s => s.id === session.id)?.turn_started_at).toBeTruthy();
+    await admin.deleteScenario(draft.id);
+    const persisted = () => {
+      const db = JSON.parse(storage.getItem(STORAGE_KEY)!) as typeof store.db;
+      return { sessions: db.sessions.filter(s => s.id === session.id).length, turns: db.turns.filter(t => t.session_id === session.id).length };
+    };
+    expect(persisted()).toEqual({ sessions: 0, turns: 0 });
+    const rest: { type: string }[] = [];
+    for (let r = await stream.next(); !r.done; r = await stream.next()) rest.push(r.value);
+    expect(rest.map(e => e.type)).not.toContain('done');
+    expect(rest.at(-1)).toEqual({ type: 'error', code: 'provider_unavailable', message: 'turn expired', retryable: true });
+    expect(persisted()).toEqual({ sessions: 0, turns: 0 });
+    expect([store.db.sessions.filter(s => s.id === session.id), store.db.turns.filter(t => t.session_id === session.id)]).toEqual([[], []]);
+    expect((await admin.listAdminSessions({})).map(x => x.id)).not.toContain(session.id);
+  });
+});
+
 describeMock('A-8 audit rows for scenario.*', () => {
   it('one row after each successful write with {slug} (publish adds lang, delete adds test_session_count); failed writes leave none', async () => {
     const t = mockTarget(), { store } = t, { admin, teacher, adminId } = await env(t);
