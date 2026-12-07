@@ -1,7 +1,8 @@
 // 턴 파이프라인 (F-22~F-25): claim_turn → runTurn(MOCK_LLM=1 이면 MOCK, 0 이면 ai_settings 의 실 공급자) → SSE 이벤트 → done 에서 record_turn 한 번. 실패·끊김은 발화 미기록 + 턴 해제.
+// 종료 턴(#178)은 AI 사정으로 실패하지 않는다: 요약을 얻지 못하면 summary null 로 기록하고 경고 한 줄.
 import { compileScenario, drawingPrompt, type Templates } from '@remath/prompts';
 import * as S from '@remath/shared';
-import { AdapterError, isEndSession, mockProvider, runTurn, sessionReport, type BotCfg, type Bots, type DrawingFailure, type Provider, type Role, type Translation } from '@remath/shared/engine';
+import { AdapterError, isEndSession, mockProvider, runTurn, sessionReport, type BotCfg, type Bots, type DrawingFailure, type Provider, type Role, type SummaryFailure, type Translation } from '@remath/shared/engine';
 import type { FastifyBaseLogger } from 'fastify';
 import type { z } from 'zod';
 import { readAiRows, resolveBot, Unconfigured, type AiRow, type Live } from './bots.ts';
@@ -47,6 +48,8 @@ async function releaseTurn(o: TurnOpts, id: string, token: string): Promise<bool
 async function* nothing(): AsyncGenerator<AdminSseEvent> { yield* []; }
 /** 그림 생성 몫(#118, R1): 턴 시작(기한과 같은 시각)부터 60초, 늦어도 턴 기한 30초 전에 끊어 멘토·기록이 기한 안에 들어가게 한다. 끊긴 그림은 턴 실패가 아니다. */
 const DRAWING_BUDGET_MS = 60_000;
+/** 종료 요약 몫(#178): 턴 시작(기한과 같은 시각)부터 30초, 턴 기한이 짧으면 그 절반. 남은 시간은 record_turn 몫이다. 끊긴 요약은 요약 없는 종료다. */
+const SUMMARY_BUDGET_MS = 30_000;
 
 /**
  * 한 턴의 수명(F-22·F-24): session_ended 409 → claim_turn 실패 409 turn_in_progress → 상한 422(END SESSION 은 예외) → use(이벤트).
@@ -63,6 +66,7 @@ export async function withTurn<T>(o: TurnOpts, s: { id: string; ended_at: string
   // 그림 몫은 기한과 같은 순간에 같은 방식으로 시작한다: 벽시계 계산 없이 같은 기준점. 몫이 0 이하면 처음부터 끊긴 signal.
   const deadline = AbortSignal.timeout(o.timeoutMs), allowance = Math.min(DRAWING_BUDGET_MS, o.timeoutMs - 30_000);
   const cut = allowance > 0 ? AbortSignal.timeout(allowance) : AbortSignal.abort();
+  const sum = isEndSession(text) ? AbortSignal.timeout(Math.min(SUMMARY_BUDGET_MS, Math.floor(o.timeoutMs / 2))) : undefined;
   const signal = AbortSignal.any([deadline, ...o.signal ? [o.signal] : []]);
   const gone = () => { if (signal.aborted) throw new ApiFail('provider_unavailable', deadline.aborted ? 'turn timed out' : 'client disconnected'); };
   gone();
@@ -86,7 +90,7 @@ export async function withTurn<T>(o: TurnOpts, s: { id: string; ended_at: string
     if (c.ended_at) throw new ApiFail('session_ended', 'session has ended');
     const turn_count = c.turns.filter(t => t.speaker === 'teacher').length;
     if (!isEndSession(text) && turn_count >= o.maxTurns) throw new ApiFail('turn_limit_reached', 'turn limit reached', { turn_count, turn_limit: o.maxTurns });
-    return await use(stream({ ...o, signal, cut }, s.id, token, c, text, done));
+    return await use(stream({ ...o, signal, cut, sum }, s.id, token, c, text, done));
   } finally {
     if (!done.settled) await releaseTurn(o, s.id, token);   // 실패해도 남은 잡기는 claim_turn 이 timeout_ms 뒤 고아로 본다
   }
@@ -117,15 +121,17 @@ async function record(o: TurnOpts, id: string, token: string, args: Record<strin
   return mine.length === n && mine[0].speaker === 'teacher' && mine[0].text === text ? { ok: true, turns: mine } : { ok: false, message: 'turn failed' };
 }
 
-/** Q3: ai_settings 를 턴마다 한 번 읽어 Bots. 세 역할 중 하나라도 Unconfigured 면 턴은 기록하지 않는다. 그림 역할(#118)은 부른 쪽이 by 로 따로 푼다. */
+/** Q3: ai_settings 를 턴마다 한 번 읽어 Bots. 세 역할 중 하나라도 Unconfigured 면 턴은 기록하지 않는다. 그림 역할(#118)은 부른 쪽이 by 로 따로 푼다. 종료 턴은 여기를 쓰지 않는다(#178). */
 async function liveBots(o: TurnOpts, live: Live, pass: (p: Provider) => Provider): Promise<{ bots: Bots; by: Map<Role, AiRow> }> {
   const by = await readAiRows(o.db), bot = (role: Role) => resolveBot(by, role, live, o.log, pass);
   return { bots: { student: bot('student'), analysis: bot('analysis'), mentor: bot('mentor') }, by };
 }
 
-/** 그림 실패 로그(Q9): 고정 코드와 공급자·상태·종류만. 오류 객체·이름·공급자 메시지·발화·묘사·모델 응답은 넣지 않는다. */
-const drawingCodes = (f: DrawingFailure, cut: AbortSignal) => cut.aborted ? { code: 'timeout' } : f.reason === 'invalid_spec' ? { code: 'invalid_spec' }
-  : f.reason === 'provider' ? { provider: f.provider, code: f.code, status: f.status, kind: f.kind } : { code: 'unexpected' };
+/** 그림·종료 요약 실패 로그(Q9, #178): 고정 코드와 공급자·상태·종류만. 오류 객체·이름·공급자 메시지·발화·묘사·모델 응답·요약 글은 넣지 않는다. 몫이 끊겼으면 timeout. */
+const failureCodes = (f: DrawingFailure | SummaryFailure, cut: AbortSignal) => cut.aborted ? { code: 'timeout' }
+  : f.reason === 'provider' ? { provider: f.provider, code: f.code, status: f.status, kind: f.kind } : f.reason === 'error' ? { code: 'unexpected' } : { code: f.reason };
+/** 종료 턴에서 부르지 않는 역할, 또는 풀리지 않은 분석 역할(#178): 부르면 던진다. 엔진이 요약 호출의 오류를 요약 없음으로 받는다. */
+const unusable = (err: unknown): BotCfg => ({ provider: { id: 'mock', listModels: async () => [], complete() { throw err; } }, model: '', effort: null });
 
 /**
  * 실패 → SSE error(Q7). 기한은 오류 이름이 아니라 우리 signal 의 reason 으로 안다(어댑터 오류는 늘 AdapterError).
@@ -139,10 +145,12 @@ function failure(err: unknown, signal: AbortSignal): AdminSseEvent {
   return { type: 'error', code: 'provider_unavailable', message: 'turn failed', retryable: true };
 }
 
-async function* stream(o: TurnOpts & { signal: AbortSignal; cut: AbortSignal }, id: string, token: string, c: TurnContext, text: string, done: { settled: boolean }): AsyncGenerator<AdminSseEvent> {
-  const sc = c.scenario, history = c.turns, { signal, cut } = o;
+async function* stream(o: TurnOpts & { signal: AbortSignal; cut: AbortSignal; sum?: AbortSignal }, id: string, token: string, c: TurnContext, text: string, done: { settled: boolean }): AsyncGenerator<AdminSseEvent> {
+  const sc = c.scenario, history = c.turns, { signal, cut, sum } = o;
   const tr = (lang: Lang) => sc.scenario_translations.find(t => t.lang === lang)!;
-  const pass = (p: Provider): Provider => ({ ...p, complete: req => p.complete({ ...req, signal }) });   // F-24: 어댑터 호출마다 signal
+  // F-24: 어댑터 호출마다 signal. 종료 턴은 요약 몫(sum)도 합친다(#178). 일반 턴은 턴 signal 그대로다.
+  const callSignal = sum ? AbortSignal.any([signal, sum]) : signal;
+  const pass = (p: Provider): Provider => ({ ...p, complete: req => p.complete({ ...req, signal: callSignal }) });
   const mock = { provider: pass(mockProvider), model: 'mock', effort: null };
   // 그림은 pass 와 달리 runTurn 의 signal(몫 cut + 취소)을 덮어쓰지 않고 턴 signal 과 합친다.
   const passDraw = (p: Provider): Provider => ({ ...p, complete: req => p.complete({ ...req, signal: req.signal ? AbortSignal.any([signal, req.signal]) : signal }) });
@@ -155,8 +163,15 @@ async function* stream(o: TurnOpts & { signal: AbortSignal; cut: AbortSignal }, 
   try {
     // 그림 역할이 없거나 풀리지 않으면 그림 없이 말로만(턴은 그대로). 몫이 다 지났는지는 runTurn 이 그림을 시작할 자리에서 본다(drawing_skipped). 로그는 요청 턴에서만.
     let bots: Bots = { student: mock, analysis: mock, mentor: mock }, drawBot: BotCfg | null = null, skip: string | null = null;
+    let lost: Record<string, unknown> | null = null;   // 요약을 얻지 못한 이유(로그 전용, #178)
     if (!o.live) drawBot = description ? { provider: passDraw(mockProvider), model: 'mock', effort: null } : null;
-    else {
+    else if (sum) {
+      // 종료 턴(#178): 기준이 있을 때 분석 역할만 푼다. 풀리지 않으면(설정 읽기 실패 포함) 요약 없이 끝낸다. 다른 역할은 부르지 않는다.
+      const idle = unusable(new Error('not called on an end turn'));
+      bots = { student: idle, analysis: idle, mentor: idle };
+      if (criteria) try { bots.analysis = resolveBot(await readAiRows(o.db), 'analysis', o.live, o.log, pass); }
+      catch (err) { lost = { code: err instanceof Unconfigured ? err.code : 'unexpected' }; bots.analysis = unusable(err); }
+    } else {
       const l = await liveBots(o, o.live, pass);
       bots = l.bots;
       if (description) try { drawBot = resolveBot(l.by, 'drawing', o.live, o.log, passDraw); } catch (err) { skip = err instanceof Unconfigured ? err.code : 'unexpected'; }
@@ -172,7 +187,9 @@ async function* stream(o: TurnOpts & { signal: AbortSignal; cut: AbortSignal }, 
       // 학생 final 바로 뒤에 온다: 마지막 행이 이 턴의 학생 발화다.
       else if (ev.type === 'drawing') { pending[pending.length - 1].drawing = ev.spec; yield ev; }
       else if (ev.type === 'drawing_skipped') o.log.warn({ role: 'drawing', code: 'timeout' }, 'turn drawing skipped');
-      else if (ev.type === 'drawing_failed') o.log.warn({ role: 'drawing', ...drawingCodes(ev.failure, cut) }, 'turn drawing failed');
+      else if (ev.type === 'drawing_failed') o.log.warn({ role: 'drawing', ...failureCodes(ev.failure, cut) }, 'turn drawing failed');
+      // 바로 뒤에 done(ended) 이 온다. 몫이 끊겼는지는 지금 본다(기록 중에 지나는 것과 섞지 않는다).
+      else if (ev.type === 'summary_failed') lost ??= failureCodes(ev.failure, sum ?? cut);
       else if (ev.type === 'trigger') { add({ speaker: 'mentor', text: '', trigger: ev.trigger }); yield ev; }
       else if (ev.type === 'mentor') { if (ev.final) pending[pending.length - 1].text = ev.text; yield ev; }
       else if (ev.type === 'done') {
@@ -186,6 +203,8 @@ async function* stream(o: TurnOpts & { signal: AbortSignal; cut: AbortSignal }, 
         if (rec.ok === 'unknown') { o.log.error({ session_id: id }, 'turn outcome unknown: ending the stream without a terminal event'); return; }
         done.settled = true;   // 기록됨·울타리에 막힘·release 가 정함: 어느 쪽이든 우리 잡기는 이미 없다
         if (!rec.ok) { yield { type: 'error', code: 'provider_unavailable', message: rec.message, retryable: true }; return; }
+        // #178: 기록된 종료에 요약이 없으면(기준은 있었다) 한 줄. 끊김·울타리·결과 모름은 종료가 아니므로 남기지 않는다.
+        if (report && report.summary === null) o.log.warn({ role: 'analysis', ...lost ?? { code: 'unexpected' } }, 'session ended without summary');
         // 관리자 세션만, done 직전 1회(티켓 15)
         if (c.user.role === 'admin') yield { type: 'state', ...adminState({ mis: ev.state.mis, counts: ev.state.counts, goal_reached: ev.state.goalReached }, [...history, ...turns]) };
         // ponytail: 정상 기록이면 created_at 은 서버 시각이다(record_turn 은 boolean, DB 값과 ms 차). 맞춰 읽은 경우만 DB 값.
