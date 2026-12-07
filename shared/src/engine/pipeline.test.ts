@@ -598,3 +598,66 @@ describe('help request from the analysis flag (#156)', () => {
     for (const [lang, text] of listCases) isHelpTurn(await run(lang, text, { compiled: legacy }), lang);
   });
 });
+
+// #178: the end turn never fails for AI reasons. The one summary call is made once (no retry); if it throws, is blocked ('other'),
+// is blank, or is over SessionReport.summary's cap, the turn still ends with done(ended) and no summary, after an engine-only summary_failed.
+describe('an end turn whose summary is unusable still ends without a summary (#178)', () => {
+  type Stop = 'end' | 'length' | 'other';
+  const state: SessionState = { mis: [1, 0, 0], counts: { Eliciting: 2 }, goalReached: false, takeOverCount: 1 };
+  /** Analysis provider for the end turn: answers the report call with fixed text and stop reason, or throws `err`. Counts calls per purpose. */
+  const summarizer = (o: { parts?: string[]; stop?: Stop; err?: unknown }) => {
+    const p = { purposes: [] as string[], provider: { ...mockProvider, id: 'anthropic', async *complete(req: CompleteRequest) {
+      p.purposes.push(req.context && 'purpose' in req.context ? req.context.purpose : '?');
+      if (o.err) throw o.err;
+      for (const text of o.parts ?? []) yield { type: 'delta' as const, text };
+      yield { type: 'done' as const, model: req.model, stopReason: o.stop ?? 'end' };
+    } } as Provider };
+    return p;
+  };
+  const end = (a: ReturnType<typeof summarizer>, text = 'END SESSION') =>
+    events(runTurn({ bots: { ...bots, analysis: { ...mock, provider: a.provider } }, compiled, criteria, tr: gabriel.translations.ko, lang: 'ko', state, history: [{ speaker: 'student', text: gabriel.translations.ko.greet }], text }));
+  const rejected = new AdapterError('anthropic', 'provider_rejected', 'Your credit balance is too low sk-ant-2…', { status: 400, kind: 'invalid_request_error' });
+  const unavailable = new AdapterError('anthropic', 'provider_unavailable', 'connection error', { retryable: true, kind: 'api_error' });
+
+  it.each([
+    ['rejected (provider_rejected, not retryable)', rejected, { reason: 'provider', provider: 'anthropic', code: 'provider_rejected', status: 400, kind: 'invalid_request_error' }],
+    ['unavailable (provider_unavailable, retryable)', unavailable, { reason: 'provider', provider: 'anthropic', code: 'provider_unavailable', status: undefined, kind: 'api_error' }],
+    ['a non-adapter error', new TypeError('boom'), { reason: 'error' }],
+  ] as const)('a summary call that throws %s: called once, summary_failed then done(ended, input state) without a summary', async (_, err, failure) => {
+    const a = summarizer({ err });
+    const evs = await end(a);
+    expect(a.purposes).toEqual(['report']);
+    expect(evs).toEqual([{ type: 'summary_failed', failure }, { type: 'done', state, ended: true }]);
+    expect(pick(evs, 'done')?.summary).toBeUndefined();
+  });
+  it.each([
+    ['whitespace only', [' ', '\n\t '], 'end', 'empty'], ['empty', [], 'end', 'empty'], ['empty at the length cap', [], 'length', 'empty'],
+    ['blocked by the provider after partial text', ['세션 동안 '], 'other', 'blocked'], ['blocked with no text', [], 'other', 'blocked'],
+    ['over the 1,000-character cap', ['가'.repeat(600), '가'.repeat(401)], 'end', 'too_long'],
+  ] as [string, string[], Stop, string][])('a summary that is %s is no summary: summary_failed with its reason, then done without a summary', async (_, parts, stop, reason) => {
+    const a = summarizer({ parts, stop });
+    const evs = await end(a);
+    expect(a.purposes).toEqual(['report']);
+    expect(evs).toEqual([{ type: 'summary_failed', failure: { reason } }, { type: 'done', state, ended: true }]);
+    expect(pick(evs, 'done')?.summary).toBeUndefined();
+  });
+  it.each([
+    ['exactly 1,000 characters', ['가'.repeat(1000)], 'end', '가'.repeat(1000)],
+    ['ended at the output length cap with text', ['세션 동안 ', '발문은 주로'], 'length', '세션 동안 발문은 주로'],
+  ] as [string, string[], Stop, string][])('a summary that is %s is kept as is; no summary_failed', async (_, parts, stop, summary) => {
+    const a = summarizer({ parts, stop });
+    expect(await end(a)).toEqual([{ type: 'done', state, ended: true, summary }]);
+    expect(a.purposes).toEqual(['report']);
+  });
+  it('END SESSION without criteria: no analysis call and no summary_failed, even with a throwing analysis bot', async () => {
+    const a = summarizer({ err: rejected });
+    const evs = await events(runTurn({ bots: { ...bots, analysis: { ...mock, provider: a.provider } }, compiled, criteria: null, tr: gabriel.translations.ko, lang: 'ko', state, history: [], text: 'END SESSION' }));
+    expect(evs).toEqual([{ type: 'done', state, ended: true }]);
+    expect(a.purposes).toEqual([]);
+  });
+  it('an ordinary turn whose analysis call throws still fails the turn with that error (unchanged)', async () => {
+    const a = summarizer({ err: unavailable });
+    await expect(end(a, '어떻게 풀었는지 말해 줄래?')).rejects.toBe(unavailable);
+    expect(a.purposes).toEqual(['turn']);
+  });
+});
