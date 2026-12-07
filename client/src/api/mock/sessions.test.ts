@@ -294,7 +294,7 @@ describeMock('A-2 end without a summary (#178)', () => {
     const spy = vi.spyOn(mockProvider, 'complete').mockImplementation((req: CompleteRequest) => {
       if (req.context && 'purpose' in req.context && req.context.purpose === 'report') {
         reports.push('report');
-        return (async function* () { throw new AdapterError('anthropic', 'provider_rejected', 'Your credit balance is too low'); })();
+        return { [Symbol.asyncIterator]: () => ({ next: () => Promise.reject(new AdapterError('anthropic', 'provider_rejected', 'Your credit balance is too low')) }) };   // the first pull rejects
       }
       return complete(req);
     });
