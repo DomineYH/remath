@@ -698,7 +698,6 @@ async function slowSetup(setupMs: number, p: { providersFor: ProvidersFor }, o: 
     vi.useRealTimers();
   }
 }
-const hang = (req: CompleteRequest) => new Promise<never>((_, rej) => req.signal!.addEventListener('abort', () => rej(new AdapterError('gemini', 'provider_unavailable', 'aborted'))));
 
 describe('withTurn drawing on request, live mode (#118)', () => {
   /** 그림 역할만 draw 로 답하고 나머지는 MOCK. 그림 요청을 남긴다. */
@@ -787,6 +786,8 @@ describe('withTurn drawing on request, live mode (#118)', () => {
     doneWithoutDrawing(await run, f);
     expect(warned()).toEqual([[{ role: 'drawing', code: 'timeout' }, 'turn drawing failed']]);
   });
+
+  const hang = (req: CompleteRequest) => new Promise<never>((_, rej) => req.signal!.addEventListener('abort', () => rej(new AdapterError('gemini', 'provider_unavailable', 'aborted'))));
 
   it.each([65_000, 85_000])('S6b a context read of %i ms leaves no drawing time (cutoff = turn start + 60 s): done, claim + record only, no drawing call, one timeout warn', async setupMs => {
     lines.length = 0;

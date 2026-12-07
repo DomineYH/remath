@@ -190,7 +190,8 @@ async function* stream(o: TurnOpts & { signal: AbortSignal; cut: AbortSignal; su
       else if (ev.type === 'drawing_skipped') o.log.warn({ role: 'drawing', code: 'timeout' }, 'turn drawing skipped');
       else if (ev.type === 'drawing_failed') o.log.warn({ role: 'drawing', ...failureCodes(ev.failure, cut) }, 'turn drawing failed');
       // 바로 뒤에 done(ended) 이 온다. 몫이 끊겼는지는 지금 본다(기록 중에 지나는 것과 섞지 않는다).
-      else if (ev.type === 'summary_failed') lost ??= failureCodes(ev.failure, sum ?? cut);
+      // 불변식: summary_failed 는 종료 턴에서만 오고, 종료 턴에는 sum 이 늘 있다.
+      else if (ev.type === 'summary_failed' && sum) lost ??= failureCodes(ev.failure, sum);
       else if (ev.type === 'trigger') { add({ speaker: 'mentor', text: '', trigger: ev.trigger }); yield ev; }
       else if (ev.type === 'mentor') { if (ev.final) pending[pending.length - 1].text = ev.text; yield ev; }
       else if (ev.type === 'done') {
