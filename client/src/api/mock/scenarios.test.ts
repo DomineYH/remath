@@ -215,19 +215,54 @@ describe('#181 teacher_session_count', () => {
 });
 
 describe('A-4 delete', () => {
-  it('409 scenario_has_sessions with details.session_count; without records it is removed, also from groups', async () => {
-    const { admin } = await env();
-    const used = await admin.createScenario(SEO);
-    await admin.endSession((await admin.startSession({ scenario_id: used.id })).session.id);
-    const e = await rejects(admin.deleteScenario(used.id), 409, 'scenario_has_sessions');
-    expect(e.body.error.details).toEqual({ session_count: 1 });
-    expect((await admin.listScenarios()).map(s => s.id)).toContain(used.id);
+  it('409 scenario_has_sessions with both counts when a teacher has a record; without records it is removed, also from groups', async () => {
+    const { admin, ids } = await counted();
+    const e = await rejects(admin.deleteScenario(ids.mixed), 409, 'scenario_has_sessions');
+    expect(e.body.error.details).toEqual({ session_count: 2, teacher_session_count: 1 });
+    expect((await admin.listScenarios()).map(s => s.id)).toContain(ids.mixed);
     const fresh = await admin.createScenario(SEO);
     const g = await admin.createGroup({ name: 'A', member_ids: [], scenario_ids: [fresh.id] });
     await admin.deleteScenario(fresh.id);
     await rejects(admin.getScenario(fresh.id), 404, 'not_found');
     expect((await admin.listGroups()).find(x => x.id === g.id)!.scenarios).toEqual([]);
     await rejects(admin.deleteScenario(fresh.id), 404, 'not_found');
+  });
+});
+
+// #181: admin test chats (the admin's own practice sessions) no longer block a delete; they go with the scenario.
+describe('#181 delete a scenario that only has admin test chats', () => {
+  it('a draft with one unfinished test chat is deleted; the session leaves the history list and the admin can start a test chat elsewhere', async () => {
+    const { admin } = await env();
+    const draft = await admin.createScenario(SEO);
+    const sid = (await admin.startSession({ scenario_id: draft.id })).session.id;
+    expect((await admin.listScenarios()).find(s => s.id === draft.id)).toMatchObject({ session_count: 1, teacher_session_count: 0 });
+    expect((await admin.listAdminSessions({})).map(x => x.id)).toContain(sid);
+    await admin.deleteScenario(draft.id);
+    await rejects(admin.getScenario(draft.id), 404, 'not_found');
+    expect((await admin.listScenarios()).map(s => s.id)).not.toContain(draft.id);
+    expect((await admin.listAdminSessions({})).map(x => x.id)).not.toContain(sid);
+    const other = (await admin.listScenarios()).find(s => s.slug === 'seoyeon')!.id;
+    expect((await admin.startSession({ scenario_id: other })).session.scenario_id).toBe(other);
+  });
+  it('ended and unfinished test chats on one scenario both go', async () => {
+    const { admin } = await env();
+    const draft = await admin.createScenario(SEO);
+    await admin.endSession((await admin.startSession({ scenario_id: draft.id })).session.id);
+    await admin.startSession({ scenario_id: draft.id });
+    await admin.deleteScenario(draft.id);
+    expect((await admin.listAdminSessions({})).filter(x => x.scenario_id === draft.id)).toEqual([]);
+  });
+  it('a teacher record → 409 with both counts; the admin test chat and the teacher record both stay', async () => {
+    const { admin, ids } = await counted();
+    const before = (await admin.listAdminSessions({})).filter(x => x.scenario_id === ids.mixed);
+    expect(before).toHaveLength(2);
+    const e = await rejects(admin.deleteScenario(ids.mixed), 409, 'scenario_has_sessions');
+    expect(e.body.error.details).toEqual({ session_count: 2, teacher_session_count: 1 });
+    expect((await admin.listAdminSessions({})).filter(x => x.scenario_id === ids.mixed)).toEqual(before);
+    expect(await admin.getScenario(ids.mixed)).toMatchObject({ session_count: 2, teacher_session_count: 1 });
+    await rejects(admin.deleteScenario(ids.teacherOnly), 409, 'scenario_has_sessions');
+    await admin.deleteScenario(ids.adminOnly);
+    await rejects(admin.getScenario(ids.adminOnly), 404, 'not_found');
   });
 });
 
@@ -292,25 +327,35 @@ describeMock('A-4 stored compiled prompt, template injection', () => {
 });
 
 describeMock('A-8 audit rows for scenario.*', () => {
-  it('one row after each successful write with {slug} (publish adds lang); failed writes leave none', async () => {
-    const t = mockTarget(), { store } = t, { admin, adminId } = await env(t);
+  it('one row after each successful write with {slug} (publish adds lang, delete adds test_session_count); failed writes leave none', async () => {
+    const t = mockTarget(), { store } = t, { admin, teacher, adminId } = await env(t);
     const rows = () => store.db.audit_log.filter(r => r.action.startsWith('scenario.'));
     const s = await admin.createScenario(SEO);
     await rejects(admin.createScenario(ko({ misconceptions: [] })), 400, 'validation_failed');
     await admin.updateScenario(s.id, { ...SEO, lang: 'en' });
     await rejects(admin.publishScenario(s.id, { confirmed: ['m1'] }), 422, 'review_failed');
     await admin.publishScenario(s.id, { confirmed: [...ALL] });
-    await admin.endSession((await admin.startSession({ scenario_id: s.id })).session.id);
+    const me = await teacher.signup({ nickname: 'Haneul', password: PW });
+    await admin.createGroup({ name: 'A', member_ids: [me.id], scenario_ids: [s.id] });
+    await teacher.endSession((await teacher.startSession({ scenario_id: s.id })).session.id);
     await rejects(admin.deleteScenario(s.id), 409, 'scenario_has_sessions');
     const d = await admin.createScenario(SEO);
     await admin.deleteScenario(d.id);
+    const e = await admin.createScenario(SEO);
+    await admin.endSession((await admin.startSession({ scenario_id: e.id })).session.id);
+    await admin.startSession({ scenario_id: e.id });
+    await admin.deleteScenario(e.id);
     expect(rows().map(r => [r.action, r.target, r.meta])).toEqual([
       ['scenario.create', s.id, { slug: s.slug }],
       ['scenario.update', s.id, { slug: s.slug }],
       ['scenario.publish', s.id, { slug: s.slug, lang: 'en' }],
       ['scenario.create', d.id, { slug: d.slug }],
-      ['scenario.delete', d.id, { slug: d.slug }],
+      ['scenario.delete', d.id, { slug: d.slug, test_session_count: 0 }],
+      ['scenario.create', e.id, { slug: e.slug }],
+      ['scenario.delete', e.id, { slug: e.slug, test_session_count: 2 }],
     ]);
+    expect(store.db.sessions.filter(x => x.scenario_id === e.id)).toEqual([]);
+    expect(store.db.turns.filter(x => !store.db.sessions.some(y => y.id === x.session_id))).toEqual([]);
     for (const r of rows()) expect(S.AuditEntry.parse(r)).toMatchObject({ actor_id: adminId, created_at: T0 });
     expect(JSON.stringify(rows())).not.toContain('updated_at');
   });

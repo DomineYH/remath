@@ -1,5 +1,5 @@
 // 관리자 쓰기 라우트 (#43): 메모리 Data API 스텁으로 검수 관문·끼어들기·재설정 인수·감사를 고정한다.
-// rpc 는 0002·0004 SQL 과 같은 규칙을 await 없이 한 번에 적용한다(= 한 트랜잭션). SQL 자체는 db/migrations/*.test.ts(PGlite).
+// rpc 는 0002·0004·0010 SQL 과 같은 규칙을 await 없이 한 번에 적용한다(= 한 트랜잭션). SQL 자체는 db/migrations/*.test.ts(PGlite).
 import { readFileSync } from 'node:fs';
 import { routes, ScenarioAdmin, ScenarioInput } from '@remath/shared';
 import { describe, expect, it } from 'vitest';
@@ -11,8 +11,8 @@ import type { Db } from '../db.ts';
 // eslint-disable-next-line @typescript-eslint/no-explicit-any -- stub rows mirror untyped PostgREST JSON
 type Row = Record<string, any>;
 type Tables = Record<string, Row[]>;
-/** maxRows = PostgREST max-rows: 한 요청이 돌려주는 행의 상한. */
-interface Hooks { before?: (op: string, name: string) => Promise<void> | void; fail?: (op: string, name: string) => boolean; maxRows?: number }
+/** maxRows = PostgREST max-rows: 한 요청이 돌려주는 행의 상한. fail = 주입할 SQLSTATE(없으면 실패 없음). */
+interface Hooks { before?: (op: string, name: string) => Promise<void> | void; fail?: (op: string, name: string) => string | undefined; maxRows?: number }
 const ROOT = new URL('../../../', import.meta.url);
 const config = loadConfig({ SUPABASE_URL: 'https://example.supabase.co', SUPABASE_SERVICE_KEY: 'k', MOCK_LLM: '1' }, p => readFileSync(new URL(p, ROOT), 'utf8'));
 const NOAH = ScenarioInput.parse(JSON.parse(readFileSync(new URL('db/seed/scenarios/noah.json', ROOT), 'utf8')));
@@ -63,7 +63,8 @@ function fakeDb(t: Tables, hooks: Hooks = {}, calls: { name: string; args: Row }
     const filters: ((r: Row) => boolean)[] = [], embeds: Row = {};
     const run = async () => {
       await hooks.before?.(op, table);
-      if (hooks.fail?.(op, table)) return { data: null, error: { code: 'XX000', message: 'injected failure' } };
+      const injected = hooks.fail?.(op, table);
+      if (injected) return { data: null, error: { code: injected, message: 'injected failure' } };
       let out: Row[];
       if (op === 'insert') {
         const r: Row = { id: crypto.randomUUID(), created_at: stamp(), updated_at: stamp(), pw_updated_at: stamp(), ...values };
@@ -111,6 +112,17 @@ function fakeDb(t: Tables, hooks: Hooks = {}, calls: { name: string; args: Row }
       Object.assign(s, { status: 'published', compiled_prompt: a.p_compiled, updated_at: stamp() });
       return true;
     },
+    /** 0010: 없으면 not_found, 예비교사 세션이 있으면 blocked(아무것도 안 지움), 아니면 관리자 세션 + 시나리오(cascade). */
+    delete_scenario: ({ p_id }) => {
+      const s = t.scenarios.find(x => x.id === p_id);
+      if (!s) return { status: 'not_found' };
+      const own = t.sessions.filter(x => x.scenario_id === p_id);
+      const test = own.filter(x => t.users.find(u => u.id === x.user_id)?.role === 'admin').length, teacher = own.length - test;
+      if (teacher) return { status: 'blocked', teacher_session_count: teacher, test_session_count: test };
+      t.sessions = t.sessions.filter(x => !own.includes(x));
+      remove(t, 'scenarios', [p_id]);
+      return { status: 'deleted', slug: s.slug, test_session_count: test };
+    },
     set_group_links: a => {
       const members = [...new Set<string>(a.p_member_ids)], scs = [...new Set<string>(a.p_scenario_ids)];
       if (!members.every(id => t.users.some(u => u.id === id && u.role === 'teacher')) || !scs.every(id => t.scenarios.some(s => s.id === id))) throw { code: '22023', message: 'bad id' };
@@ -126,7 +138,8 @@ function fakeDb(t: Tables, hooks: Hooks = {}, calls: { name: string; args: Row }
   const rpc = async (name: string, args: Row) => {
     calls.push({ name, args });
     await hooks.before?.('rpc', name);
-    if (hooks.fail?.('rpc', name)) return { data: null, error: { code: 'XX000', message: 'injected failure' } };
+    const injected = hooks.fail?.('rpc', name);
+    if (injected) return { data: null, error: { code: injected, message: 'injected failure' } };
     try { return { data: RPC[name](args), error: null }; } catch (e) { return { data: null, error: e }; }
   };
   return { from, rpc } as unknown as Db;
@@ -137,15 +150,15 @@ function gate() {
   const arrived = new Promise<void>(r => { arrive = r; }), opened = new Promise<void>(r => { release = r; });
   return { arrived, release, wait: () => { arrive(); return opened; } };
 }
-/** arm(op, name) 다음 그 연산 하나가 gate 에서 기다린다. fail 은 주입 실패. */
+/** arm(op, name) 다음 그 연산 하나가 gate 에서 기다린다. failing 은 주입 실패(XX000), codes 는 그 SQLSTATE 로 실패. */
 function pausable() {
   let armed: { op: string; name: string; g: ReturnType<typeof gate> } | null = null;
-  const failing = new Set<string>();
+  const failing = new Set<string>(), codes = new Map<string, string>();
   const hooks: Hooks = {
     before: (op, name) => { if (armed?.op === op && armed.name === name) { const g = armed.g; armed = null; return g.wait(); } },
-    fail: (op, name) => failing.has(`${op} ${name}`),
+    fail: (op, name) => codes.get(`${op} ${name}`) ?? (failing.has(`${op} ${name}`) ? 'XX000' : undefined),
   };
-  return { hooks, failing, arm: (op: string, name: string) => { const g = gate(); armed = { op, name, g }; return g; } };
+  return { hooks, failing, codes, arm: (op: string, name: string) => { const g = gate(); armed = { op, name, g }; return g; } };
 }
 
 const ADMIN = crypto.randomUUID(), T1 = crypto.randomUUID(), T2 = crypto.randomUUID();
@@ -336,15 +349,92 @@ describe('scenarios', () => {
     expect((await s.req('POST', `/api/admin/scenarios/${id}/publish`, { confirmed: ALL })).json()).toMatchObject({ session_count: 2, teacher_session_count: 1 });
   });
 
-  it('delete with sessions is 409 with the count and keeps the scenario, no audit', async () => {
+  it('delete with teacher sessions is 409 with both counts and keeps the scenario, no audit', async () => {
     const s = await setup();
     const id = await s.createScenario();
     s.t.sessions.push({ id: crypto.randomUUID(), user_id: T1, scenario_id: id }, { id: crypto.randomUUID(), user_id: T2, scenario_id: id });
     const r = await s.req('DELETE', `/api/admin/scenarios/${id}`);
     expect(r.statusCode).toBe(409);
-    expect(r.json().error).toMatchObject({ code: 'scenario_has_sessions', details: { session_count: 2 } });
+    expect(r.json().error).toMatchObject({ code: 'scenario_has_sessions' });
+    expect(r.json().error.details).toEqual({ session_count: 2, teacher_session_count: 2 });
     expect(s.t.scenarios).toHaveLength(1);
     expect(s.actions()).toEqual(['scenario.create']);
+  });
+});
+
+// #181: DELETE /api/admin/scenarios/:id is one delete_scenario rpc (0010). The route maps its status; the SQL decides.
+describe('scenario delete through delete_scenario (#181)', () => {
+  async function withSessions(...owners: string[]) {
+    const s = await setup();
+    const id = await s.createScenario();
+    const g = await s.req('POST', '/api/admin/groups', { name: 'A', member_ids: [], scenario_ids: [id] });
+    for (const user_id of owners) s.t.sessions.push({ id: crypto.randomUUID(), user_id, scenario_id: id });
+    s.calls.length = 0;
+    return { ...s, id, slug: s.t.scenarios[0].slug as string, gid: g.json().id as string, before: structuredClone(s.t) };
+  }
+
+  it('admin test sessions only → 204: one rpc, the scenario, its sessions, translations and group link are gone; audit meta {slug, test_session_count}', async () => {
+    const s = await withSessions(ADMIN, ADMIN);
+    const r = await s.req('DELETE', `/api/admin/scenarios/${s.id}`);
+    expect(r.statusCode).toBe(204);
+    expect(s.calls).toEqual([{ name: 'delete_scenario', args: { p_id: s.id } }]);
+    expect([s.t.scenarios, s.t.sessions, s.t.scenario_translations, s.t.group_scenarios]).toEqual([[], [], [], []]);
+    expect(s.t.groups.map(g => g.id)).toEqual([s.gid]);
+    expect(s.t.audit_log.at(-1)).toEqual(expect.objectContaining({ actor_id: ADMIN, action: 'scenario.delete', target: s.id, meta: { slug: s.slug, test_session_count: 2 } }));
+  });
+
+  it('no sessions → 204 with test_session_count 0', async () => {
+    const s = await withSessions();
+    expect((await s.req('DELETE', `/api/admin/scenarios/${s.id}`)).statusCode).toBe(204);
+    expect(s.t.audit_log.at(-1)).toMatchObject({ action: 'scenario.delete', meta: { slug: s.slug, test_session_count: 0 } });
+  });
+
+  it('a teacher session → 409 scenario_has_sessions with session_count and teacher_session_count; nothing changes, no audit', async () => {
+    const s = await withSessions(ADMIN, T1);
+    const r = await s.req('DELETE', `/api/admin/scenarios/${s.id}`);
+    expect(r.statusCode).toBe(409);
+    expect(r.json().error.code).toBe('scenario_has_sessions');
+    expect(r.json().error.details).toEqual({ session_count: 2, teacher_session_count: 1 });
+    expect(s.t).toEqual(s.before);
+  });
+
+  for (const code of ['23001', '23503']) {
+    it(`the rpc fails with ${code} (a session slipped in) → 409 with both counts read again after the rollback, no audit`, async () => {
+      const s = await withSessions(ADMIN, T1);
+      s.p.codes.set('rpc delete_scenario', code);
+      const r = await s.req('DELETE', `/api/admin/scenarios/${s.id}`);
+      expect(r.statusCode).toBe(409);
+      expect(r.json().error.code).toBe('scenario_has_sessions');
+      expect(r.json().error.details).toEqual({ session_count: 2, teacher_session_count: 1 });
+      expect(s.t).toEqual(s.before);
+    });
+  }
+
+  it('the rpc fails with 23001 and the scenario is gone by the re-read → still 409, with zero counts (not 404)', async () => {
+    const s = await withSessions();
+    s.p.codes.set('rpc delete_scenario', '23001');
+    s.t.scenarios = [];
+    const r = await s.req('DELETE', `/api/admin/scenarios/${s.id}`);
+    expect(r.statusCode).toBe(409);
+    expect(r.json().error.details).toEqual({ session_count: 0, teacher_session_count: 0 });
+  });
+
+  it('any other rpc error is 500 and is not audited', async () => {
+    const s = await withSessions(ADMIN);
+    s.p.failing.add('rpc delete_scenario');
+    expect((await s.req('DELETE', `/api/admin/scenarios/${s.id}`)).statusCode).toBe(500);
+    expect(s.t).toEqual(s.before);
+  });
+
+  it('an unknown id → 404 (the rpc says not_found); a non-uuid id → 404 without calling it', async () => {
+    const s = await withSessions();
+    const r = await s.req('DELETE', `/api/admin/scenarios/${crypto.randomUUID()}`);
+    expect([r.statusCode, r.json().error.code]).toEqual([404, 'not_found']);
+    expect(s.calls.map(c => c.name)).toEqual(['delete_scenario']);
+    s.calls.length = 0;
+    expect((await s.req('DELETE', '/api/admin/scenarios/not-a-uuid')).statusCode).toBe(404);
+    expect(s.calls).toEqual([]);
+    expect(s.t).toEqual(s.before);
   });
 });
 
