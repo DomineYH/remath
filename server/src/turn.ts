@@ -96,7 +96,8 @@ export async function withTurn<T>(o: TurnOpts, s: { id: string; ended_at: string
   }
 }
 
-type Recorded = { ok: true; turns?: z.infer<typeof S.Turn>[]; report?: z.infer<typeof S.SessionReport> | null } | { ok: false; message: string } | { ok: 'unknown' };
+/** 맞춰 읽은 종료는 저장된 report 와 ended_at(#178 R1-01: 누가 기록했는지 가린다)을 담는다. */
+type Recorded = { ok: true; turns?: z.infer<typeof S.Turn>[]; report?: z.infer<typeof S.SessionReport> | null; ended_at?: string } | { ok: false; message: string } | { ok: 'unknown' };
 
 /**
  * record_turn 한 번(DB 가 기한도 본다, 0005). 오류(결과 모름)면 먼저 release_turn(token) 으로 울타리를 친다 — 같은 행 잠금이라 진행 중인 record_turn 과 줄을 선다:
@@ -116,7 +117,7 @@ async function record(o: TurnOpts, id: string, token: string, args: Record<strin
   const c = await settle<{ ended_at: string | null; report: z.infer<typeof S.SessionReport> | null; turns: z.infer<typeof S.Turn>[] }>(
     o.db.from('sessions').select('ended_at, report, turns(seq, speaker, text, leverage, object, trigger, drawing, created_at)').eq('id', id).order('seq', { referencedTable: 'turns' }).single());
   if (c.error || !c.data) { o.log.error({ err: c.error }, 'turn outcome read failed'); return { ok: 'unknown' }; }
-  if (ended) return c.data.ended_at ? { ok: true, report: c.data.report } : { ok: false, message: 'turn failed' };
+  if (ended) return c.data.ended_at ? { ok: true, report: c.data.report, ended_at: c.data.ended_at } : { ok: false, message: 'turn failed' };
   const mine = c.data.turns.filter(t => t.seq >= seq0 && t.seq < seq0 + n);
   return mine.length === n && mine[0].speaker === 'teacher' && mine[0].text === text ? { ok: true, turns: mine } : { ok: false, message: 'turn failed' };
 }
@@ -203,12 +204,14 @@ async function* stream(o: TurnOpts & { signal: AbortSignal; cut: AbortSignal; su
         if (rec.ok === 'unknown') { o.log.error({ session_id: id }, 'turn outcome unknown: ending the stream without a terminal event'); return; }
         done.settled = true;   // 기록됨·울타리에 막힘·release 가 정함: 어느 쪽이든 우리 잡기는 이미 없다
         if (!rec.ok) { yield { type: 'error', code: 'provider_unavailable', message: rec.message, retryable: true }; return; }
-        // #178: 기록된 종료에 요약이 없으면(기준은 있었다) 한 줄. 끊김·울타리·결과 모름은 종료가 아니므로 남기지 않는다.
-        if (report && report.summary === null) o.log.warn({ role: 'analysis', ...lost ?? { code: 'unexpected' } }, 'session ended without summary');
+        // #178: 돌려주는(맞춰 읽었으면 저장된) 리포트에 요약이 없으면(기준은 있었다) 한 줄. 끊김·울타리·결과 모름은 종료가 아니므로 남기지 않는다.
+        // R1-01: 맞춰 읽은 종료가 다른 요청의 것이면(저장된 ended_at ≠ 우리가 보낸 값) 그 요청이 남긴다. 우리 코드는 우리가 기록했을 때만.
+        const stored = rec.report !== undefined ? rec.report : report, ours = rec.ended_at === undefined || Date.parse(rec.ended_at) === Date.parse(at);
+        if (stored && stored.summary === null && ours) o.log.warn({ role: 'analysis', ...lost ?? { code: 'unexpected' } }, 'session ended without summary');
         // 관리자 세션만, done 직전 1회(티켓 15)
         if (c.user.role === 'admin') yield { type: 'state', ...adminState({ mis: ev.state.mis, counts: ev.state.counts, goal_reached: ev.state.goalReached }, [...history, ...turns]) };
         // ponytail: 정상 기록이면 created_at 은 서버 시각이다(record_turn 은 boolean, DB 값과 ms 차). 맞춰 읽은 경우만 DB 값.
-        yield ev.ended ? { type: 'done', ended: true, report: rec.report !== undefined ? rec.report : report }
+        yield ev.ended ? { type: 'done', ended: true, report: stored }
           : { type: 'done', ended: false, turns: rec.turns ?? turns.map(t => ({ ...t, created_at: at })) };
       }
     }
