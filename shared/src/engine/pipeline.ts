@@ -2,7 +2,8 @@
 // 이벤트 이름은 C7 의 SSE 이벤트와 같다(classification·student·mentor·trigger·done). 실제 SSE 직렬화·DB 기록은 여기 없다.
 import { AdapterError, collect, type Criteria, type Effort, type Lang, type Message, type Provider, type StreamEvent } from './adapter.ts';
 import { declaresHelpRequest, parseClassification, parseHelpRequest, parseShowDrawing, type Classification } from './classification.ts';
-import { generateDrawing, type DrawingFailure } from './drawing.ts';
+import { callFailure, generateDrawing, type CallFailure, type DrawingFailure } from './drawing.ts';
+import { SessionReport } from '../api/schemas.ts';
 import type { DrawingSpec } from '../drawing/spec.ts';
 import { TRIGGER, type Trigger } from '../leverage.ts';
 import { HELP_LINE, isEndSession, judgeTurn, reportInput, runtimeBlock, type SessionState, type StudentLines } from './engine.ts';
@@ -16,6 +17,9 @@ export interface Bots { student: BotCfg; analysis: BotCfg; mentor: BotCfg }
 /** #118 그림 역할: 설정되지 않았으면 부른 쪽이 null 로 넘긴다(그림 없이 말로만). signal = 그림 몫: 시작할 때 이미 끊겼으면 그림 입력이 없는 것과 같다. */
 export interface DrawingInput { bot: BotCfg; system: string; description: string; slug: string | null; signal?: AbortSignal }
 
+/** #178 종료 턴에 요약을 얻지 못한 이유. 로그에 넣어도 되는 값만(drawing.ts 와 같은 규칙): 요약 글·공급자 메시지는 싣지 않는다. */
+export type SummaryFailure = { reason: 'blocked' | 'empty' | 'too_long' } | CallFailure;
+
 export type TurnEvent =
   | { type: 'classification'; cls: Classification | null; showDrawing: boolean }
   | { type: 'student'; text: string; final: boolean }
@@ -24,6 +28,8 @@ export type TurnEvent =
   | { type: 'drawing_failed'; failure: DrawingFailure }
   // 엔진 전용: 요청 턴인데 그림을 시작할 때 몫(DrawingInput.signal)이 이미 끊겨 그림을 만들지 않았다.
   | { type: 'drawing_skipped' }
+  // 엔진 전용(#178): 종료 턴의 요약을 쓸 수 없어 요약 없이 끝낸다. 바로 뒤에 done(ended) 이 온다. 로그는 부른 쪽이 남긴다.
+  | { type: 'summary_failed'; failure: SummaryFailure }
   | { type: 'trigger'; trigger: Trigger }
   | { type: 'mentor'; text: string; final: boolean }
   | { type: 'done'; state: SessionState; ended: boolean; summary?: string };
@@ -81,11 +87,19 @@ export async function* runTurn(p: { bots: Bots; compiled: Compiled; criteria: Cr
   }
   const j = judgeTurn(text, lang, cls, tr, p.state, helpRequest);   // 도움 요청 = 닫힌 목록 또는 helpRequest(#156)
   if (j.kind === 'end') {
-    let summary: string | undefined;
+    // #178(#14 결정): 종료는 AI 사정으로 실패하지 않는다. 요약 호출은 한 번(재시도 없음). 던지거나, 막혔거나('other'), 공백뿐이거나,
+    // SessionReport.summary 의 상한을 넘으면 요약 없음: summary_failed 뒤 done. try 는 호출과 판정만 감싼다(done 은 하나).
+    let summary: string | undefined, failure: SummaryFailure | null = null;
     if (criteria && compiled.analysis) {
       const report = reportInput(criteria.leverage.map(r => r.name), p.state.counts, p.state.goalReached);
-      summary = (await collect(bots.analysis.provider.complete({ system: compiled.analysis, messages: [{ role: 'user', content: `[REPORT]\n${JSON.stringify(report)}` }], ...call(bots.analysis), context: { role: 'analysis', lang, purpose: 'report', report } }))).text;
+      try {
+        const out = await collect(bots.analysis.provider.complete({ system: compiled.analysis, messages: [{ role: 'user', content: `[REPORT]\n${JSON.stringify(report)}` }], ...call(bots.analysis), context: { role: 'analysis', lang, purpose: 'report', report } }));
+        failure = out.done.stopReason === 'other' ? { reason: 'blocked' } : !out.text.trim() ? { reason: 'empty' }
+          : !SessionReport.shape.summary.safeParse(out.text).success ? { reason: 'too_long' } : null;
+        if (!failure) summary = out.text;
+      } catch (err) { failure = callFailure(err); }
     }
+    if (failure) yield { type: 'summary_failed', failure };
     yield { type: 'done', state: p.state, ended: true, summary }; return;
   }
   yield { type: 'classification', cls, showDrawing: j.kind !== 'help' && showDrawing };   // 도움 요청 턴에는 그림이 없다
