@@ -1193,6 +1193,50 @@ describe('withTurn END SESSION without a summary (#178)', () => {
         vi.useRealTimers();
       }
     });
+    // PR #195 re-review R2-01: ended_at comes from each app instance's clock while claim expiry is the DB's, so an attempt that
+    // submits just before its deadline and the replacement that took its expired claim can submit the same millisecond.
+    // Ownership must follow the attempt (its claim token), not the timestamp.
+    it('(d) two attempts with distinct claim tokens submit the same ended_at millisecond: exactly one warning, with the committing attempt\'s code', async () => {
+      vi.useFakeTimers();
+      const timeout = vi.spyOn(AbortSignal, 'timeout').mockImplementation(ms => {
+        const ac = new AbortController();
+        setTimeout(() => ac.abort(new DOMException('timer', 'TimeoutError')), ms);
+        return ac.signal;
+      });
+      const t0 = Date.now(), T = opts(fakeDb().db).timeoutMs, settings = gate(), held = gate();
+      let reads = 0;
+      const submissions: { p_token: string; p_ended_at: string }[] = [], warns: unknown[][] = [];
+      const f = fakeDb({ ai: AI, before: async (label, detail) => {
+        if (label === 'select ai_settings' && ++reads === 1) await settings.wait();
+        if (label !== 'record_turn') return;
+        submissions.push(detail as (typeof submissions)[number]);
+        if (submissions.length === 1) { await held.wait(); throw new Error('record RPC response failed before a commit'); }
+      } });
+      const log = { warn: (...a: unknown[]) => warns.push(a), error: () => {} } as never;
+      const end = (err: AdapterError, skew: number) => withTurn({ ...live(f.db, fakeProviders(async () => { throw err; })), log, now: () => new Date(Date.now() + skew) },
+        session, 'END SESSION', collect) as Promise<AdminSseEvent[]>;
+      try {
+        const first = end(failed('provider_rejected'), 0);
+        await settings.arrived;
+        await vi.advanceTimersByTimeAsync(T - 1);   // the first submits its record at deadline − 1 ms
+        settings.release();
+        await held.arrived;
+        await vi.advanceTimersByTimeAsync(2);       // its claim has expired in the DB's eyes
+        const second = await end(failed('provider_unavailable'), -2);   // a clock 2 ms behind: the same ended_at
+        held.release();
+        expect(await first).toEqual(second);
+        expect(submissions).toHaveLength(2);
+        expect(submissions[0].p_token).not.toBe(submissions[1].p_token);
+        expect(submissions[0].p_ended_at).toBe(submissions[1].p_ended_at);
+        expect(f.row.ended_at).toBe(new Date(t0 + T - 1).toISOString());
+        expect(codes(warns)).toEqual(['provider_unavailable']);
+      } finally {
+        settings.release();
+        held.release();
+        timeout.mockRestore();
+        vi.useRealTimers();
+      }
+    });
   });
 
   it('a normal (non-end) live turn gives every provider call the one turn signal object, unwrapped, as before', async () => {
