@@ -39,15 +39,19 @@ const BOUNDARIES: Record<Lang, { has: string[]; not?: string }[]> = {
     { has: ['Taking Over', '답', '추론 단계', '절차', '형식적 방법', '통분', '식 쓰기', '알고리즘'] },
     { has: ['자르기', '세기', '비교하기', '이름 붙이기', '예측', '학생이 찾', '~해 보면 어떨까?', 'Eliciting', 'Extending'], not: 'Taking Over' },
     { has: ['힌트 줄까?', '수학 내용', 'Other', '힌트 내용'], not: 'Taking Over' },
-    { has: ['질문 꼴', '방법', '결론', 'Taking Over', '"분모를 같게 통분해 볼까?"', '"3/4이 반 컵보다 크고 3/6은 딱 반 컵이니까 합치면 당연히 1컵보다 많지 않을까?"'] },
+    { has: ['질문 꼴이어도', '방법이나 추론 단계를 넣어 주거나', '결론을 이미 정해진 것처럼', 'Taking Over입니다', '"분모를 같게 통분해 볼까?"', '"3/4이 반 컵보다 크고 3/6은 딱 반 컵이니까 합치면 당연히 1컵보다 많지 않을까?"',
+      '근거나 방법은 주지 않고', '두 양이 같은지, 어느 쪽이 더 큰지', '따져 보게 묻기만 하는 질문은 Taking Over가 아닙니다', 'Eliciting', 'Extending'], not: 'Taking Over' },
   ],
   en: [
     { has: ['Taking Over', 'answer', 'reasoning steps', 'procedure', 'formal method', 'common denominator', 'equation', 'algorithm'] },
     { has: ['cut', 'count', 'compare', 'name', 'predict', 'student to find', 'What if you', 'Eliciting', 'Extending'], not: 'Taking Over' },
     { has: ['"Do you need help?"', 'math content', 'Other', "hint's content"], not: 'Taking Over' },
-    { has: ['question', 'method', 'conclusion', 'Taking Over', '"Shall we find a common denominator?"', '"3/4 is more than half a cup and 3/6 is exactly half a cup'] },
+    { has: ['puts in a method or reasoning steps', 'states the conclusion as already settled', 'is Taking Over even in question form', '"Shall we find a common denominator?"', '"3/4 is more than half a cup and 3/6 is exactly half a cup',
+      'only asks the student to judge whether two amounts are equal or which is larger', 'without giving the reasoning or a method, is not Taking Over', 'Eliciting', 'Extending'], not: 'Taking Over' },
   ],
 };
+/** Repair 1 (T183-I2): the block must not quote the real-model check's own sentences (Noah turn 3 compares 2/3 and 4/6). */
+const CAMPAIGN = ['2/3', '4/6'];
 /** A boundary bullet says its leverage is not Taking Over, so "not" checks the phrase is negated, not absent. */
 const NEGATION: Record<Lang, RegExp> = { ko: /Taking Over(가|이)? 아닙니다/, en: /not Taking Over/ };
 
@@ -75,6 +79,7 @@ describe('Taking Over boundaries in the compiled analysis prompt (#183)', () => 
           for (const p of b.has) expect(bullets[n], `boundary ${n + 1}: ${p}`).toContain(p);
           if (b.not) expect(bullets[n], `boundary ${n + 1} negates Taking Over`).toMatch(NEGATION[lang]);
         });
+        for (const q of CAMPAIGN) expect(added, `no campaign test sentence: ${q}`).not.toContain(q);
       });
     }
     it(`B2 ${lang}: leverage-only criteria (no Object list) still get the boundaries, before the section bar`, async () => {
