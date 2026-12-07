@@ -76,8 +76,8 @@ export type TurnDirective = { kind: 'hesitation' | 'correction' | 'aha' | 'confu
 export interface ClassificationRow { name: string; desc?: string; ex?: string }
 export interface Criteria { leverage: ClassificationRow[]; object: ClassificationRow[] }
 
-/** 서버가 계산한 종료 리포트 중 분석 챗봇 입력에 들어가는 부분(티켓 14 추천안: JSON 문자열 한 덩어리). */
-export interface ReportInput { names: string[]; counts: Record<string, number>; verdict: 'dist' | 'none' | 'clean' | 'heavy' | 'mixed'; reached: boolean }
+/** 서버가 계산한 종료 리포트 중 분석 챗봇 입력에 들어가는 부분(티켓 14 추천안: JSON 문자열 한 덩어리). 도달 여부는 넣지 않는다(#186): 요약은 도달점·도달 여부를 말하지 않는다. */
+export interface ReportInput { names: string[]; counts: Record<string, number>; verdict: 'dist' | 'none' | 'clean' | 'heavy' | 'mixed' }
 
 export type MockContext =
   | { role: 'student'; lang: Lang; teacherText: string; leverage: string | null; directive: TurnDirective | null; goalReached: boolean; lines: { greet: string; chars: string; elicit: string[]; name: string } }

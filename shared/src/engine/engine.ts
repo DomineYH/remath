@@ -155,11 +155,11 @@ export function judgeTurn(text: string, lang: Lang, cls: Classification | null, 
 export const tally = (c: Record<string, number>) => ({ good: (c[LEVERAGE.eliciting] ?? 0) + (c[LEVERAGE.extending] ?? 0), bad: c[LEVERAGE.takingOver] ?? 0 });
 
 /** 세션 종료 판정(목업 engineEnd). 리포트 전체 스키마는 티켓 14. 여기서는 분석 챗봇 입력에 필요한 부분만. */
-export function reportInput(names: string[], counts: Record<string, number>, reached: boolean): ReportInput {
+export function reportInput(names: string[], counts: Record<string, number>): ReportInput {
   const { good, bad } = tally(counts);
   const std = names.some(n => (Object.values(LEVERAGE) as string[]).includes(n));
   const verdict = !std ? 'dist' : good === 0 && bad === 0 ? 'none' : bad === 0 ? 'clean' : bad > good ? 'heavy' : 'mixed';
-  return { names, counts, verdict, reached };
+  return { names, counts, verdict };
 }
 
 const RUNTIME = {
@@ -194,6 +194,6 @@ export function runtimeBlock(state: SessionState, directive: TurnDirective | nul
 export function sessionReport(leverage: ClassificationRow[], turns: { seq: number; speaker: string; text: string; leverage: string | null }[], reached: boolean, summary: string | null): z.infer<typeof SessionReportSchema> | null {
   if (!leverage.length) return null;
   const rows = leverage.map(r => { const ts = turns.filter(t => t.speaker === 'teacher' && t.leverage === r.name).map(t => ({ seq: t.seq, text: t.text })); return { name: r.name, desc: r.desc ?? '', count: ts.length, turns: ts }; });
-  const { verdict } = reportInput(rows.map(r => r.name), Object.fromEntries(rows.map(r => [r.name, r.count])), reached);
+  const { verdict } = reportInput(rows.map(r => r.name), Object.fromEntries(rows.map(r => [r.name, r.count])));
   return { total: rows.reduce((n, r) => n + r.count, 0), reached, verdict, rows, summary };
 }

@@ -32,6 +32,13 @@ const BASE = {
 } as Record<string, string | null>;
 const BASE_NO_TAKING_OVER = { ko: 'e6773aedd6f2c4a8c2b568887b313dd993d1655d771c6898242c628c38ac21e0', en: '62cb5714693535f7fdfb6c26454dc0e5629e21cbaa63e4fe6e4c80c1cdf6e996' };
 const BASE_LEVERAGE_ONLY = { ko: '842ce7ec076842934c6e2c2e75bd490421b066d395ca4ed4a4bb9deaa9fb789a', en: 'bb629207e97dc85b0271f282cca1ff44b6e20d15e590b8ff683a0fc9eb97870e' };
+/** #186 changed the summary section after these hashes were captured (pinned in 186.test.ts). Its two edits are undone before hashing,
+ *  so the hashes still show that #183 changed nothing else. */
+const EDITS_186: Record<Lang, [now: string, base: string][]> = {
+  ko: [['레버리지별 카운트와 판정이 들어 있습니다.', '레버리지별 카운트, 판정, 도달 여부가 들어 있습니다.'], ['\n도달점이나 학생이 도달점에 닿았는지는 언급하지 마십시오.', '']],
+  en: [['the per-leverage counts and the verdict, both computed by the server.', 'the per-leverage counts, the verdict, and whether the goal was reached, all computed by the server.'], ['\nDo not mention the goal or whether the student reached it.', '']],
+};
+const before186 = (a: string, lang: Lang) => EDITS_186[lang].reduce((t, [now, base]) => { expect(t).toContain(now); return t.replace(now, base); }, a);
 
 // The brief's four boundaries, one bullet each. Boundaries 1–3 take their phrases from the brief's "Desired behavior"; boundary 4 takes
 // them from the brief plus the narrowing decided after the real-model check (work order T183-I2); boundary 2's last sentence is the
@@ -80,7 +87,7 @@ describe('Taking Over boundaries in the compiled analysis prompt (#183)', () => 
       it(`B1 ${lang} ${slug}: the four boundaries follow the leverage list, and nothing else in the analysis prompt changed`, async () => {
         const a = analysisOf(s, lang)!;
         const { added, rest } = split(a, s);
-        expect(await sha(rest)).toBe(BASE[`${slug}.${lang}`]);
+        expect(await sha(before186(rest, lang))).toBe(BASE[`${slug}.${lang}`]);
         const bullets = added.split('\n').filter(l => l.startsWith('- '));
         expect(bullets).toHaveLength(4);
         BOUNDARIES[lang].forEach((b, n) => {
@@ -93,14 +100,14 @@ describe('Taking Over boundaries in the compiled analysis prompt (#183)', () => 
     it(`B2 ${lang}: leverage-only criteria (no Object list) still get the boundaries, before the section bar`, async () => {
       const s = { ...gabriel, classification: { ...gabriel.classification, object: [] } };
       const { added, rest } = split(analysisOf(s, lang)!, s);
-      expect(await sha(rest)).toBe(BASE_LEVERAGE_ONLY[lang]);
+      expect(await sha(before186(rest, lang))).toBe(BASE_LEVERAGE_ONLY[lang]);
       expect(added.split('\n').filter(l => l.startsWith('- '))).toHaveLength(4);
     });
     it(`B3 ${lang}: leverage without a row named exactly "Taking Over" gets no rule naming it; the prompt is the base prompt`, async () => {
       const s = { ...gabriel, classification: { ...gabriel.classification, leverage: gabriel.classification.leverage.filter(r => r.name !== 'Taking Over') } };
       const a = analysisOf(s, lang)!;
       expect(a).not.toContain('Taking Over');
-      expect(await sha(a)).toBe(BASE_NO_TAKING_OVER[lang]);
+      expect(await sha(before186(a, lang))).toBe(BASE_NO_TAKING_OVER[lang]);
     });
     it(`B3b ${lang}: a row whose name only resembles "Taking Over" (other case, trailing space, a Korean name) gets no boundary block`, () => {
       for (const name of ['Taking over', 'Taking Over ', '주도권 빼앗기']) {
