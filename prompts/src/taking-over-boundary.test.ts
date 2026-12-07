@@ -31,9 +31,9 @@ const BASE = {
 const BASE_NO_TAKING_OVER = { ko: 'e6773aedd6f2c4a8c2b568887b313dd993d1655d771c6898242c628c38ac21e0', en: '62cb5714693535f7fdfb6c26454dc0e5629e21cbaa63e4fe6e4c80c1cdf6e996' };
 const BASE_LEVERAGE_ONLY = { ko: '842ce7ec076842934c6e2c2e75bd490421b066d395ca4ed4a4bb9deaa9fb789a', en: 'bb629207e97dc85b0271f282cca1ff44b6e20d15e590b8ff683a0fc9eb97870e' };
 
-// The brief's four boundaries, one bullet each. Every phrase below comes from the brief's "Desired behavior"; the English phrases for
-// boundaries 1 and 4 and the second example of boundary 3 are translations of the brief's Korean (the brief names only the English
-// "What if you…?" and "Do you need help?").
+// The brief's four boundaries, one bullet each. Boundaries 1–3 take their phrases from the brief's "Desired behavior"; boundary 4 takes
+// them from the brief plus the narrowing decided after the real-model check (work order T183-I2). The brief is in Korean and names only
+// two English phrases, "What if you…?" and "Do you need help?"; every other English phrase in BOUNDARIES.en is a translation of its Korean.
 const BOUNDARIES: Record<Lang, { has: string[]; not?: string }[]> = {
   ko: [
     { has: ['Taking Over', '답', '추론 단계', '절차', '형식적 방법', '통분', '식 쓰기', '알고리즘'] },
@@ -93,6 +93,15 @@ describe('Taking Over boundaries in the compiled analysis prompt (#183)', () => 
       const a = analysisOf(s, lang)!;
       expect(a).not.toContain('Taking Over');
       expect(await sha(a)).toBe(BASE_NO_TAKING_OVER[lang]);
+    });
+    it(`B3b ${lang}: a row whose name only resembles "Taking Over" (other case, trailing space, a Korean name) gets no boundary block`, () => {
+      for (const name of ['Taking over', 'Taking Over ', '주도권 빼앗기']) {
+        const leverage = gabriel.classification.leverage.map(r => r.name === 'Taking Over' ? { ...r, name } : r);
+        const s = { ...gabriel, classification: { ...gabriel.classification, leverage } };
+        const a = analysisOf(s, lang)!;
+        expect(split(a, s).added, name).toBe('');
+        expect(a, name).not.toMatch(/Taking Over (경계|boundaries):/);
+      }
     });
     it(`B4 ${lang}: no criteria, still no analysis prompt`, () => {
       expect(analysisOf(hajun, lang)).toBeNull();
