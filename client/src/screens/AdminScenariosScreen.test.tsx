@@ -215,3 +215,100 @@ describe('AdminScenariosScreen delete (#180)', () => {
     expect(screen.getAllByRole('article')).toHaveLength(2);
   });
 });
+
+// T180-R1: native Escape fires `cancel`, closes the <dialog> at once and delivers `close` later; the reused <dialog> can get a
+// `close` queued by an earlier opening; and list refreshes may resolve out of order.
+describe('AdminScenariosScreen delete: native dialog events and refresh order (T180-R1)', () => {
+  /** Opens `name`'s confirm and confirms with a pending delete; returns the dialog and the request's settlers. */
+  function startDelete(name: string) {
+    let resolve!: () => void, reject!: (error: unknown) => void;
+    api.deleteScenario.mockReturnValueOnce(new Promise<void>((yes, no) => { resolve = yes; reject = no; }));
+    fireEvent.click(within(card(name)).getByRole('button', { name: 'Delete' }));
+    const dialog = openDialog(`Delete scenario ${name}`) as HTMLDialogElement;
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Delete' }));
+    return { dialog, resolve, reject };
+  }
+  /** Native Escape: `cancel` (cancelable); the browser closes the dialog unless it was prevented; `close` comes later. */
+  function escape(dialog: HTMLDialogElement) {
+    if (fireEvent(dialog, new Event('cancel', { cancelable: true }))) dialog.open = false;
+  }
+  const openTitle = () => document.querySelector('dialog[open] h3')?.textContent ?? '';
+
+  for (const result of ['success', '409', '404', 'other'] as const) {
+    it(`Escape, then a ${result} before the native close event: nothing shows, and only a success reloads the list`, async () => {
+      await mount([mina, noah]);
+      const { dialog, resolve, reject } = startDelete('Mina');
+      escape(dialog);
+      expect(openTitle()).toBe('');
+      if (result === 'success') { api.listScenarios.mockResolvedValue([noah]); await act(async () => resolve()); }
+      else await act(async () => reject(result === '409' ? apiError(409, 'scenario_has_sessions', { session_count: 2 }) : result === '404' ? apiError(404, 'not_found') : new Error('network')));
+      expect(openTitle()).toBe('');
+      expect(dialog.querySelector('[role="alert"]')).toBeNull();
+      fireEvent(dialog, new Event('close'));
+      expect(openTitle()).toBe('');
+      expect(screen.getByRole('status', { hidden: true }).textContent).toBe('');
+      expect(api.listScenarios).toHaveBeenCalledTimes(result === 'success' ? 2 : 1);
+      if (result === 'success') await waitFor(() => expect(screen.queryByRole('heading', { name: 'Mina' })).toBeNull());
+      // the next confirm opens clean
+      fireEvent.click(within(card('Noah')).getByRole('button', { name: 'Delete' }));
+      expect(openTitle()).toBe('Delete scenario Noah');
+      expect(within(openDialog('Delete scenario Noah')).queryByRole('alert')).toBeNull();
+    });
+  }
+
+  it('Escape on the blocked info closes it at once', async () => {
+    await mount([summary(ID.mina, 'Mina', { session_count: 3 }), noah]);
+    fireEvent.click(within(card('Mina')).getByRole('button', { name: 'Delete' }));
+    escape(openDialog("Can't delete scenario Mina") as HTMLDialogElement);
+    expect(openTitle()).toBe('');
+    fireEvent.click(within(card('Noah')).getByRole('button', { name: 'Delete' }));
+    expect(openTitle()).toBe('Delete scenario Noah');
+  });
+
+  it('a close event queued by an earlier opening does not close the reopened confirm (Cancel and Escape)', async () => {
+    await mount([mina, noah]);
+    for (const dismiss of ['cancel', 'escape'] as const) {
+      fireEvent.click(within(card('Mina')).getByRole('button', { name: 'Delete' }));
+      const dialog = openDialog('Delete scenario Mina') as HTMLDialogElement;
+      if (dismiss === 'cancel') fireEvent.click(within(dialog).getByRole('button', { name: 'Cancel' }));
+      else escape(dialog);
+      fireEvent.click(within(card('Noah')).getByRole('button', { name: 'Delete' }));
+      expect(openDialog('Delete scenario Noah')).toBe(dialog);
+      fireEvent(dialog, new Event('close'));
+      expect(openTitle()).toBe('Delete scenario Noah');
+      fireEvent.click(within(openDialog('Delete scenario Noah')).getByRole('button', { name: 'Cancel' }));
+    }
+    expect(api.deleteScenario).not.toHaveBeenCalled();
+  });
+
+  it('two refreshes resolving in reverse order: the deleted cards stay gone', async () => {
+    await mount([mina, noah]);
+    const first = startDelete('Mina');
+    fireEvent.click(within(first.dialog).getByRole('button', { name: 'Cancel' }));
+    const second = startDelete('Noah');
+    let deliverFirst!: (list: object[]) => void;
+    api.listScenarios.mockReturnValueOnce(new Promise(resolve => { deliverFirst = resolve; }));
+    await act(async () => first.resolve());
+    api.listScenarios.mockResolvedValueOnce([]);
+    await act(async () => second.resolve());
+    expect(screen.queryAllByRole('article')).toHaveLength(0);
+    await act(async () => deliverFirst([noah]));
+    expect(screen.queryAllByRole('article')).toHaveLength(0);
+    expect(api.listScenarios).toHaveBeenCalledTimes(3);
+  });
+
+  it('an older refresh that fails after a newer one succeeded shows no error', async () => {
+    await mount([mina, noah]);
+    const first = startDelete('Mina');
+    fireEvent.click(within(first.dialog).getByRole('button', { name: 'Cancel' }));
+    const second = startDelete('Noah');
+    let failFirst!: (e: unknown) => void;
+    api.listScenarios.mockReturnValueOnce(new Promise((_, no) => { failFirst = no; }));
+    await act(async () => first.resolve());
+    api.listScenarios.mockResolvedValueOnce([]);
+    await act(async () => second.resolve());
+    await act(async () => failFirst(new Error('network')));
+    expect(screen.queryByRole('alert')).toBeNull();
+    expect(screen.getByText('No scenarios yet.')).toBeTruthy();
+  });
+});
