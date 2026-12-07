@@ -18,7 +18,7 @@ const AT = '2026-11-01T00:00:00.000Z';
 const ID = { mina: '00000000-0000-4000-8000-000000000001', noah: '00000000-0000-4000-8000-000000000002' };
 const summary = (id: string, name: string, over: object = {}) => ({
   id, slug: name.toLowerCase(), status: 'draft', lang: 'en', student_prefix: '🙂', grade: 'Grade 5', name, problem: 'p',
-  misconception_count: 3, classification_count: { leverage: 0, object: 0 }, groups: [] as { id: string; name: string }[], session_count: 0, updated_at: AT, ...over,
+  misconception_count: 3, classification_count: { leverage: 0, object: 0 }, groups: [] as { id: string; name: string }[], session_count: 0, teacher_session_count: 0, updated_at: AT, ...over,
 });
 const mina = summary(ID.mina, 'Mina');
 const noah = summary(ID.noah, 'Noah', { status: 'published', groups: [{ id: 'g1', name: 'Alpha' }, { id: 'g2', name: 'Beta' }] });

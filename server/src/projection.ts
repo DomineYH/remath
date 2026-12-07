@@ -10,14 +10,18 @@ const count = (c: Count) => c[0]?.count ?? 0;
 type Ref = { id: string; name: string };
 
 const TR_COLS = 'lang, name, description, problem, chars, greet, aha, t1, t2, t3, confused, elicit, misconceptions, situation, student_solution';
+// test_sessions = 같은 세션을 별칭으로 한 번 더 센 것. 관리자 라우트가 `.eq('test_sessions.user_id', 관리자 id)` 로 그 별칭만 거른다
+// (관리자는 한 명, users_single_admin): teacher_session_count = 전체 − 관리자 대화 테스트(#181). 거르지 않으면 전체 수다(시드는 toInput 만 쓴다).
 export const SCENARIO_SELECT = `id, slug, status, lang, student_prefix, mentor_prefix, grade, internal, classification, compiled_prompt, created_at, updated_at,
-  scenario_translations(${TR_COLS}), group_scenarios(groups(id, name)), sessions(count)`;
-export type ScenarioDbRow = Omit<z.infer<typeof S.ScenarioAdmin>, 'translations' | 'groups' | 'session_count'> & {
+  scenario_translations(${TR_COLS}), group_scenarios(groups(id, name)), sessions(count), test_sessions:sessions(count)`;
+export type ScenarioDbRow = Omit<z.infer<typeof S.ScenarioAdmin>, 'translations' | 'groups' | 'session_count' | 'teacher_session_count'> & {
   compiled_prompt: z.infer<typeof S.Compiled> | null;
   scenario_translations: (Translation & { lang: Lang })[];
   group_scenarios: { groups: Ref }[];
   sessions: Count;
+  test_sessions: Count;
 };
+const teacherCount = (s: ScenarioDbRow) => count(s.sessions) - count(s.test_sessions);
 
 /** scenario_translations 2행 → 인라인 {ko, en}. */
 /** 행이 빠진 언어판(실패한 생성의 잔여)은 빈 판으로 채워 목록 전체가 500 이 되지 않게 한다. */
@@ -32,7 +36,7 @@ export const toInput = (s: ScenarioDbRow): z.infer<typeof S.ScenarioInput> => ({
 /** 목 toAdmin: compiled_prompt 를 뺀다. */
 export const toAdmin = (s: ScenarioDbRow): z.infer<typeof S.ScenarioAdmin> => ({
   ...toInput(s), id: s.id, slug: s.slug, status: s.status, created_at: s.created_at, updated_at: s.updated_at,
-  groups: s.group_scenarios.map(g => g.groups), session_count: count(s.sessions),
+  groups: s.group_scenarios.map(g => g.groups), session_count: count(s.sessions), teacher_session_count: teacherCount(s),
 });
 
 export const toSummary = (s: ScenarioDbRow): z.infer<typeof S.ScenarioSummary> => {
@@ -41,7 +45,7 @@ export const toSummary = (s: ScenarioDbRow): z.infer<typeof S.ScenarioSummary> =
     id: s.id, slug: s.slug, status: s.status, lang: s.lang, student_prefix: s.student_prefix, grade: s.grade, name: t.name, problem: t.problem,
     misconception_count: s.internal.misconceptions.length,
     classification_count: { leverage: s.classification.leverage.length, object: s.classification.object.length },
-    groups: s.group_scenarios.map(g => g.groups), session_count: count(s.sessions), updated_at: s.updated_at,
+    groups: s.group_scenarios.map(g => g.groups), session_count: count(s.sessions), teacher_session_count: teacherCount(s), updated_at: s.updated_at,
   };
 };
 

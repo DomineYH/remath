@@ -13,14 +13,16 @@ export function projection(c: Ctx) {
   const compile = (s: ScenarioRow) => compileScenario(s, tr(s), s.lang, c.templates);
   const review = (s: ScenarioRow) => S.autoChecks(s, checkTemplates(c.templates).every(x => x.ok));
   const sessionCount = (sid: string) => db.sessions.filter(x => x.scenario_id === sid).length;
+  /** 예비교사 세션 수 = 관리자(대화 테스트)가 아닌 사용자의 세션. 삭제를 막는 기록(#181). */
+  const teacherSessionCount = (sid: string) => db.sessions.filter(x => x.scenario_id === sid && db.users.find(u => u.id === x.user_id)?.role !== 'admin').length;
   const scenario = (id: string) => db.scenarios.find(s => s.id === id) ?? fail('not_found');
   const toAdmin = ({ compiled_prompt: _, ...s }: ScenarioRow): z.infer<typeof S.ScenarioAdmin> =>
-    ({ ...s, groups: groupsOf(g => g.scenario_ids.includes(s.id)), session_count: sessionCount(s.id) });
+    ({ ...s, groups: groupsOf(g => g.scenario_ids.includes(s.id)), session_count: sessionCount(s.id), teacher_session_count: teacherSessionCount(s.id) });
   const toSummary = (s: ScenarioRow): z.infer<typeof S.ScenarioSummary> => ({
     id: s.id, slug: s.slug, status: s.status, lang: s.lang, student_prefix: s.student_prefix, grade: s.grade, name: tr(s).name, problem: tr(s).problem,
     misconception_count: s.internal.misconceptions.length,
     classification_count: { leverage: s.classification.leverage.length, object: s.classification.object.length },
-    groups: groupsOf(g => g.scenario_ids.includes(s.id)), session_count: sessionCount(s.id), updated_at: s.updated_at,
+    groups: groupsOf(g => g.scenario_ids.includes(s.id)), session_count: sessionCount(s.id), teacher_session_count: teacherSessionCount(s.id), updated_at: s.updated_at,
   });
   const turnsOf = (sid: string) => db.turns.filter(t => t.session_id === sid).sort((a, b) => a.seq - b.seq);
   const teacherCount = (ts: { speaker: string }[]) => ts.filter(t => t.speaker === 'teacher').length;
@@ -42,5 +44,5 @@ export function projection(c: Ctx) {
     members: g.member_ids.map(id => ({ id, nickname: db.users.find(u => u.id === id)?.nickname ?? '?' })),
     scenarios: g.scenario_ids.flatMap(id => { const s = db.scenarios.find(x => x.id === id); return s ? [{ id, name: tr(s).name, lang: s.lang, status: s.status }] : []; }),
   });
-  return { groupsOf, tr, compile, review, sessionCount, scenario, toAdmin, toSummary, turnsOf, teacherCount, sessionRow, detail, userRow, groupOut };
+  return { groupsOf, tr, compile, review, sessionCount, teacherSessionCount, scenario, toAdmin, toSummary, turnsOf, teacherCount, sessionRow, detail, userRow, groupOut };
 }

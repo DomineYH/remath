@@ -209,7 +209,7 @@ describe('ChatScreen initialisation runs once per entry (#160)', () => {
   const adminScenario = {
     id: 'sc1', slug: 'mina', status: 'published', lang: 'en', student_prefix: '🙂', mentor_prefix: '🧑‍🏫', grade: '3',
     internal: { baseline: '', drawing: '', reasoning: '', never: '', goal: 'g', prog: '', misconceptions: [] }, classification: { leverage: [], object: [] },
-    translations: { ko: tr, en: tr }, created_at: AT, updated_at: AT, groups: [], session_count: 0,
+    translations: { ko: tr, en: tr }, created_at: AT, updated_at: AT, groups: [], session_count: 0, teacher_session_count: 0,
   };
   const DONE = [{ type: 'student', text: 'hi teacher', final: true }, { type: 'done', ended: false, turns: [turn(1, 'teacher', 'hello'), turn(2, 'student', 'hi teacher')] }];
   const old = () => detail(1, 10, [turn(1, 'teacher', 'old question'), turn(2, 'student', 'old answer')]);
