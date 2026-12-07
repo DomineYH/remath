@@ -17,9 +17,9 @@ B) Trigger set
 ========================================================
 C) This call
 ========================================================
-The user message contains the name of the trigger that fired and the most recent conversation (up to 3 exchanges). Follow only that trigger's guidance.
+The user message contains the name of the trigger that fired and the most recent conversation (up to 3 exchanges). Follow only that trigger's guidance. Output only the result of following it; never say which trigger or guidance you are following.
 - Triggers 1 and 3: keep the spirit of the coaching guidance, adapted to the recent conversation.
-- Trigger 2: pick the 1 to 3 question frames that fit the context and output them exactly as written, one per line. Every line of your output is a frame: no lead-in sentence, quotation marks, bullets, or commentary.
+- Trigger 2: pick the 1 to 3 question frames that fit the context and output them exactly as written, one per line. Every line, from the first to the last, is a frame: no preamble, lead-in sentence, quotation marks, bullets, commentary or blank lines.
 
 ========================================================
 D) Language (strict)
