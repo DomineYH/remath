@@ -1,7 +1,8 @@
 // #23: admin login → five sample cards → "View prompt" on Seoyeon opens the student, analysis and mentor prompts in full.
 // #180: every card has a Delete button. No records → a confirm (name in the title, cannot be undone, the groups using it);
-// confirm removes the card for good, and the group and its teacher lose it. Records (an admin test chat counts) → an info
-// with the count and Close only. A long scenario name wraps inside both modals' titles (the #146 long-names measure).
+// confirm removes the card for good, and the group and its teacher lose it. Teacher records → an info with the teacher count
+// and Close only. A long scenario name wraps inside the modals' titles (the #146 long-names measure).
+// #181: admin test chats do not block: the confirm names how many go with the scenario and offers "Download CSV first".
 import { expect, test, type Page } from '@playwright/test';
 import { docFits, inside, install, modalTitle } from './text-in-box';
 
@@ -27,6 +28,42 @@ async function setLang(page: Page, to: 'en' | 'ko') {
 test.use({ launchOptions: { ignoreDefaultArgs: ['--hide-scrollbars'] } });
 
 const card = (page: Page, name: string) => page.getByRole('article').filter({ has: page.getByRole('heading', { name, exact: true }) });
+
+/** Teacher Bora (new user, group A반 with `scenario`) starts one practice chat on it; ends back on the admin scenario list. */
+async function teacherRecordOn(page: Page, scenario: string) {
+  await page.goto('/admin/users');
+  await page.getByRole('button', { name: '＋ Add user' }).click();
+  const add = page.getByRole('dialog', { name: 'Add user' });
+  await add.getByLabel('Nickname').fill('Bora');
+  await add.getByLabel('Password', { exact: true }).fill(PW);
+  await add.getByLabel('Confirm password').fill(PW);
+  await add.getByRole('button', { name: 'Add' }).click();
+  await expect(add).toBeHidden();
+  await page.goto('/admin/groups');
+  await page.getByRole('button', { name: '＋ New group' }).click();
+  const edit = page.getByRole('dialog');
+  await edit.getByLabel('Group name').fill('A반');
+  for (const label of ['Bora', new RegExp(scenario)]) await edit.getByRole('checkbox', { name: label }).check();
+  await edit.getByRole('button', { name: 'Save' }).click();
+  await expect(edit).toBeHidden();
+  await page.goto('/');
+  await page.getByLabel('Nickname').fill('Bora');
+  await page.getByLabel('Password', { exact: true }).fill(PW);
+  await page.locator('form').getByRole('button', { name: 'Sign in' }).click();
+  await expect(page).toHaveURL('/practice');
+  await page.locator('.pick button').filter({ hasText: scenario }).click();
+  await expect(page).toHaveURL(/\/practice\/[0-9a-f-]+\?session=[0-9a-f-]+$/);
+  await expect(page.getByRole('log').locator('.msg.student').first()).toBeVisible();
+  await page.goto('/admin/scenarios');
+}
+
+/** The admin starts a test chat on `scenario` (greeting shown, not ended); ends back on the list. */
+async function adminTestChatOn(page: Page, scenario: string) {
+  await card(page, scenario).getByRole('button', { name: 'Test chat' }).click();
+  await expect(page).toHaveURL(/\/admin\/scenarios\/[0-9a-f-]+\/test\?session=[0-9a-f-]+$/);
+  await expect(page.getByRole('log').locator('.msg.student').first()).toBeVisible();
+  await page.goto('/admin/scenarios');
+}
 
 test('scenario list cards and the prompt modal', async ({ page }) => {
   await page.goto('/admin');
@@ -149,17 +186,52 @@ test('#180 delete a published scenario assigned to a group: the body names the g
   await expect(page.locator('.pick')).not.toContainText('서연');
 });
 
-test('#180 a scenario with an admin test chat cannot be deleted: the info shows the count, Close only, the card stays', async ({ page }) => {
+test('#181 a draft with one started admin test chat: the confirm names it and offers the CSV; Delete removes the card, and a test chat starts elsewhere', async ({ page }) => {
   await adminLogin(page);
-  await card(page, '가브리엘').getByRole('button', { name: 'Test chat' }).click();
-  await expect(page).toHaveURL(/\/admin\/scenarios\/[0-9a-f-]+\/test\?session=[0-9a-f-]+$/);
-  await expect(page.getByRole('log').locator('.msg.student').first()).toBeVisible();
-  await page.goto('/admin/scenarios');
+  await card(page, '하준').getByRole('button', { name: 'Edit' }).click();
+  await page.getByRole('button', { name: 'Save draft' }).click();
+  await expect(page).toHaveURL('/admin/scenarios');
+  await adminTestChatOn(page, '하준');
+  await expect(card(page, '하준').getByRole('button', { name: 'Chats CSV (1)' })).toBeEnabled();
+
+  await setLang(page, 'ko');
+  await card(page, '하준').getByRole('button', { name: '삭제' }).click();
+  const ko = page.getByRole('dialog', { name: '하준 시나리오 삭제' });
+  await expect(ko).toContainText('관리자 대화 테스트 기록 1건도 함께 삭제됩니다.');
+  await expect(ko.getByRole('button')).toHaveText(['CSV 먼저 내려받기', '취소', '삭제']);
+  await page.keyboard.press('Escape');
+  await expect(ko).toBeHidden();
+
+  await setLang(page, 'en');
+  await card(page, '하준').getByRole('button', { name: 'Delete' }).click();
+  const dialog = page.getByRole('dialog', { name: 'Delete scenario 하준' });
+  await expect(dialog).toContainText('This also deletes 1 admin test chat record.');
+  await expect(dialog.getByRole('button')).toHaveText(['Download CSV first', 'Cancel', 'Delete']);
+  const download = page.waitForEvent('download');
+  await dialog.getByRole('button', { name: 'Download CSV first' }).click();
+  expect((await download).suggestedFilename()).toMatch(/^premta_scenario_hajun_\d{8}\.csv$/);
+  await expect(dialog).toBeVisible();
+  await dialog.getByRole('button', { name: 'Delete' }).click();
+  await expect(dialog).toBeHidden();
+  await expect(page.getByRole('status')).toHaveText('Deleted scenario 하준.');
+  await expect(card(page, '하준')).toHaveCount(0);
+  await page.reload();
+  await expect(page.getByRole('article')).toHaveCount(4);
+
+  // the admin has no unfinished test chat left: a new one starts on another scenario
+  await adminTestChatOn(page, '가브리엘');
   await expect(card(page, '가브리엘').getByRole('button', { name: 'Chats CSV (1)' })).toBeEnabled();
+});
+
+test('#181 a scenario with a teacher record cannot be deleted: the info shows the teacher count, Close only, the card stays', async ({ page }) => {
+  await adminLogin(page);
+  await adminTestChatOn(page, '가브리엘');
+  await teacherRecordOn(page, '가브리엘');
+  await expect(card(page, '가브리엘').getByRole('button', { name: 'Chats CSV (2)' })).toBeEnabled();
 
   await card(page, '가브리엘').getByRole('button', { name: 'Delete' }).click();
   const info = page.getByRole('dialog', { name: "Can't delete scenario 가브리엘" });
-  await expect(info).toContainText('This scenario has 1 conversation record (admin test chats included).');
+  await expect(info).toContainText('This scenario has 1 teacher conversation record.');
   await expect(info.getByRole('button')).toHaveText(['Close']);
   await info.getByRole('button', { name: 'Close' }).click();
   await expect(info).toBeHidden();
@@ -168,27 +240,31 @@ test('#180 a scenario with an admin test chat cannot be deleted: the info shows 
   await setLang(page, 'ko');
   await card(page, '가브리엘').getByRole('button', { name: '삭제' }).click();
   const ko = page.getByRole('dialog', { name: '가브리엘 시나리오는 삭제할 수 없습니다' });
-  await expect(ko).toContainText('대화 기록 1건(관리자 대화 테스트 포함)');
+  await expect(ko).toContainText('예비교사 대화 기록 1건이 있어 삭제할 수 없습니다.');
+  await expect(ko).not.toContainText('관리자 대화 테스트');
   await expect(ko.getByRole('button')).toHaveText(['닫기']);
   await page.keyboard.press('Escape');
   await expect(ko).toBeHidden();
   await page.reload();
   await expect(page.getByRole('article')).toHaveCount(5);
+  await expect(card(page, '가브리엘').getByRole('button', { name: '대화 CSV (2)' })).toBeEnabled();
 });
 
 test.describe('#180 long scenario name in the delete modals', () => {
-  test('the confirm and the blocked-info titles wrap inside the modal at 1280 and 400px, en and ko', async ({ page }) => {
+  test('the confirm, the confirm with the CSV button and the blocked-info titles wrap inside the modal at 1280 and 400px, en and ko', async ({ page }) => {
     await install(page);
     await adminLogin(page);
-    await card(page, '가브리엘').getByRole('button', { name: 'Test chat' }).click();
-    await expect(page.getByRole('log').locator('.msg.student').first()).toBeVisible();
+    await adminTestChatOn(page, '지우');
+    await teacherRecordOn(page, '가브리엘');
+    const kind: Record<string, string> = { 서연: 'confirm', 지우: 'confirm + CSV', 가브리엘: 'blocked info' };
     for (const width of [1280, 400]) {
       await page.setViewportSize({ width, height: 900 });
       for (const l of ['en', 'ko'] as const) {
         await page.goto('/admin/scenarios');
         await setLang(page, l);
-        for (const name of ['서연', '가브리엘']) {   // 서연: confirm (no records) · 가브리엘: blocked info (one admin test chat)
-          const at = `${name === '서연' ? 'confirm' : 'blocked info'} ${width}px ${l}`;
+        // 서연: confirm (no records) · 지우: confirm with three buttons (one admin test chat) · 가브리엘: blocked info (one teacher record)
+        for (const name of ['서연', '지우', '가브리엘']) {
+          const at = `${kind[name]} ${width}px ${l}`;
           await card(page, name).getByRole('button', { name: /^(Delete|삭제)$/ }).click();
           const h3 = page.locator('dialog[open].modal h3');
           await expect(h3).toContainText(name);
