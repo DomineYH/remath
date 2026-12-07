@@ -151,6 +151,13 @@ export const dict = {
   promptMentor: { ko: '멘토', en: 'Mentor' },
   notCompiled: { ko: '컴파일 안 함 (분류 기준 없음)', en: 'Not compiled (no classification criteria)' },
   close: { ko: '닫기', en: 'Close' },
+  // 시나리오 삭제 (#180): 기록이 없으면 확인창, 있으면(관리자 대화 테스트 포함) 건수와 함께 안내만.
+  mDelScenario: { ko: n => `${n} 시나리오 삭제`, en: n => `Delete scenario ${n}` },
+  delScenarioBody: { ko: '시나리오를 삭제하면 되돌릴 수 없습니다. 이 시나리오를 이용하는 그룹이 없습니다.', en: 'Deleting the scenario cannot be undone. No group uses this scenario.' },
+  delScenarioBodyGroups: { ko: g => `시나리오를 삭제하면 되돌릴 수 없습니다. 이 시나리오를 이용하는 그룹(${g})의 구성원은 더는 이 시나리오를 쓸 수 없습니다.`, en: g => `Deleting the scenario cannot be undone. Members of the groups using it (${g}) can no longer use this scenario.` },
+  mScenarioBlocked: { ko: n => `${n} 시나리오는 삭제할 수 없습니다`, en: n => `Can't delete scenario ${n}` },
+  scenarioBlockedBody: { ko: c => `대화 기록 ${c}건(관리자 대화 테스트 포함)이 있어 삭제할 수 없습니다. 대화 기록이 있는 시나리오는 삭제할 수 없습니다.`, en: c => `This scenario has ${c === '1' ? '1 conversation record' : `${c} conversation records`} (admin test chats included). A scenario with conversation records cannot be deleted.` },
+  scenarioDeleted: { ko: n => `${n} 시나리오를 삭제했습니다.`, en: n => `Deleted scenario ${n}.` },
   // 사용자 (I-45)
   usersEyebrow: { ko: 'Admin · 사용자', en: 'Admin · Users' },
   usersTitle: { ko: '사용자 관리', en: 'Users' },

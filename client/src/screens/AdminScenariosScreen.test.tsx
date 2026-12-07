@@ -118,7 +118,7 @@ describe('AdminScenariosScreen delete (#180)', () => {
     expect(within(d).queryByRole('button', { name: 'Delete' })).toBeNull();
     expect(api.listScenarios).toHaveBeenCalledTimes(2);
     await waitFor(() => expect(within(card('Mina')).getByRole('button', { name: 'Chats CSV (2)' })).toBeTruthy());
-    expect(screen.getByRole('status').textContent).toBe('');
+    expect(screen.getByRole('status', { hidden: true }).textContent).toBe('');
   });
 
   it('404 after confirm: the modal closes and the list reloads', async () => {

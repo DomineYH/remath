@@ -15,8 +15,8 @@ export function AccessLine({ groups }: { groups: string[] }) {
     : <div className="access"><span className="pill draft">{t('noGroupWarn')}</span></div>;
 }
 
-/** 관리자 시나리오 카드. 편집·대화 CSV·대화 테스트는 핸들러가 없으면 비활성(다음 티켓에서 연결). */
-export function ScenarioCard({ s, onViewPrompt, onEdit, onCsv, onTestChat }: { s: Summary; onViewPrompt: () => void; onEdit?: () => void; onCsv?: () => void; onTestChat?: () => void }) {
+/** 관리자 시나리오 카드. 편집·대화 CSV·대화 테스트는 핸들러가 없으면 비활성(다음 티켓에서 연결). 삭제(#180)는 핸들러가 있을 때만 그린다. */
+export function ScenarioCard({ s, onViewPrompt, onEdit, onCsv, onTestChat, onDelete }: { s: Summary; onViewPrompt: () => void; onEdit?: () => void; onCsv?: () => void; onTestChat?: () => void; onDelete?: () => void }) {
   const t = useT(), id = useId(), cls = s.classification_count;
   return (
     <article className="card" aria-labelledby={id}>
@@ -39,6 +39,7 @@ export function ScenarioCard({ s, onViewPrompt, onEdit, onCsv, onTestChat }: { s
         <Button size="sm" onClick={onViewPrompt}>{t('viewPrompt')}</Button>
         <Button size="sm" onClick={onCsv} disabled={!onCsv}>{t('csvBtn', String(s.session_count))}</Button>
         <Button size="sm" variant="primary" onClick={onTestChat} disabled={!onTestChat}>{t('testChat')}</Button>
+        {onDelete && <Button size="sm" variant="danger" onClick={onDelete}>{t('del')}</Button>}
       </div>
     </article>
   );
