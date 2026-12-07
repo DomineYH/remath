@@ -7,7 +7,7 @@ import type { ScenarioRow } from './store.ts';
 
 export function scenarios(c: Ctx, p: Projection) {
   const { db, now, uuid, save, who } = c;
-  const { compile, review, scenario, sessionCount, toAdmin, toSummary } = p;
+  const { compile, review, scenario, sessionCount, teacherSessionCount, toAdmin, toSummary } = p;
   return {
     listScenarios: async () => [...db.scenarios].sort((a, b) => b.updated_at.localeCompare(a.updated_at)).map(toSummary),
     /** 새 시나리오는 초안, slug 는 서버가 만든다. */
@@ -25,13 +25,15 @@ export function scenarios(c: Ctx, p: Projection) {
       audit(db, now(), { actor_id: a.id, action: 'scenario.update', target: id, meta: { slug: s.slug } }); save();
       return toAdmin(s);
     },
-    /** 기록이 있으면 409(보관 상태 없음, 티켓 10·11). 그룹 할당은 함께 지운다(FK cascade). */
+    /** 예비교사 기록이 있으면 409 + 두 건수(보관 상태 없음, 티켓 10·11). 아니면 관리자 대화 테스트 세션·발화와 그룹 할당을 함께 지운다(0010, #181). */
     deleteScenario: async id => {
-      const a = who('admin'), s = scenario(id), session_count = sessionCount(id);
-      if (session_count) fail('scenario_has_sessions', 'scenario has sessions', { session_count });
+      const a = who('admin'), s = scenario(id), session_count = sessionCount(id), teacher_session_count = teacherSessionCount(id);
+      if (teacher_session_count) fail('scenario_has_sessions', 'scenario has sessions', { session_count, teacher_session_count });
+      const sids = new Set(db.sessions.filter(x => x.scenario_id === id).map(x => x.id));
+      db.sessions = db.sessions.filter(x => !sids.has(x.id)); db.turns = db.turns.filter(x => !sids.has(x.session_id));
       db.scenarios = db.scenarios.filter(x => x.id !== id);
       for (const g of db.groups) g.scenario_ids = g.scenario_ids.filter(x => x !== id);
-      audit(db, now(), { actor_id: a.id, action: 'scenario.delete', target: id, meta: { slug: s.slug } }); save();
+      audit(db, now(), { actor_id: a.id, action: 'scenario.delete', target: id, meta: { slug: s.slug, test_session_count: sids.size } }); save();
     },
     reviewScenario: async id => review(scenario(id)),
     /** 자동 점검 fail 이 있거나 확인 m1~m4 가 다 없으면 422(details = ReviewResult). 통과하면 게시와 같은 compileScenario 로 컴파일해 저장(F-31). */

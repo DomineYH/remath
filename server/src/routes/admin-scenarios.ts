@@ -11,6 +11,9 @@ import { ApiFail } from '../errors.ts';
 import { SCENARIO_SELECT, toAdmin, toInput, toSummary, type ScenarioDbRow } from '../projection.ts';
 
 type Input = z.infer<typeof S.ScenarioInput>;
+/** 0010 delete_scenario 의 결과. blocked = 예비교사 세션이 있어 아무것도 지우지 않음. */
+type Deleted = { status: 'not_found' } | { status: 'blocked'; teacher_session_count: number; test_session_count: number }
+  | { status: 'deleted'; slug: string; test_session_count: number };
 
 /** `:id` 가 uuid 가 아니면 PostgREST 가 22P02 로 500 을 낸다: 없는 행과 같은 404. */
 export const idParam = (req: FastifyRequest) => {
@@ -57,15 +60,26 @@ export function adminScenarioHandlers({ db, config }: Deps): Handlers {
       return toAdmin(await load(req, id));
     },
 
-    /** 기록이 있으면 409 + 건수. 번역·그룹 할당은 FK cascade, 그새 시작된 세션은 on delete restrict(23503)가 막는다. */
+    /**
+     * 검사와 삭제는 0010 delete_scenario 한 번(= 한 트랜잭션)이 정한다(#181). 예비교사 기록이 있으면 409 + 두 건수(감사 없음),
+     * 아니면 관리자 대화 테스트 세션(발화 cascade)과 함께 지운다(번역·그룹 할당 cascade). 그새 끼어든 세션을 on delete restrict 가
+     * 막으면(PostgreSQL 18 은 23001, 17 이하는 23503) 함수 전체가 되돌려진다: 되돌린 뒤의 세션을 시나리오 id 로 다시 세어 409
+     * (그새 시나리오가 없어졌으면 0건, load 처럼 404 로 바꾸지 않는다).
+     */
     'DELETE /api/admin/scenarios/:id': async (req, reply) => {
-      const id = idParam(req), s = await load(req, id);
-      const has = (x: ScenarioDbRow) => new ApiFail('scenario_has_sessions', 'scenario has sessions', { session_count: toAdmin(x).session_count });
-      if (toAdmin(s).session_count) throw has(s);
-      const r = await db.from('scenarios').delete().eq('id', id);
-      if (r.error?.code === '23503') throw has(await load(req, id));
-      must(r);
-      await audit(db, req.log, { actor_id: actor(req), action: 'scenario.delete', target: id, meta: { slug: s.slug } });
+      const id = idParam(req);
+      const has = (session_count: number, teacher_session_count: number) =>
+        new ApiFail('scenario_has_sessions', 'scenario has sessions', { session_count, teacher_session_count });
+      const r = await db.rpc('delete_scenario', { p_id: id });
+      const code = (r.error as { code?: string } | null)?.code;
+      if (code === '23001' || code === '23503') {
+        const owners = await readAll<{ user_id: string }>(() => db.from('sessions').select('user_id').eq('scenario_id', id).order('id'));
+        throw has(owners.length, owners.filter(o => o.user_id !== actor(req)).length);
+      }
+      const out = must(r) as Deleted;
+      if (out.status === 'not_found') throw new ApiFail('not_found');
+      if (out.status === 'blocked') throw has(out.teacher_session_count + out.test_session_count, out.teacher_session_count);
+      await audit(db, req.log, { actor_id: actor(req), action: 'scenario.delete', target: id, meta: { slug: out.slug, test_session_count: out.test_session_count } });
       reply.code(204).send();
     },
 

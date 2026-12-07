@@ -41,7 +41,7 @@ export const routes: Route[] = [
   { method: 'POST', path: '/api/admin/scenarios', realm: 'admin', body: S.ScenarioInput, response: S.ScenarioAdmin, errors: [] },                 // 201, status=draft, slug 는 서버 생성
   { method: 'GET', path: '/api/admin/scenarios/:id', realm: 'admin', response: S.ScenarioAdmin, errors: ['not_found'] },
   { method: 'PUT', path: '/api/admin/scenarios/:id', realm: 'admin', body: S.ScenarioInput, response: S.ScenarioAdmin, errors: ['not_found'] },  // 초안 저장: 항상 status=draft, compiled_prompt=null
-  { method: 'DELETE', path: '/api/admin/scenarios/:id', realm: 'admin', response: 'none', errors: ['not_found', 'scenario_has_sessions'] },       // 기록이 있으면 409
+  { method: 'DELETE', path: '/api/admin/scenarios/:id', realm: 'admin', response: 'none', errors: ['not_found', 'scenario_has_sessions'] },       // 예비교사 기록이 있으면 409(details: session_count, teacher_session_count). 관리자 대화 테스트 세션은 함께 삭제(#181)
   { method: 'GET', path: '/api/admin/scenarios/:id/review', realm: 'admin', response: S.ReviewResult, errors: ['not_found'] },
   { method: 'POST', path: '/api/admin/scenarios/:id/publish', realm: 'admin', body: S.PublishBody, response: S.ScenarioAdmin, errors: ['not_found', 'review_failed'] }, // 검수 통과 시 컴파일·게시(C11)
   { method: 'GET', path: '/api/admin/scenarios/:id/prompt', realm: 'admin', response: S.Compiled, errors: ['not_found'] },                       // 저장된 초안/게시본을 활성 lang 으로 컴파일한 전문
