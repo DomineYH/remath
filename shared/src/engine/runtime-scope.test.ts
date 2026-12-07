@@ -81,14 +81,16 @@ describe('runtimeBlock scope line (#182)', () => {
     });
   });
 
-  // Every seed directive of the three kinds, judged by the engine as in a session, gets the same per-kind line: no scenario text, name or digit.
+  // Renderer coverage over the seed lines: for every h, c and confused line of the five seeds (ko/en), runtimeBlock puts the same per-kind
+  // scope line after the directive, and that line holds no scenario text, name or digit. Hesitation and correction directives are built
+  // from the seed data; confused directives come from judgeTurn with a Taking Over classification.
   describe('same scope text across the five seeds', () => {
     const seeds = { gabriel, hajun, jiwoo, noah, seoyeon } as Record<string, { translations: Record<Lang, Translation> }>;
     for (const [slug, sc] of Object.entries(seeds)) {
       for (const lang of ['ko', 'en'] as const) {
         it(`${slug} ${lang}`, () => {
           const tr = sc.translations[lang], zero = tr.misconceptions.map(() => 0);
-          // Hesitation (1st) and correction (2nd) are the seed's h and c lines as judgeTurn emits them; confusion comes from judgeTurn itself.
+          // Hesitation (counter 1) and correction (counter 2) directives: the seed's h and c lines with a matching state.
           const turns: { kind: (typeof KINDS)[number]; text: string; state: SessionState }[] = tr.misconceptions.flatMap((mi, i) => [
             { kind: 'hesitation' as const, text: mi.h, state: st(zero.map((_, k) => (k === i ? 1 : 0))) },
             { kind: 'correction' as const, text: mi.c, state: st(zero.map((_, k) => (k === i ? 2 : 0))) },
