@@ -509,6 +509,7 @@ describe('ChatScreen typing indicator (#167)', () => {
     await act(async () => finish(report));
     await screen.findByText('Session analysis · question types');
     expect(within(log()).queryByText('Preparing the session report…')).toBeNull();
+    expect(screen.getByText('The summary could not be generated. The classification above is complete.')).toBeTruthy();   // summary: null (#178)
   });
 
   it('a typed END SESSION shows the "preparing the report" line, not a student typing bubble, until the report renders', async () => {
