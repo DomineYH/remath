@@ -210,4 +210,33 @@ describe('generating from the wizard', () => {
     expect(slot('Problem picture').getByText('Could not make the drawing.')).toBeTruthy();
     expect(screen.getByRole('button', { name: 'Save draft' }).matches(':disabled')).toBe(false);
   });
+  it('Fill example waits for the request, so its picture cannot land in the example', async () => {
+    let reply!: (v: object) => void;
+    api.generateBriefDrawing.mockReturnValue(new Promise(r => { reply = r; }));
+    await mount(edit({ en: { problem: 'OTHER PROBLEM' } }));
+    await step('Problem & solution');
+    await act(async () => fireEvent.click(slot('Problem picture').getByRole('button', { name: 'Generate picture' })));
+    const example = 'Fill example (Seoyeon)';
+    expect(screen.getByRole('button', { name: example }).matches(':disabled')).toBe(true);
+    await click(example);
+    await act(async () => reply({ drawing: MOCK_BRIEF_DRAWINGS.problem.first }));
+    expect(slot('Problem picture').getByRole('img').textContent).toBe('MOCK problem');
+    await click(example);
+    await click('Save draft');
+    const { en } = api.updateScenario.mock.calls[0][1].translations;
+    expect([en.problem, en.problem_drawing]).toEqual([SEO.translations.en.problem, null]);
+  });
+  it('an edition cleared while its picture is being made is not refilled from the other one, so the picture stays with its own edition', async () => {
+    let reply!: (v: object) => void;
+    api.generateBriefDrawing.mockReturnValue(new Promise(r => { reply = r; }));
+    await mount(edit({ en: S.Translation.parse({ problem: 'last text', misconceptions: SEO.translations.en.misconceptions.map(() => ({ kw: '', h: '', c: '' })) }) }));
+    await step('Problem & solution');
+    await act(async () => fireEvent.click(slot('Problem picture').getByRole('button', { name: 'Generate picture' })));
+    type(PROBLEM, '');
+    await click('한국어');
+    await click('English');
+    await act(async () => reply({ drawing: MOCK_BRIEF_DRAWINGS.problem.first }));
+    expect((screen.getByLabelText(PROBLEM) as HTMLTextAreaElement).value).toBe('');
+    expect(slot('Problem picture').getByText('The text has changed. Generate the picture again.')).toBeTruthy();
+  });
 });

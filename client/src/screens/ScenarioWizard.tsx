@@ -70,10 +70,12 @@ export function ScenarioWizard() {
   };
   const setSlots = (lang: Lang, p: Partial<Pick<Tr, 'problem_drawing' | 'solution_drawing'>>) => setD(d => d && { ...d, translations: { ...d.translations, [lang]: { ...d.translations[lang], ...p } } });
   const brief: BriefEdit = { runs, setRun: (at, r) => setRuns(x => ({ ...x, [at]: r })), setSlot: (lang, kind, slot) => setSlots(lang, { [`${kind}_drawing`]: slot }) };
-  /** 언어별 필드만 바뀐다(내부 설정·분류는 그대로). 비어 있는 판으로 가면 지금 판의 폼 필드를 옮겨 오고 안내한다(elicit 은 폼에 없는 언어 대사라 비운다: 저장 때 그 언어 기본값. 안내 그림은 언어판마다 따로라 옮기지 않는다). */
+  /** 그림을 만드는 중: 저장·게시와 "예시로 채우기"를 막는다. 늦게 온 그림이 바뀐 글의 자리에 들어가지 않게 한다. */
+  const drawing = Object.values(runs).includes('running');
+  /** 언어별 필드만 바뀐다(내부 설정·분류는 그대로). 비어 있는 판으로 가면 지금 판의 폼 필드를 옮겨 오고 안내한다(elicit 은 폼에 없는 언어 대사라 비운다: 저장 때 그 언어 기본값. 안내 그림은 언어판마다 따로라 옮기지 않고, 그림을 만드는 중인 판은 비어 있어도 덮어쓰지 않는다). */
   const switchLang = (l: Lang) => {
     if (l === d.lang) return;
-    const fresh = blank(d.translations[l]);
+    const fresh = blank(d.translations[l]) && !S.BRIEF_KINDS.some(kind => runs[`${l} ${kind}`] === 'running');
     setD({ ...d, lang: l, translations: fresh ? { ...d.translations, [l]: { ...structuredClone(tr), elicit: [], problem_drawing: null, solution_drawing: null } } : d.translations });
     setCopied(fresh);
   };
@@ -125,7 +127,7 @@ export function ScenarioWizard() {
         <PageHead eyebrow={t('wizEyebrow')} title={loadedName ? t('wizEdit', loadedName) : t('wizNew')} lead={t('wizLead')} actions={
           <div className="wiz-tools head-tools">
             <SegmentedToggle ariaLabel={t('botLang')} label={t('botLang')} value={d.lang} onChange={switchLang} options={[{ value: 'ko', label: '한국어' }, { value: 'en', label: 'English' }]} />
-            <Button onClick={fillExample}>{t('exampleBtn')}</Button>
+            <Button onClick={fillExample} disabled={drawing}>{t('exampleBtn')}</Button>
             <Button onClick={() => navigate('/admin/scenarios')}>{t('backBtn')}</Button>
           </div>} />
         <Notice tone="info">{t('langNotice', L) + (copied ? t('langCopied', `${L}|${O}`) : blank(d.translations[d.lang === 'ko' ? 'en' : 'ko']) ? '' : t('langKept', O))}</Notice>
@@ -145,7 +147,7 @@ export function ScenarioWizard() {
               () => <StepPreview compiled={compileScenario(clean, clean.translations[clean.lang], clean.lang, TEMPLATES)} auto={review.publishable} manual={confirmed.length === MANUAL.length} />][step]()}
             <ErrorLine message={errMsg} />
             <p className="hint" role="status">{busy && t('briefSaveWait')}</p>
-            <WizardNav step={step} busy={Object.values(runs).includes('running')} canPublish={canPublish} onPrev={() => setStep(step - 1)} onNext={() => setStep(step + 1)} onSaveDraft={saveDraft} onPublish={publish} />
+            <WizardNav step={step} busy={drawing} canPublish={canPublish} onPrev={() => setStep(step - 1)} onNext={() => setStep(step + 1)} onSaveDraft={saveDraft} onPublish={publish} />
           </div>
         </div>
       </fieldset>
