@@ -1,0 +1,60 @@
+{
+  "_comment": "CI is one GitHub Actions job, 'checks', that runs five npm commands in order. commands.checks joins those five run lines with &&; the other keys are the individual lines verbatim, for targeted runs. CI prepares with: npm ci, then npx playwright install --with-deps chromium (Node version from .nvmrc: 24).",
+  "generated_by": "claude-code / claude-opus-5-5",
+  "generated_on": "2026-12-12",
+  "sources": [
+    ".github/workflows/ci.yml",
+    "package.json",
+    "client/package.json (scripts)",
+    "server/package.json (scripts)",
+    "shared/package.json (scripts)",
+    "prompts/package.json (scripts)",
+    "db/seed/package.json (scripts)",
+    "db/migrations/package.json (scripts)",
+    "README.md (Tests section)",
+    "playwright.config.ts",
+    "vitest.config.ts",
+    "eslint.config.js",
+    ".nvmrc",
+    "vercel.json",
+    "client/src/App.tsx (routes)",
+    "e2e/*.spec.ts (test titles)"
+  ],
+  "required_ci": [
+    "checks"
+  ],
+  "commands": {
+    "checks": "npm run typecheck && npm run lint && npm test && npm run e2e && npm run check:bundle",
+    "typecheck": "npm run typecheck",
+    "lint": "npm run lint",
+    "test": "npm test",
+    "e2e": "npm run e2e",
+    "check:bundle": "npm run check:bundle"
+  },
+  "branch_protection": {
+    "require_review": false,
+    "required_status_checks": [],
+    "source": "gh api repos/{owner}/{repo}/branches/main/protection -> HTTP 404 'Branch not protected'; gh api repos/{owner}/{repo}/rules/branches/main -> [] (no rulesets)"
+  },
+  "e2e": {
+    "command": "npm run e2e",
+    "critical_flows": [
+      "Teacher signup and admin login (walking skeleton)",
+      "Admin adds a user and group; the teacher sees only the assigned published scenario",
+      "Teacher practice: create account, chat, reach goal, end, report; My history shows the same report",
+      "Admin scenario wizard: fill example, review, publish, assign to a group, teacher sees it",
+      "Admin test chat: panel per turn, goal, report, session recovery after reload",
+      "Chat stream drop: a recorded turn is kept, an unrecorded one restores the input",
+      "Admin AI settings: key, provider, model, effort; only the key mask is kept",
+      "400px smoke over every screen: keyboard menus, dark mode, EN/KO toggle"
+    ]
+  },
+  "unknowns": [
+    "main has no branch protection or rulesets, so GitHub does not enforce 'checks' before merge. It is listed as required because it is the only CI job and README says to run all five commands before a change is done; confirm that is the intended gate.",
+    "The last 5 PRs also carry a 'Vercel' preview-deployment status (Vercel app, not in ci.yml; vercel.json builds with 'npm run build:vercel'). It is not in required_ci because nothing in the repository or on GitHub marks it as required; decide whether a failing preview should block a merge.",
+    "require_review is false because GitHub requires no review. Set it to true if independent review should be mandatory for every routed task regardless of risk (WF-3).",
+    "critical_flows are taken from E2E test titles; the repository does not rank flows as critical. Confirm or trim the list.",
+    "The E2E suite runs against the in-browser mock API only. Whether server or database changes must also pass 'npm run test:http -w server' is not stated; README excludes it from npm test and CI, and it needs a running server and destructively resets the dev Supabase project.",
+    "The local checkout (5f2a62b) is 290 commits behind GitHub main (f23f839). ci.yml and package.json are identical there, but README.md and the E2E specs changed, so the critical_flows and README-based notes should be rechecked after pulling."
+  ]
+}

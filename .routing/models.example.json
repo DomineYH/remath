@@ -1,0 +1,202 @@
+{
+  "$schema": "./models.schema.json",
+  "version": "1.2.0",
+  "requires_policy_version": ">=2.5.8",
+  "note": "Edit this file to change which harness/model/effort each delegated role runs on. The policy file never carries model settings. Prompt overrides in a request still take precedence (MODEL-1).",
+  "default": {
+    "harness": null,
+    "model": null,
+    "effort": null
+  },
+  "roles": {
+    "planner": {
+      "harness": "codex",
+      "model": "gpt-6-astra",
+      "effort": "medium"
+    },
+    "implementer": {
+      "harness": "codex",
+      "model": "gpt-6.1-sol",
+      "effort": "high"
+    },
+    "task-verifier": {
+      "harness": "agy",
+      "model": "gemini-3.8-flash",
+      "effort": "high"
+    },
+    "inspector": {
+      "harness": "agy",
+      "model": "gemini-3.8-flash",
+      "effort": "high"
+    },
+    "researcher": {
+      "harness": "agy",
+      "model": "gemini-3.8-flash",
+      "effort": "high"
+    },
+    "tester": {
+      "harness": "opencode",
+      "model": "glm-5.3-flash",
+      "effort": "max"
+    },
+    "advisor": {
+      "harness": "codex",
+      "model": "gpt-6-astra",
+      "effort": "medium"
+    }
+  },
+  "active_profile": "standard",
+  "profiles": {
+    "standard": {
+      "description": "Settings as shipped; roles resolve from /roles.",
+      "roles": {}
+    },
+    "high_assurance": {
+      "description": "Independent review on a model at least as strong as the implementer; use for security/data-sensitive repositories.",
+      "roles": {
+        "task-verifier": {
+          "harness": "codex",
+          "model": "gpt-6-astra",
+          "effort": "high"
+        }
+      }
+    }
+  },
+  "fallback": {
+    "description": "Declared substitutes for a delegated role whose harness/model hit a usage limit (MODEL-6). Tried in order; never improvised.",
+    "mode": "auto",
+    "wait_if_reset_within_minutes": 15,
+    "max_switches_per_order": 2,
+    "roles": {
+      "planner": [
+        {
+          "harness": "claude",
+          "model": "claude-opus-5-5",
+          "effort": "high"
+        }
+      ],
+      "implementer": [
+        {
+          "harness": "claude",
+          "model": "claude-sonnet-5-5",
+          "effort": "high"
+        }
+      ],
+      "task-verifier": [
+        {
+          "harness": "claude",
+          "model": "claude-opus-5-5",
+          "effort": "high"
+        },
+        {
+          "harness": "claude",
+          "model": "claude-sonnet-5-5",
+          "effort": "high"
+        }
+      ],
+      "inspector": [
+        {
+          "harness": "claude",
+          "model": "claude-haiku-5-5",
+          "effort": "high"
+        }
+      ],
+      "researcher": [
+        {
+          "harness": "claude",
+          "model": "claude-sonnet-5-5",
+          "effort": "medium"
+        }
+      ],
+      "tester": [
+        {
+          "harness": "claude",
+          "model": "claude-sonnet-5-5",
+          "effort": "medium"
+        }
+      ],
+      "advisor": [
+        {
+          "harness": "claude",
+          "model": "claude-opus-5-5",
+          "effort": "xhigh"
+        },
+        {
+          "harness": "claude",
+          "model": "claude-sonnet-5-5",
+          "effort": "high"
+        }
+      ]
+    }
+  },
+  "router": {
+    "provider": "typesafe",
+    "base_url": "https://api.typesafe.ai",
+    "endpoint": "/v1/systemone",
+    "method": "POST",
+    "api_key_env": "TYPESAFE_API_KEY",
+    "model": "jev-1.13.0",
+    "model_checked_on": "2026-10-02",
+    "availability_reverified": false
+  },
+  "adapters": {
+    "codex": {
+      "efforts": [
+        "low",
+        "medium",
+        "high"
+      ],
+      "launch_channels": [
+        "herdr_pane"
+      ],
+      "quota_scope": "harness",
+      "notes": "verify effort strings against the installed codex adapter"
+    },
+    "agy": {
+      "efforts": [
+        "low",
+        "medium",
+        "high"
+      ],
+      "launch_channels": [
+        "herdr_pane"
+      ],
+      "quota_scope": "harness",
+      "notes": "verify against the installed agy adapter"
+    },
+    "opencode": {
+      "efforts": [
+        "low",
+        "medium",
+        "high",
+        "max"
+      ],
+      "launch_channels": [
+        "herdr_pane"
+      ],
+      "quota_scope": "harness",
+      "notes": "'max' used by tester in shipped settings; confirm the adapter accepts it; must be started in its TUI"
+    },
+    "claude": {
+      "efforts": [
+        "low",
+        "medium",
+        "high",
+        "xhigh",
+        "max"
+      ],
+      "launch_channels": [
+        "herdr_pane"
+      ],
+      "quota_scope": "harness",
+      "notes": "same harness as a Claude Code host: still a Herdr pane, never the host's Agent/subagent tool (ORDER-9); efforts per Claude Code model-config docs (Opus/Sonnet/Haiku 5.5: low..max), launch with --model <id> --effort <level>; quota is the host's account quota too"
+    }
+  },
+  "rule_refs": [
+    "MODEL-1",
+    "MODEL-3",
+    "MODEL-5",
+    "MODEL-6",
+    "ORDER-9"
+  ]
+}
