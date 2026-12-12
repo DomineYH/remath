@@ -576,7 +576,7 @@ describe('ChatScreen start over (#212)', () => {
   }
   function Where() {
     const l = useLocation(), how = useNavigationType(), go = useNavigate();
-    return <><output data-testid="where" data-how={how}>{l.pathname + l.search}</output><button data-testid="leave" onClick={() => go('/elsewhere')} /><button data-testid="sc2" onClick={() => go('/practice/sc2')} /><button data-testid="back" onClick={() => go(-1)} /></>;
+    return <><output data-testid="where" data-how={how}>{l.pathname + l.search}</output><button data-testid="leave" onClick={() => go('/elsewhere')} /><button data-testid="sc2" onClick={() => go('/practice/sc2')} /><button data-testid="back" onClick={() => go(-1)} /><button data-testid="forward" onClick={() => go(1)} /></>;
   }
   const where = () => screen.getByTestId('where');
   async function enter(url = '/practice/sc1?session=s1', o: { strict?: boolean } = {}) {
@@ -990,6 +990,182 @@ describe('ChatScreen start over (#212)', () => {
     await start.resolve(fresh()); await settled();
     expect(where().textContent).toBe('/practice/sc2');
     expect(screen.queryByText(NOTICE)).not.toBeNull();
+    expect(screen.queryByText('old question')).toBeNull();
+  });
+
+  /** Back to sc2, where the notice shows because s1 is still in progress. */
+  async function goBack() {
+    fireEvent.click(screen.getByTestId('back'));
+    await screen.findByText(NOTICE);
+    expect(where().textContent).toBe('/practice/sc2');
+  }
+  const goToActive = () => fireEvent.click(screen.getByRole('button', { name: 'Go to the session in progress' }));
+
+  it('Back and return during an ordinary turn: the controls stay locked and the reply appears', async () => {
+    await enterByNotice();
+    const g = gated([{ type: 'student', text: 'latest reply', final: true }, { type: 'done', ended: false, turns: [turn(4, 'teacher', 'late'), turn(5, 'student', 'latest reply')] }]);
+    api.sendTurn.mockReturnValue(g.stream);
+    await sendAndWaitBusy('late');
+    await goBack(); goToActive(); await settled();
+    expect(where().textContent).toBe('/practice/sc1?session=s1');
+    expect(input().disabled).toBe(true);
+    expect(button('Start over').disabled).toBe(true);
+    await act(async () => g.open()); await settled();
+    expect(log().queryByText('latest reply')).not.toBeNull();
+    expect(input().disabled).toBe(false);
+  });
+
+  it('Back and return during End: the controls stay locked, then the ended session and its report appear', async () => {
+    const end = pending<typeof REPORT>();
+    api.endSession.mockReturnValue(end.p);
+    await enterByNotice();
+    fireEvent.click(button('End session'));
+    await goBack(); goToActive(); await settled();
+    expect(input().disabled).toBe(true);
+    expect(button('Start over').disabled).toBe(true);
+    api.getSession.mockResolvedValue(over());
+    await end.resolve(REPORT);
+    await showsOldEnded();
+    expect(input().disabled).toBe(true);
+  });
+
+  it('Back and return during a start-over, the re-read first: the old session waits locked, then the new one shows', async () => {
+    const end = pending<typeof REPORT>();
+    api.endSession.mockReturnValue(end.p);
+    await enterByNotice();
+    press(); confirm();
+    await goBack(); goToActive(); await settled();
+    expect(log().queryByText('old question')).not.toBeNull();
+    expect(log().queryByText(WAIT)).not.toBeNull();
+    expect(input().disabled).toBe(true);
+    await end.resolve(REPORT);
+    await showsNew(); await settled();
+    expect(where().textContent).toBe('/practice/sc1?session=s2');
+    expect(api.startSession.mock.calls).toEqual([[{ scenario_id: 'sc1' }]]);
+  });
+
+  it.each([
+    ['the notice', () => { const read = pending<ReturnType<typeof running>>(); api.getCurrentSession.mockReturnValue(read.p); goToActive(); return read; }],
+    ['Forward', () => { const read = pending<ReturnType<typeof running>>(); api.getSession.mockReturnValue(read.p); fireEvent.click(screen.getByTestId('forward')); return read; }],
+  ])('Back and return by %s during a start-over, the re-read last: the new session stays, address included', async (_, comeBack) => {
+    const end = pending<typeof REPORT>();
+    api.endSession.mockReturnValue(end.p);
+    await enterByNotice();
+    press(); confirm();
+    await goBack();
+    const read = comeBack();
+    await end.resolve(REPORT);
+    await showsNew();
+    await read.resolve(running()); await settled();
+    await showsNew();
+    expect(where().textContent).toBe('/practice/sc1?session=s2');
+    expect(log().queryByText('old question')).toBeNull();
+    expect(api.startSession).toHaveBeenCalledTimes(1);
+  });
+
+  it.each([
+    ['answered', (s: ReturnType<typeof pending<ReturnType<typeof fresh>>>) => s.resolve(fresh())],
+    ['rejected with session_active', (s: ReturnType<typeof pending<ReturnType<typeof fresh>>>) => s.reject(rejected(409, 'session_active', { session_id: 's2' }))],
+    ['lost', (s: ReturnType<typeof pending<ReturnType<typeof fresh>>>) => s.reject(new TypeError('network error'))],
+  ])('a start %s after Back: nothing more is read for the student just left', async (_, settle) => {
+    const start = pending<ReturnType<typeof fresh>>();
+    api.startSession.mockReturnValue(start.p);
+    await enterByNotice();
+    press(); confirm();
+    await waitFor(() => expect(api.startSession).toHaveBeenCalledTimes(1));
+    await goBack();
+    api.getPractice.mockClear(); api.getSession.mockClear();
+    await settle(start); await settled();
+    expect(api.getPractice).not.toHaveBeenCalled();
+    expect(api.getSession).not.toHaveBeenCalled();
+    expect(where().textContent).toBe('/practice/sc2');
+  });
+
+  it('an end rejected after Back shows nothing, and the conversation can be used again on return', async () => {
+    const end = pending<never>();
+    api.endSession.mockReturnValue(end.p);
+    await enterByNotice();
+    press(); confirm();
+    await goBack();
+    await end.reject(rejected(409, 'turn_in_progress')); await settled();
+    expect(screen.queryByRole('alert')).toBeNull();
+    goToActive(); await settled();
+    expect(alert()).toBeUndefined();
+    expect(input().disabled).toBe(false);
+    expect(button('Start over').disabled).toBe(false);
+  });
+
+  it('Back while the dialog is open: it does not open again on return', async () => {
+    await enterByNotice();
+    press();
+    await goBack(); goToActive(); await settled();
+    expect(log().queryByText('old question')).not.toBeNull();
+    expect(dialog()).toBeNull();
+  });
+
+  it('a failed start-over leaves no error on the chat of another student', async () => {
+    const jun = () => session('s9', 0, [turn(1, 'student', 'hi, I am Jun')], { scenario_id: 'sc2' });
+    await enterByNotice();
+    api.startSession.mockRejectedValueOnce(rejected(403, 'forbidden')).mockResolvedValue(jun());
+    api.getSession.mockResolvedValue(over());
+    api.getCurrentSession.mockResolvedValue(null);
+    api.getPractice.mockResolvedValue({ groups: [], scenarios: [scenario, { ...scenario, id: 'sc2', name: 'Jun' }] });
+    press(); confirm();
+    await showsOldEnded();
+    expect(alert()).toBeTruthy();
+    fireEvent.click(screen.getByTestId('back'));
+    await waitFor(() => expect(log().queryByText('hi, I am Jun')).not.toBeNull());
+    expect(where().textContent).toBe('/practice/sc2?session=s9');
+    expect(alert()).toBeUndefined();
+    expect(screen.queryByRole('button', { name: 'Choose a student' })).toBeNull();
+  });
+
+  it('Back during the view load of the new session: the address of that page is left alone', async () => {
+    const load = pending<object>();
+    await enterByNotice();
+    api.getPractice.mockReturnValue(load.p);
+    press(); confirm();
+    await waitFor(() => expect(api.startSession).toHaveBeenCalledTimes(1));
+    await goBack();
+    await load.resolve({ groups: [], scenarios: [scenario] }); await settled();
+    expect(where().textContent).toBe('/practice/sc2');
+  });
+
+  it('Back while a failed start-over reads the old session again: the other student’s chat shows nothing of it and keeps its focus', async () => {
+    const reread = pending<ReturnType<typeof over>>();
+    await enterByNotice();
+    api.startSession.mockRejectedValueOnce(new TypeError('network error')).mockResolvedValue(session('s9', 0, [turn(1, 'student', 'hi, I am Jun')], { scenario_id: 'sc2' }));
+    api.getSession.mockReturnValue(reread.p);
+    api.getCurrentSession.mockResolvedValue(null);
+    api.getPractice.mockResolvedValue({ groups: [], scenarios: [scenario, { ...scenario, id: 'sc2', name: 'Jun' }] });
+    press(); confirm();
+    await waitFor(() => expect(alert()).toBe(FAILED));
+    fireEvent.click(screen.getByTestId('back'));
+    await waitFor(() => expect(log().queryByText('hi, I am Jun')).not.toBeNull());
+    expect(log().queryByText(WAIT)).toBeNull();
+    act(() => button('Other students').focus());
+    await reread.resolve(over()); await settled();
+    expect(log().queryByText('hi, I am Jun')).not.toBeNull();
+    expect(log().queryByText('old question')).toBeNull();
+    expect(alert()).toBeUndefined();
+    expect(input().disabled).toBe(false);
+    expect(document.activeElement).toBe(button('Other students'));
+  });
+
+  it('return during a start-over that meets another scenario’s session: a late re-read does not put the old conversation behind the notice', async () => {
+    const end = pending<typeof REPORT>(), read = pending<ReturnType<typeof running>>();
+    api.endSession.mockReturnValue(end.p);
+    await enterByNotice();
+    press(); confirm();
+    await goBack();
+    api.getSession.mockReturnValueOnce(read.p).mockResolvedValue(session('s9', 0, [turn(1, 'student', 'hi, I am Jun')], { scenario_id: 'sc2' }));
+    api.startSession.mockRejectedValue(rejected(409, 'session_active', { session_id: 's9' }));
+    fireEvent.click(screen.getByTestId('forward'));
+    await end.resolve(REPORT);
+    await screen.findByText(NOTICE);
+    await read.resolve(running()); await settled();
+    api.getCurrentSession.mockReturnValue(new Promise(() => {}));
+    goToActive();
     expect(screen.queryByText('old question')).toBeNull();
   });
 });
