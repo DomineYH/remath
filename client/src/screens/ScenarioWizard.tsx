@@ -44,8 +44,14 @@ function cleanDraft(d: Draft): Draft {
   return { ...d, internal: { ...d.internal, misconceptions: d.internal.misconceptions.filter((_, i) => keep[i]) }, classification: { leverage: rows(d.classification.leverage), object: rows(d.classification.object) }, translations: { ko: tr(d.translations.ko), en: tr(d.translations.en) } };
 }
 
+/** 폼과 모든 상태는 주소 하나(새 시나리오 또는 :id)의 것이다: 방문 기록으로 편집 화면끼리 바로 오가도 화면을 새로 만든다(#216). */
 export function ScenarioWizard() {
-  const t = useT(), me = useMe(), navigate = useNavigate(), { id } = useParams();
+  const { id } = useParams();
+  return <Wizard key={id ?? 'new'} id={id} />;
+}
+
+function Wizard({ id }: { id: string | undefined }) {
+  const t = useT(), me = useMe(), navigate = useNavigate();
   const [d, setD] = useState<Draft | undefined>(() => (id ? undefined : emptyDraft())), [loadedName, setLoadedName] = useState(''), [published, setPublished] = useState(false), [savedId, setSavedId] = useState(id);
   const [step, setStep] = useState(0), [copied, setCopied] = useState(false), [confirmed, setConfirmed] = useState<(typeof MANUAL)[number][]>([]);
   const [err, setErr] = useState<unknown>(), [busy, setBusy] = useState(false), [slug, setSlug] = useState<string>();

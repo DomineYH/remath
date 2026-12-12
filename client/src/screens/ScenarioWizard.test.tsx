@@ -5,7 +5,8 @@ import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testi
 import * as S from '@remath/shared';
 import { MOCK_BRIEF_DRAWINGS } from '@remath/shared/drawing-fixtures';
 import seoyeon from '@remath/seed/scenarios/seoyeon.json';
-import { MemoryRouter, Route, Routes, useLocation } from 'react-router';
+import { MemoryRouter, Route, Routes, useLocation, useNavigate, type NavigateFunction } from 'react-router';
+import { useEffect } from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { z } from 'zod';
 import { Toast } from '../components/Toast.tsx';
@@ -30,10 +31,14 @@ const of = (outcome: Outcome['outcome'], ...at: string[]) => at.map(a => { const
 
 const Url = () => <output data-testid="url">{useLocation().pathname + JSON.stringify(useLocation().state)}</output>;
 const url = () => screen.getByTestId('url').textContent;
-async function mount(scenario?: Input) {
+let navigate: NavigateFunction;
+const History = () => { const n = useNavigate(); useEffect(() => { navigate = n; }, [n]); return null; };
+/** The browser's history: jumps straight from one address to another, without the list in between. */
+const go = (n: number) => act(async () => { await navigate(n); });
+async function mount(scenario?: Input, entries = [scenario ? `/admin/scenarios/${ID}` : '/admin/scenarios/new']) {
   if (scenario) api.getScenario.mockResolvedValue(stored(scenario));
-  render(<LangProvider><MemoryRouter initialEntries={[scenario ? `/admin/scenarios/${ID}` : '/admin/scenarios/new']}>
-    <Routes><Route path="/admin/scenarios" element={<AdminScenariosScreen />} /><Route path="/admin/scenarios/new" element={<ScenarioWizard />} /><Route path="/admin/scenarios/:id" element={<ScenarioWizard />} /></Routes><Url /><Toast />
+  render(<LangProvider><MemoryRouter initialEntries={entries}>
+    <Routes><Route path="/admin/scenarios" element={<AdminScenariosScreen />} /><Route path="/admin/scenarios/new" element={<ScenarioWizard />} /><Route path="/admin/scenarios/:id" element={<ScenarioWizard />} /></Routes><Url /><History /><Toast />
   </MemoryRouter></LangProvider>);
   await screen.findByRole('navigation', { name: 'Wizard steps' });
 }
@@ -238,5 +243,73 @@ describe('generating from the wizard', () => {
     await act(async () => reply({ drawing: MOCK_BRIEF_DRAWINGS.problem.first }));
     expect((screen.getByLabelText(PROBLEM) as HTMLTextAreaElement).value).toBe('');
     expect(slot('Problem picture').getByText('The text has changed. Generate the picture again.')).toBeTruthy();
+  });
+});
+
+describe('the editor belongs to one address (#216)', () => {
+  const A = ID, B = '00000000-0000-4000-8000-000000000002', NEW = '/admin/scenarios/new', LIST = '/admin/scenarios';
+  const NAMED: Record<string, Input> = { [A]: edit({ en: { name: 'Anna', problem: 'A only' } }), [B]: edit({ en: { name: 'Ben', problem: 'B only', problem_drawing: { removed: true } } }) };
+  const title = () => screen.getByRole('heading', { level: 2 }).textContent;
+  /** Opens the last of three history entries; the first one is the other editor. */
+  async function open(first: string, last: string) {
+    api.getScenario.mockImplementation(async (id: string) => ({ ...stored(NAMED[id]), id }));
+    api.updateScenario.mockImplementation(async (id: string, b: Input) => ({ ...stored(b), id }));
+    const at = (x: string) => x === NEW ? NEW : `${LIST}/${x}`;
+    await mount(undefined, [at(first), LIST, at(last)]);
+  }
+  const sent = () => api.updateScenario.mock.calls.map(([id, b]) => [id, b.translations.en.name]);
+
+  it('a picture asked for in A does not reach B: the slot removed in B stays removed (F4)', async () => {
+    let reply!: (v: object) => void;
+    api.generateBriefDrawing.mockReturnValue(new Promise(r => { reply = r; }));
+    await open(A, B);
+    await go(-2);
+    await step('Problem & solution');
+    await act(async () => fireEvent.click(slot('Problem picture').getByRole('button', { name: 'Generate picture' })));
+    await go(2);
+    await act(async () => reply({ drawing: MOCK_BRIEF_DRAWINGS.problem.first }));
+    await click('Save draft');
+    const [id, { translations: { en } }] = api.updateScenario.mock.calls[0];
+    expect([id, en.problem, en.problem_drawing]).toEqual([B, 'B only', { removed: true }]);
+  });
+  it('from one editor to another: step, confirmations and stop notice start fresh, and Save goes to the scenario on the screen', async () => {
+    await open(B, A);
+    api.updateScenario.mockImplementationOnce(async (id: string, b: Input) => ({ ...stored({ ...b, translations: DRAWN.translations }, of('generated', 'en problem')), id }));
+    await pressPublish();
+    expect(screen.getByText(/Nothing is published yet/)).toBeTruthy();
+    await go(-2);
+    expect([title(), screen.getByRole('button', { name: 'Student profile' }).getAttribute('aria-current')]).toEqual(['Edit scenario · Ben', 'step']);
+    await step('Problem & solution');
+    expect(screen.queryByText(/Nothing is published yet/)).toBeNull();
+    await step('Safety review');
+    expect((screen.getAllByRole('checkbox') as HTMLInputElement[]).map(x => x.checked)).toEqual([false, false, false, false]);
+    api.updateScenario.mockClear();
+    await click('Save draft');
+    expect(sent()).toEqual([[B, 'Ben']]);
+    expect(url()).toBe('/admin/scenariosnull');
+  });
+  it('from a new scenario to an editor: Save updates that scenario and creates none', async () => {
+    await open(A, NEW);
+    await go(-2);
+    expect(title()).toBe('Edit scenario · Anna');
+    await click('Save draft');
+    expect([sent(), api.createScenario.mock.calls]).toEqual([[[A, 'Anna']], []]);
+  });
+  it('from an editor to a new scenario: the form is empty and Save creates', async () => {
+    await open(NEW, A);
+    await go(-2);
+    expect([title(), (document.querySelector('#f-name') as HTMLInputElement).value]).toEqual(['New scenario', '']);
+    fireEvent.change(document.querySelector('#f-name')!, { target: { value: 'Cora' } });
+    await click('Save draft');
+    expect([sent(), api.createScenario.mock.calls.map(([b]) => b.translations.ko.name)]).toEqual([[], ['Cora']]);
+  });
+  it('a new scenario whose publish fails keeps its form and its id: the second press updates it', async () => {
+    await mount();
+    await click('Fill example (Seoyeon)');
+    api.publishScenario.mockRejectedValueOnce(new Error('x'));
+    await pressPublish();
+    expect(url()).toBe('/admin/scenarios/newnull');
+    await click('Publish');
+    expect([api.createScenario.mock.calls.length, api.updateScenario.mock.calls.map(([id]) => id), url()]).toEqual([1, [ID], '/admin/scenariosnull']);
   });
 });
