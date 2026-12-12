@@ -260,6 +260,37 @@ describe('what a save leaves alone (box 4)', () => {
   });
 });
 
+// An editor opened before the deploy sends no slot keys and publishes right after the save: it can neither show new pictures nor stop for them.
+describe('a save fills only the slots whose key was in the body (F5)', () => {
+  /** NOAH as raw JSON without the keys of the given slots. */
+  const without = (...missing: string[]) => {
+    const body = structuredClone(NOAH) as Row;
+    for (const at of missing) { const [lang, kind] = at.split(' '); delete body.translations[lang][`${kind}_drawing`]; }
+    return body;
+  };
+  const NONE = Object.fromEntries(SLOTS.map(at => [at, null]));
+  it.each(['POST', 'PUT'] as const)('%s without the keys, then publish: published as text only, no call, nothing filled or reported', async method => {
+    const s = await setup();
+    const put = method === 'PUT' ? (await s.create()).id : undefined, before = { reqs: s.reqs.length, fills: s.fills.length };
+    const r = put ? await s.saved(s.req('PUT', `/${put}`, without(...SLOTS))) : await s.create(without(...SLOTS));
+    expect([r.brief_drawings, r.translations.ko.problem_drawing, s.reqs.length, s.fills.length]).toEqual([[], null, before.reqs, before.fills]);
+    const pub = await s.req('POST', `/${r.id}/publish`, { confirmed: ['m1', 'm2', 'm3', 'm4'] });
+    expect([pub.statusCode, pub.json().status, s.slots(), s.reqs.length]).toEqual([200, 'published', NONE, before.reqs]);
+  });
+  it.each(['POST', 'PUT'] as const)('%s with some keys: only the empty slots that were sent are filled and reported', async method => {
+    const s = await setup({ reply: (_, n) => { if (method === 'PUT' && n <= 4) throw new Error('setup'); return JSON.stringify(DRAWN); } });
+    const body = without('ko solution', 'en problem'), id = method === 'PUT' ? (await s.create()).id : undefined, before = s.reqs.length;
+    const r = id ? await s.saved(s.req('PUT', `/${id}`, body)) : await s.create(body);
+    expect([outcomes(r), s.reqs.slice(before).map(where).sort()]).toEqual([{ 'ko problem': 'generated', 'en solution': 'generated' }, ['en solution', 'ko problem']]);
+    expect(s.slots()).toEqual({ ...NONE, ...Object.fromEntries(['ko problem', 'en solution'].map(at => [at, { spec: DRAWN, source: source(at) }])) });
+  });
+  it('text over the cap in a slot whose key is missing is not reported', async () => {
+    const s = await setup(), body = without('ko problem', 'ko solution');
+    body.translations.ko.problem = 'x'.repeat(2001);
+    expect(outcomes(await s.create(body))).toEqual({ 'en problem': 'generated', 'en solution': 'generated' });
+  });
+});
+
 describe('only public text reaches the model (box 9)', () => {
   it('markers in internal.*, misconceptions, aha, t1, situation and the other fields appear in no request', async () => {
     const body = structuredClone(NOAH);

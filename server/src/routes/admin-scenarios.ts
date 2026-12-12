@@ -49,8 +49,8 @@ export function adminScenarioHandlers(deps: Deps): Handlers {
     ({ ...t, ...Object.fromEntries(made.filter(m => m.lang === t.lang).map(m => [`${m.kind}_drawing`, m.slot])) })) });
   /** 글이 저장된 뒤: 저장된 행의 빈 안내 그림 자리를 채우고(#211), 다시 읽은 행으로 답한다. 그림의 실패는 저장의 실패가 아니다.
    *  다시 읽지 못하면 채우기 전의 행에 이 저장이 만든 그림을 넣어 답한다: 게시가 멈춰 그 그림을 보여 주고, 다시 누르면 함께 저장된다. */
-  const filled = async (req: FastifyRequest, id: string, gone: AbortSignal) => {
-    const s = await load(req, id), todo = S.briefTodo(toInput(s));
+  const filled = async (req: FastifyRequest, id: string, b: Input, gone: AbortSignal) => {
+    const s = await load(req, id), todo = S.briefTodo(toInput(s)).filter(S.briefSent(b));
     const made = await fillSaved(deps, req.log, id, todo, gone);
     const now = !todo.length ? s : await load(req, id).catch(err => {
       if (err instanceof ApiFail) throw err;   // 그새 삭제됐다
@@ -70,7 +70,7 @@ export function adminScenarioHandlers(deps: Deps): Handlers {
       await save(id, slug, req.body as Input);
       await audit(db, req.log, { actor_id: actor(req), action: 'scenario.create', target: id, meta: { slug } });
       reply.code(201);
-      return filled(req, id, gone);
+      return filled(req, id, req.body as Input, gone);
     },
 
     'GET /api/admin/scenarios/:id': async req => toAdmin(await load(req, idParam(req))),
@@ -80,7 +80,7 @@ export function adminScenarioHandlers(deps: Deps): Handlers {
       const gone = goneSignal(req, reply), id = idParam(req), s = await load(req, id);
       if (!(await save(id, null, req.body as Input))) throw new ApiFail('not_found');
       await audit(db, req.log, { actor_id: actor(req), action: 'scenario.update', target: id, meta: { slug: s.slug } });
-      return filled(req, id, gone);
+      return filled(req, id, req.body as Input, gone);
     },
 
     /**

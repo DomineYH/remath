@@ -162,6 +162,22 @@ describe('a picture belongs to its edition', () => {
     expect((screen.getByLabelText(PROBLEM) as HTMLTextAreaElement).value).toBe('');
     expect(screen.getAllByText(/^The picture was removed\./)).toHaveLength(2);
   });
+  it('every save sends the key of all four slots, also for a new scenario and an empty edition: the server fills only the slots it was sent', async () => {
+    const sent = (body: Input) => { const { ko, en } = JSON.parse(JSON.stringify(body)).translations; return [ko, en].map(t => [t.problem, t.problem_drawing, t.solution_drawing]); };
+    await mount();
+    fireEvent.change(document.querySelector('#f-name')!, { target: { value: 'Cora' } });
+    await click('Save draft');
+    expect(sent(api.createScenario.mock.calls[0][0])).toEqual([['', null, null], ['', null, null]]);
+    cleanup();
+    await mount();
+    await click('Fill example (Seoyeon)');
+    await click('Save draft');
+    expect(sent(api.createScenario.mock.calls[1][0])).toEqual([[SEO.translations.ko.problem, null, null], [SEO.translations.en.problem, null, null]]);
+    cleanup();
+    await mount(SEO);
+    await click('Save draft');
+    expect(sent(api.updateScenario.mock.calls[0][1])).toEqual([[SEO.translations.ko.problem, null, null], [SEO.translations.en.problem, null, null]]);
+  });
   it('a removed picture is sent as removed, and stays removed after a publish stop', async () => {
     await mount(DRAWN);
     await step('Problem & solution');

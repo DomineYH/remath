@@ -227,6 +227,13 @@ describe('AiRoleInput: the model is not a key (#162)', () => {
 describe('brief drawing slots', () => {
   const spec = { v: 1, w: 200, h: 100, shapes: [{ kind: 'rect', x: 10, y: 10, w: 50, h: 30, fill: 'gray' }] };
   const problem = { spec, source: { problem: 'P?' } }, solution = { spec, source: { problem: 'P?', student_solution: 'S!' } };
+  it('a save body without a slot key parses as null and is remembered as not sent; a null or removed slot is sent', () => {
+    const body = { lang: 'ko', student_prefix: '', mentor_prefix: '', grade: '5', internal: {}, classification: { leverage: [], object: [] }, translations: { ko: { problem_drawing: null }, en: { solution_drawing: { removed: true } } } };
+    const s = S.ScenarioInput.parse(body), sent = (b: typeof s) => (['ko', 'en'] as const).flatMap(lang => (['problem', 'solution'] as const).filter(kind => S.briefSent(b)({ lang, kind })).map(kind => `${lang} ${kind}`));
+    expect([s.translations.ko, s.translations.en].map(x => [x.problem_drawing, x.solution_drawing])).toEqual([[null, null], [null, { removed: true }]]);
+    expect(sent(s)).toEqual(['ko problem', 'en solution']);
+    expect(sent(S.ScenarioInput.parse(s))).toEqual(['ko problem', 'ko solution', 'en problem', 'en solution']);   // the editor sends what it parsed, so it sends every key
+  });
   it('a translation without the keys (an older client or seed file) reads "not yet"', () => {
     expect(S.Translation.parse({})).toMatchObject({ problem_drawing: null, solution_drawing: null });
   });

@@ -167,6 +167,21 @@ describeMock('a save fills the empty brief drawing slots, like the server (#211)
     expect(outcomes(a)).toEqual({ 'en problem': 'too_long' });
     expect([a.translations.ko.problem_drawing, a.translations.ko.solution_drawing, a.translations.en.problem.length, p.calls]).toEqual([stale, { removed: true }, 2001, []]);
   });
+  it('only the slots whose key was in the body are filled and reported (F5): an older editor sends none and publishes without new pictures', async () => {
+    const without = (...missing: string[]) => {
+      const body = structuredClone(SEO) as unknown as { translations: Record<string, Record<string, unknown>> };
+      for (const at of missing) { const [lang, kind] = at.split(' '); delete body.translations[lang][`${kind}_drawing`]; }
+      return body as unknown as Input;
+    };
+    const p = recorder(), { admin } = await env(mockTarget({ provider: p.provider })), none = without('ko problem', 'ko solution', 'en problem', 'en solution');
+    const pictures = ({ translations: { ko, en } }: Pick<Input, 'translations'>) => [ko.problem_drawing, ko.solution_drawing, en.problem_drawing, en.solution_drawing];
+    const a = await admin.createScenario(none);
+    expect([outcomes(a), pictures(a), p.calls]).toEqual([{}, [null, null, null, null], []]);
+    expect(outcomes(await admin.updateScenario(a.id, without('ko solution', 'en problem')))).toEqual({ 'ko problem': 'generated', 'en solution': 'generated' });
+    expect(p.calls.sort()).toEqual(['problem', 'solution']);
+    const b = await admin.updateScenario(a.id, none), published = await admin.publishScenario(a.id, { confirmed: [...ALL] });
+    expect([outcomes(b), published.status, pictures(published), p.calls.length]).toEqual([{}, 'published', [null, null, null, null], 2]);
+  });
   it('a save that overtakes a slower one keeps its own text and pictures', async () => {
     let open!: () => void, held = 0;
     const opened = new Promise<void>(r => { open = r; });

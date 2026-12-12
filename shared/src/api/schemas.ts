@@ -64,8 +64,21 @@ const ScenarioBase = z.object({
   internal: Internal, classification: Classification,
   translations: z.object({ ko: Translation, en: Translation }),
 });
-export const ScenarioInput = ScenarioBase.refine(s => [s.translations.ko, s.translations.en].every(t => t.misconceptions.length === s.internal.misconceptions.length),
-  'translations.*.misconceptions must align with internal.misconceptions');
+const { problem_drawing, solution_drawing } = Translation.shape;
+const SentTranslation = Translation.extend({ problem_drawing: problem_drawing.unwrap().optional(), solution_drawing: solution_drawing.unwrap().optional() });
+/** 저장 본문마다 키가 없던 안내 그림 자리. 파싱한 값에서는 그 자리도 null 이라 구별되지 않는다. */
+const unsent = new WeakMap<object, string[]>();
+export const ScenarioInput = ScenarioBase.extend({ translations: z.object({ ko: SentTranslation, en: SentTranslation }) })
+  .refine(s => [s.translations.ko, s.translations.en].every(t => t.misconceptions.length === s.internal.misconceptions.length),
+    'translations.*.misconceptions must align with internal.misconceptions')
+  .transform(({ translations: { ko, en }, ...s }): z.infer<typeof ScenarioBase> => {
+    const filled = (t: typeof ko) => ({ ...t, problem_drawing: t.problem_drawing ?? null, solution_drawing: t.solution_drawing ?? null });
+    const input = { ...s, translations: { ko: filled(ko), en: filled(en) } };
+    unsent.set(input, Object.entries({ ko, en }).flatMap(([lang, t]) => BRIEF_KINDS.filter(kind => t[`${kind}_drawing`] === undefined).map(kind => `${lang} ${kind}`)));
+    return input;
+  });
+/** 저장은 본문에 키가 있던 자리만 채운다(ADR-0007): 키를 모르는 이전 편집 화면은 새 그림을 보여 주지도, 게시를 멈추지도 못한다. b = ScenarioInput 이 파싱해 낸 바로 그 객체(복사본은 모두 보낸 것으로 본다). */
+export const briefSent = (b: z.infer<typeof ScenarioInput>) => ({ lang, kind }: { lang: z.infer<typeof Lang>; kind: (typeof BRIEF_KINDS)[number] }) => !unsent.get(b)?.includes(`${lang} ${kind}`);
 
 export const Compiled = z.object({ student: z.string(), analysis: z.string().nullable(), mentor: z.string() });
 export const ScenarioAdmin = ScenarioBase.extend({

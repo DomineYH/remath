@@ -43,7 +43,7 @@ export function briefStale(kind: BriefKind, slot: BriefSlot, t: Pick<Translation
 type Editions = { translations: Record<Lang, Translation> };
 export interface BriefTodo { lang: Lang; kind: BriefKind; input: Exclude<BriefInput, { reason: 'empty' }> }
 
-/** 저장이 채울 자리: 비어 있고 글이 있는 자리. 글이 상한을 넘은 자리도 싣는다(만들지 않고 알린다). 그림이 있거나 뺀 자리는 없다. */
+/** 저장이 채울 자리: 비어 있고 글이 있는 자리. 글이 상한을 넘은 자리도 싣는다(만들지 않고 알린다). 그림이 있거나 뺀 자리는 없다. 저장은 여기서 본문에 키가 있던 자리(briefSent)만 남긴다. */
 export const briefTodo = (s: Editions): BriefTodo[] => (['ko', 'en'] as const).flatMap(lang => BRIEF_KINDS.flatMap(kind => {
   const t = s.translations[lang], input = briefInput(kind, t);
   return t[`${kind}_drawing`] !== null || (!input.ok && input.reason === 'empty') ? [] : [{ lang, kind, input }];
