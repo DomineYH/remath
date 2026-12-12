@@ -25,14 +25,14 @@ const DRAWN = SEED_DRAWINGS.noah;
 const DRAWING_ROW = { role: 'drawing', key_source: 'own', provider: 'anthropic', key_ciphertext: seal(ANT, SECRET), model: 'claude-d', effort: 'low' };
 
 /** Answers auth_sessions and ai_settings only; every other read and every write is recorded in calls. */
-function fakeDb(ai: unknown[]) {
+function fakeDb(ai: unknown[] | Error) {
   const calls: string[] = [], later = new Date(Date.now() + 3600_000).toISOString();
   const users = { adm: { id: 'a', nickname: 'admin', role: 'admin' }, kim: { id: 'k', nickname: 'kim', role: 'teacher' } } as const;
   const from = (table: string) => {
     let op = 'select', hash = '';
     const run = async () => {
       calls.push(`${op} ${table}`);
-      if (table === 'ai_settings') return { data: structuredClone(ai), error: null };
+      if (table === 'ai_settings') return ai instanceof Error ? { data: null, error: { code: 'XX000', message: ai.message } } : { data: structuredClone(ai), error: null };
       const who = Object.entries(users).find(([t]) => sha256(t) === hash);
       return { data: table === 'auth_sessions' && who ? { realm: who[1].role, expires_at: later, user: { ...who[1], pw_updated_at: later, password_hash: 'x' } } : null, error: null };
     };
@@ -59,7 +59,7 @@ function fakeProviders(replies: (string | Error)[]) {
   return { reqs, providersFor };
 }
 
-async function setup(o: { config?: typeof mockConfig; ai?: unknown[]; replies?: (string | Error)[] } = {}) {
+async function setup(o: { config?: typeof mockConfig; ai?: unknown[] | Error; replies?: (string | Error)[] } = {}) {
   let logs = '';
   const stream = new Writable({ write(chunk, _e, cb) { logs += chunk; cb(); } });
   const f = fakeDb(o.ai ?? [DRAWING_ROW]), p = fakeProviders(o.replies ?? []);
@@ -133,6 +133,7 @@ describe('a failed generation is 200 { drawing: null } and one log line without 
   const bad = JSON.stringify({ ...DRAWN, v: 2, leak: 'SENTINEL_REPLY' });
   it.each([
     ['the drawing role is not set up', { ai: [] }, { code: 'ai_not_configured' }],
+    ['the settings cannot be read', { ai: new Error('SENTINEL_DB') }, { code: 'unexpected' }],
     ['the key cannot be opened', { ai: [{ ...DRAWING_ROW, key_ciphertext: seal(ANT, Buffer.alloc(32, 9).toString('base64')) }] }, { code: 'vault_decrypt_failed' }],
     ['the provider refuses', { replies: [new AdapterError('anthropic', 'provider_rejected', `401 ${ANT} SENTINEL_PROVIDER`, { status: 401, kind: 'authentication_error' })] },
       { provider: 'anthropic', code: 'provider_rejected', status: 401, kind_of_error: 'authentication_error' }],

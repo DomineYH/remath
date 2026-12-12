@@ -20,6 +20,9 @@ export async function drawingBot({ db, config, providersFor }: DrawingDeps, log:
   catch (err) { return { code: err instanceof Unconfigured ? err.code : 'unexpected' }; }
 }
 
+/** 안내 그림의 봇(라우트와 저장): 설정 읽기 실패도 다른 실패처럼 고정 코드로 답한다. 미리보기(#117)는 drawingBot 을 그대로 써 500 이다. */
+export const briefBot = (deps: DrawingDeps, log: FastifyBaseLogger) => drawingBot(deps, log).catch(() => ({ code: 'unexpected' }));
+
 /** 로그에 넣어도 되는 값만(Q9): 공급자·코드·상태·종류. 오류 객체·오류 이름·키·공급자 메시지·글·모델 응답은 넣지 않는다. */
 export const failureFields = (f: DrawingFailure) => f.reason === 'provider' ? { provider: f.provider, code: f.code, status: f.status, kind: f.kind }
   : { code: f.reason === 'invalid_spec' ? 'invalid_spec' : 'unexpected' };
