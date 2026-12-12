@@ -2,10 +2,11 @@
 import { randomUUID } from 'node:crypto';
 import { checkTemplates, compileScenario } from '@remath/prompts';
 import * as S from '@remath/shared';
-import type { FastifyRequest } from 'fastify';
+import type { FastifyReply, FastifyRequest } from 'fastify';
 import type { z } from 'zod';
 import type { Deps, Handlers } from '../app.ts';
 import { audit } from '../audit.ts';
+import { fillSaved } from '../brief-drawings.ts';
 import { must, readAll } from '../db.ts';
 import { ApiFail } from '../errors.ts';
 import { SCENARIO_SELECT, toAdmin, toInput, toSummary, type ScenarioDbRow } from '../projection.ts';
@@ -22,7 +23,8 @@ export const idParam = (req: FastifyRequest) => {
   return id;
 };
 
-export function adminScenarioHandlers({ db, config }: Deps): Handlers {
+export function adminScenarioHandlers(deps: Deps): Handlers {
+  const { db, config } = deps;
   const templatesOk = checkTemplates(config.templates).every(t => t.ok);
   const compile = (i: Input) => compileScenario(i, i.translations[i.lang], i.lang, config.templates);
   const actor = (req: FastifyRequest) => req.auth!.user.id;
@@ -36,6 +38,20 @@ export function adminScenarioHandlers({ db, config }: Deps): Handlers {
   /** 시나리오 행(draft + compiled_prompt null) + 번역 2행을 한 트랜잭션으로(0004). slug 가 있으면 생성. */
   const save = async (id: string, slug: string | null, b: Input) =>
     must(await db.rpc('save_scenario', { p_id: id, p_slug: slug, p_input: b })) === true;
+  /** 클라이언트가 끊기면 abort. 첫 await 전에 건다(sessions.ts 의 턴과 같은 자리). */
+  const goneSignal = (req: FastifyRequest, reply: FastifyReply) => {
+    const ac = new AbortController();
+    reply.raw.on('close', () => { if (!reply.raw.writableFinished) ac.abort(); });
+    if (reply.raw.destroyed || req.raw.socket?.destroyed) ac.abort();
+    return ac.signal;
+  };
+  /** 글이 저장된 뒤: 저장된 행의 빈 안내 그림 자리를 채우고(#211), 다시 읽은 행으로 답한다. 그림의 실패는 저장의 실패가 아니다. */
+  const filled = async (req: FastifyRequest, id: string, gone: AbortSignal) => {
+    const s = await load(req, id), todo = S.briefTodo(toInput(s));
+    await fillSaved(deps, req.log, id, todo, gone);
+    const now = todo.length ? await load(req, id) : s;
+    return { ...toAdmin(now), brief_drawings: S.briefOutcomes(todo, toInput(now)) };
+  };
 
   return {
     'GET /api/admin/scenarios': async req =>
@@ -43,21 +59,21 @@ export function adminScenarioHandlers({ db, config }: Deps): Handlers {
 
     /** 새 시나리오는 초안, slug 는 서버가 만든다. */
     'POST /api/admin/scenarios': async (req, reply) => {
-      const id = randomUUID(), slug = `scenario-${id.slice(0, 8)}`;
+      const gone = goneSignal(req, reply), id = randomUUID(), slug = `scenario-${id.slice(0, 8)}`;
       await save(id, slug, req.body as Input);
       await audit(db, req.log, { actor_id: actor(req), action: 'scenario.create', target: id, meta: { slug } });
       reply.code(201);
-      return toAdmin(await load(req, id));
+      return filled(req, id, gone);
     },
 
     'GET /api/admin/scenarios/:id': async req => toAdmin(await load(req, idParam(req))),
 
     /** 초안 저장 = 항상 draft + compiled_prompt null(게시본은 내려간다). updated_at 이 옮겨져 진행 중인 게시를 무효로 한다. */
-    'PUT /api/admin/scenarios/:id': async req => {
-      const id = idParam(req), s = await load(req, id);
+    'PUT /api/admin/scenarios/:id': async (req, reply) => {
+      const gone = goneSignal(req, reply), id = idParam(req), s = await load(req, id);
       if (!(await save(id, null, req.body as Input))) throw new ApiFail('not_found');
       await audit(db, req.log, { actor_id: actor(req), action: 'scenario.update', target: id, meta: { slug: s.slug } });
-      return toAdmin(await load(req, id));
+      return filled(req, id, gone);
     },
 
     /**

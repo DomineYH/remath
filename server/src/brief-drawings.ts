@@ -1,10 +1,14 @@
 // 그림 생성의 서버 조각(#117·#211): drawing 역할의 봇, 실패 로그의 고정 필드, 안내 그림 한 장. 미리보기·안내 그림 라우트·시나리오 저장·채우기 CLI 가 같이 쓴다.
 import { briefDrawingPrompt } from '@remath/prompts';
-import type { BriefKind } from '@remath/shared';
-import { generateBriefDrawing, mockProvider, type BotCfg, type BriefRequest, type DrawingFailure, type Lang } from '@remath/shared/engine';
+import type { BriefKind, briefSlot, BriefTodo } from '@remath/shared';
+import { fillBriefDrawings, generateBriefDrawing, mockProvider, type BotCfg, type BriefRequest, type DrawingFailure, type Lang } from '@remath/shared/engine';
 import type { FastifyBaseLogger } from 'fastify';
 import type { Deps } from './app.ts';
 import { readAiRows, resolveBot, Unconfigured } from './bots.ts';
+import { must, type Db } from './db.ts';
+
+/** 저장 한 번이 그림을 기다리는 상한. 네 장을 동시에 만들므로 한 장의 기한과 같다. */
+const SAVE_BUDGET_MS = 120_000;
 
 export type DrawingDeps = Pick<Deps, 'db' | 'config' | 'providersFor'>;
 
@@ -29,4 +33,18 @@ export async function drawBrief(p: { bot: BotCfg; templates: DrawingDeps['config
   const { drawing, failure } = await generateBriefDrawing({ bot: p.bot, system: briefDrawingPrompt(brief.kind, lang, p.templates), brief, signal: p.signal });
   if (failure) warnBrief(p.log, { kind: brief.kind, lang }, (p.signal.reason as Error | undefined)?.name === 'TimeoutError' ? { code: 'timeout' } : failureFields(failure));
   return drawing;
+}
+
+/** 자리 하나를 0011 fill_brief_drawing 으로 쓴다: 비어 있고 글이 그림을 만든 글과 같을 때만. touch = 초안일 때만 쓰고 updated_at 을 옮긴다(저장), 아니면 상태를 보지 않는다(채우기 CLI). */
+export const storeBrief = async (db: Db, scenarioId: string, at: { lang: Lang; kind: BriefKind }, slot: ReturnType<typeof briefSlot>, touch: boolean) =>
+  must(await db.rpc('fill_brief_drawing', { p_scenario_id: scenarioId, p_lang: at.lang, p_kind: at.kind, p_slot: slot, p_touch: touch })) === true;
+
+/** 저장한 뒤 빈 자리를 채운다(ADR-0007). 던지지 않는다: 설정 읽기·봇·호출·쓰기의 실패는 로그만 남기고 그 자리는 빈 채로 둔다. */
+export async function fillSaved(deps: DrawingDeps, log: FastifyBaseLogger, scenarioId: string, todo: BriefTodo[], gone: AbortSignal): Promise<void> {
+  if (!todo.some(t => t.input.ok)) return;
+  const r = await drawingBot(deps, log).catch(() => ({ code: 'unexpected' }));
+  if (!('bot' in r)) { log.warn({ role: 'drawing', code: r.code }, 'brief drawing failed'); return; }
+  const { env, templates } = deps.config, signal = AbortSignal.any([AbortSignal.timeout(Math.min(env.TURN_TIMEOUT_MS, SAVE_BUDGET_MS)), gone]);
+  await fillBriefDrawings({ todo, gone, generate: (lang, brief) => drawBrief({ bot: r.bot, templates, log, signal }, lang, brief),
+    write: (at, slot) => storeBrief(deps.db, scenarioId, at, slot, true).catch(() => warnBrief(log, at, { code: 'unexpected' })) });
 }

@@ -40,9 +40,9 @@ export interface Api {
   endSession(id: string): Promise<T<typeof S.SessionReport> | null>;
   // 관리자 — 시나리오
   listScenarios(): Promise<T<typeof S.ScenarioSummary>[]>;
-  createScenario(body: T<typeof S.ScenarioInput>): Promise<T<typeof S.ScenarioAdmin>>;
+  createScenario(body: T<typeof S.ScenarioInput>): Promise<T<typeof S.ScenarioSaved>>;
   getScenario(id: string): Promise<T<typeof S.ScenarioAdmin>>;
-  updateScenario(id: string, body: T<typeof S.ScenarioInput>): Promise<T<typeof S.ScenarioAdmin>>;
+  updateScenario(id: string, body: T<typeof S.ScenarioInput>): Promise<T<typeof S.ScenarioSaved>>;
   deleteScenario(id: string): Promise<void>;
   reviewScenario(id: string): Promise<T<typeof S.ReviewResult>>;
   publishScenario(id: string, body: T<typeof S.PublishBody>): Promise<T<typeof S.ScenarioAdmin>>;

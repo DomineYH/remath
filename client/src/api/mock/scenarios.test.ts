@@ -2,6 +2,8 @@
 // HTTP groups run on any target (seam.ts); [mock] groups read the stored compiled prompt, inject templates (c7) or read audit rows (A-8).
 import * as S from '@remath/shared';
 import { compileScenario, TEMPLATES } from '@remath/prompts';
+import { MOCK_BRIEF_DRAWINGS } from '@remath/shared/drawing-fixtures';
+import { mockProvider, type Provider } from '@remath/shared/engine';
 import seoyeon from '@remath/seed/scenarios/seoyeon.json';
 import { describe, expect, it } from 'vitest';
 import type { z } from 'zod';
@@ -100,7 +102,8 @@ describe('A-4 create and update', () => {
     expect(s.slug).toMatch(/^[a-z0-9-]+$/);
     expect((await admin.listScenarios()).map(x => x.slug)).not.toContain(undefined);
     expect(new Set((await admin.listScenarios()).map(x => x.slug)).size).toBe(6);
-    expect(S.ScenarioInput.parse(await admin.getScenario(s.id))).toEqual(SEO);
+    const { ko, en } = SEO.translations, pictures = { problem_drawing: expect.objectContaining({ spec: expect.any(Object) }), solution_drawing: expect.objectContaining({ spec: expect.any(Object) }) };
+    expect(S.ScenarioInput.parse(await admin.getScenario(s.id))).toEqual({ ...SEO, translations: { ko: { ...ko, ...pictures }, en: { ...en, ...pictures } } });   // drawn at save (#211)
     expect(await admin.getScenarioPrompt(s.id)).toEqual(compileScenario(SEO, SEO.translations.ko, 'ko', TEMPLATES));
   });
   it('misconception counts must align across both editions and internal → 400', async () => {
@@ -119,6 +122,61 @@ describe('A-4 create and update', () => {
     await rejects(teacher.startSession({ scenario_id: id }), 403, 'forbidden');
     expect((await admin.startSession({ scenario_id: id })).turns[0].text).toBe(SEO.translations.ko.greet);
     await rejects(admin.updateScenario(crypto.randomUUID(), SEO), 404, 'not_found');
+  });
+});
+
+describeMock('a save fills the empty brief drawing slots, like the server (#211)', () => {
+  type Saved = z.infer<typeof S.ScenarioSaved>;
+  const outcomes = (s: Saved) => Object.fromEntries(s.brief_drawings.map(b => [`${b.lang} ${b.kind}`, b.outcome]));
+  const drawn = (kind: 'problem' | 'solution', { problem, student_solution }: Input['translations']['ko']) =>
+    ({ spec: MOCK_BRIEF_DRAWINGS[kind].first, source: kind === 'problem' ? { problem } : { problem, student_solution } });
+  /** The mock provider, recording the drawing calls as 'kind'; the ones `fails` picks are thrown. */
+  const recorder = (fails: (content: string) => boolean = () => false) => {
+    const calls: string[] = [];
+    const provider: Provider = { ...mockProvider, complete: req => {
+      calls.push((req.context as { brief: { kind: string } }).brief.kind);
+      if (fails(req.messages[0].content)) throw new Error('x');
+      return mockProvider.complete(req);
+    } };
+    return { calls, provider };
+  };
+  it('boxes 2, 3: create and update fill all four slots with the text they were made from; the stored scenario and the public view carry them', async () => {
+    const t = mockTarget(), { admin, teacher } = await env(t), s = await admin.createScenario(SEO);
+    expect(S.ScenarioSaved.strict().parse(s)).toEqual(s);
+    expect(outcomes(s)).toEqual({ 'ko problem': 'generated', 'ko solution': 'generated', 'en problem': 'generated', 'en solution': 'generated' });
+    const { brief_drawings: _, ...stored } = s;
+    expect(await admin.getScenario(s.id)).toEqual(stored);
+    for (const lang of ['ko', 'en'] as const) for (const kind of ['problem', 'solution'] as const) expect(s.translations[lang][`${kind}_drawing`]).toEqual(drawn(kind, SEO.translations[lang]));
+    expect(outcomes(await admin.updateScenario(s.id, S.ScenarioInput.parse(s)))).toEqual({});
+    await admin.publishScenario(s.id, { confirmed: [...ALL] });
+    const me = await teacher.signup({ nickname: 'Haneul', password: PW });
+    await admin.createGroup({ name: 'A', member_ids: [me.id], scenario_ids: [s.id] });
+    expect((await teacher.getPractice()).scenarios[0]).toMatchObject({ problem_drawing: MOCK_BRIEF_DRAWINGS.problem.first, solution_drawing: MOCK_BRIEF_DRAWINGS.solution.first });
+  });
+  it('box 3: a failing drawing call fails only its slot; the text is saved and a published scenario can still be published', async () => {
+    const p = recorder(c => c.startsWith(`[PROBLEM]\n| ${SEO.translations.ko.problem.split('\n')[0]}`) && !c.includes('[SOLUTION]'));
+    const { admin } = await env(mockTarget({ provider: p.provider })), s = await admin.createScenario(SEO);
+    expect(outcomes(s)).toEqual({ 'ko problem': 'failed', 'ko solution': 'generated', 'en problem': 'generated', 'en solution': 'generated' });
+    expect([s.translations.ko.problem, s.translations.ko.problem_drawing]).toEqual([SEO.translations.ko.problem, null]);
+    expect((await admin.publishScenario(s.id, { confirmed: [...ALL] })).status).toBe('published');
+  });
+  it('boxes 4, 8: a removed slot and a picture made from older text stay as sent, without a call; blank text asks for nothing; text over the cap is saved', async () => {
+    const p = recorder(), { admin } = await env(mockTarget({ provider: p.provider }));
+    const stale = { spec: MOCK_BRIEF_DRAWINGS.problem.revised, source: { problem: 'an older text' } };
+    const a = await admin.createScenario({ ...SEO, translations: { ko: { ...SEO.translations.ko, problem_drawing: stale, solution_drawing: { removed: true } }, en: { ...SEO.translations.en, problem: 'x'.repeat(2001), student_solution: '' } } });
+    expect(outcomes(a)).toEqual({ 'en problem': 'too_long' });
+    expect([a.translations.ko.problem_drawing, a.translations.ko.solution_drawing, a.translations.en.problem.length, p.calls]).toEqual([stale, { removed: true }, 2001, []]);
+  });
+  it('a save that overtakes a slower one keeps its own text and pictures', async () => {
+    let open!: () => void, held = 0;
+    const opened = new Promise<void>(r => { open = r; });
+    const provider: Provider = { ...mockProvider, async *complete(req) { if (held++ < 4) await opened; yield* mockProvider.complete(req); } };
+    const { admin } = await env(mockTarget({ provider })), id = (await admin.listScenarios()).find(s => s.slug === 'seoyeon')!.id;
+    const slow = admin.updateScenario(id, SEO), fast = await admin.updateScenario(id, ko({ problem: '새 문제' }));
+    open();
+    const { brief_drawings: _, ...now } = fast;
+    expect((await slow).translations).toEqual(now.translations);
+    expect(now.translations.ko.problem_drawing).toEqual(drawn('problem', { ...SEO.translations.ko, problem: '새 문제' }));
   });
 });
 

@@ -74,6 +74,10 @@ export const ScenarioAdmin = ScenarioBase.extend({
   // session_count = 이 시나리오의 연습 세션 전체(관리자 대화 테스트도 센다). teacher_session_count = 그중 예비교사의 것: 삭제를 막는 기록(#181).
   session_count: z.number().int().nonnegative(), teacher_session_count: z.number().int().nonnegative(),
 });
+/** 저장 응답(#211) = 저장된 시나리오 + 이 저장이 채우려던 안내 그림 자리별 결과. 원래 있던 그림·뺀 자리·글이 없는 자리는 없다. */
+export const ScenarioSaved = ScenarioAdmin.extend({
+  brief_drawings: z.array(z.object({ lang: Lang, kind: z.enum(BRIEF_KINDS), outcome: z.enum(['generated', 'failed', 'too_long']) })),
+});
 /** 목록 카드(PRD 3절, I-43): 이모지·이름·학년·문제·상태·언어·오개념 수·분류 수·이용 그룹. 활성 언어판 문구만. */
 export const ScenarioSummary = z.object({
   id: Uuid, slug: z.string(), status: z.enum(['draft', 'published']), lang: Lang, student_prefix: z.string(), grade: z.string(),

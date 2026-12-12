@@ -106,6 +106,14 @@ function fakeDb(t: Tables, hooks: Hooks = {}, calls: { name: string; args: Row }
       for (const lang of ['ko', 'en']) t.scenario_translations.push({ scenario_id: p_id, lang, ...translations[lang] });
       return true;
     },
+    /** 0011: 초안의 빈 자리에, 글이 그림을 만든 글과 같을 때만. */
+    fill_brief_drawing: ({ p_scenario_id, p_lang, p_kind, p_slot }) => {
+      const s = t.scenarios.find(x => x.id === p_scenario_id && x.status === 'draft'), col = `${p_kind}_drawing`;
+      const row = t.scenario_translations.find(x => x.scenario_id === p_scenario_id && x.lang === p_lang);
+      if (!s || !row || row[col] !== null || Object.entries(p_slot.source).some(([k, v]) => row[k] !== v)) return false;
+      row[col] = p_slot; s.updated_at = stamp();
+      return true;
+    },
     publish_scenario: a => {
       const s = t.scenarios.find(x => x.id === a.p_id && x.updated_at === a.p_expected_updated_at);
       if (!s) return false;
@@ -218,13 +226,13 @@ describe('admin lists are not cut at the Data API max-rows (review: unpaged read
 });
 
 describe('scenarios', () => {
-  it('create is one save_scenario call: 201 draft with both translations, audited with the slug', async () => {
+  it('create is one save_scenario call, then one fill per empty brief drawing slot (#211): 201 draft with both translations, audited with the slug', async () => {
     const s = await setup();
     const r = await s.req('POST', '/api/admin/scenarios', NOAH);
     expect(r.statusCode).toBe(201);
     expect(r.json()).toMatchObject({ status: 'draft', translations: { ko: { name: NOAH.translations.ko.name } } });
     expect(r.json()).not.toHaveProperty('compiled_prompt');
-    expect(s.calls.map(c => c.name)).toEqual(['save_scenario']);
+    expect(s.calls.map(c => c.name)).toEqual(['save_scenario', 'fill_brief_drawing', 'fill_brief_drawing', 'fill_brief_drawing', 'fill_brief_drawing']);
     expect(s.t.audit_log).toEqual([expect.objectContaining({ actor_id: ADMIN, action: 'scenario.create', target: r.json().id, meta: { slug: r.json().slug } })]);
   });
 

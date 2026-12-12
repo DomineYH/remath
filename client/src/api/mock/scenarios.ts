@@ -1,4 +1,7 @@
 // 관리자 — 시나리오 (G-34·F-31): 목록·초안 저장·삭제·검수·게시·컴파일 전문.
+import { briefDrawingPrompt } from '@remath/prompts';
+import { briefOutcomes, briefStale, briefTodo } from '@remath/shared';
+import { fillBriefDrawings, generateBriefDrawing, mockProvider } from '@remath/shared/engine';
 import type { Api } from '../types.ts';
 import { audit } from './audit.ts';
 import { fail, type Ctx } from './context.ts';
@@ -8,6 +11,19 @@ import type { ScenarioRow } from './store.ts';
 export function scenarios(c: Ctx, p: Projection) {
   const { db, now, uuid, save, who } = c;
   const { compile, review, scenario, sessionCount, teacherSessionCount, toAdmin, toSummary } = p;
+  /** 서버의 저장과 같은 순서(#211): 글은 이미 저장됐고, 빈 안내 그림 자리를 채운 뒤 결과를 붙인다. 쓰기 조건은 0011 fill_brief_drawing 과 같다. */
+  const filled = async (id: string) => {
+    const todo = briefTodo(scenario(id));
+    await fillBriefDrawings({ todo,
+      generate: async (lang, brief) => (await generateBriefDrawing({ bot: { provider: c.o.provider ?? mockProvider, model: 'mock', effort: null }, system: briefDrawingPrompt(brief.kind, lang, c.templates), brief })).drawing,
+      write: async ({ lang, kind }, slot) => {
+        const s = scenario(id), t = s.translations[lang], key = `${kind}_drawing` as const;
+        if (s.status !== 'draft' || t[key] !== null || briefStale(kind, slot, t)) return;
+        Object.assign(t, { [key]: slot }); s.updated_at = now(); save();
+      } });
+    const s = scenario(id);
+    return { ...toAdmin(s), brief_drawings: briefOutcomes(todo, s) };
+  };
   return {
     listScenarios: async () => [...db.scenarios].sort((a, b) => b.updated_at.localeCompare(a.updated_at)).map(toSummary),
     /** 새 시나리오는 초안, slug 는 서버가 만든다. */
@@ -15,7 +31,7 @@ export function scenarios(c: Ctx, p: Projection) {
       const a = who('admin'), t = now(), id = uuid();
       const s: ScenarioRow = { ...b, id, slug: `scenario-${id.slice(0, 8)}`, status: 'draft', compiled_prompt: null, created_at: t, updated_at: t };
       db.scenarios.push(s); audit(db, t, { actor_id: a.id, action: 'scenario.create', target: id, meta: { slug: s.slug } }); save();
-      return toAdmin(s);
+      return filled(id);
     },
     getScenario: async id => toAdmin(scenario(id)),
     /** 초안 저장 = 항상 draft + compiled_prompt null: 게시본은 내려간다(G-34, 사용자 스토리 52). */
@@ -23,7 +39,7 @@ export function scenarios(c: Ctx, p: Projection) {
       const a = who('admin'), s = scenario(id);
       Object.assign(s, b, { status: 'draft', compiled_prompt: null, updated_at: now() });
       audit(db, now(), { actor_id: a.id, action: 'scenario.update', target: id, meta: { slug: s.slug } }); save();
-      return toAdmin(s);
+      return filled(id);
     },
     /** 예비교사 기록이 있으면 409 + 두 건수(보관 상태 없음, 티켓 10·11). 아니면 관리자 대화 테스트 세션·발화와 그룹 할당을 함께 지운다(0010, #181). */
     deleteScenario: async id => {

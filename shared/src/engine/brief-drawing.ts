@@ -1,6 +1,7 @@
 // 안내 그림(#211, ADR-0007): 공개 문구 → 도형 스펙. 검증과 1회 재요청은 대화 중 그림과 같은 askDrawing 이 한다.
-import type { BriefKind, BriefTexts } from '../brief.ts';
+import { briefSlot, type BriefKind, type BriefTexts, type BriefTodo } from '../brief.ts';
 import type { DrawingSpec } from '../drawing/spec.ts';
+import type { Lang } from './adapter.ts';
 import { askDrawing, type DrawingResult } from './drawing.ts';
 import type { BotCfg } from './pipeline.ts';
 
@@ -28,3 +29,17 @@ export function briefMessage({ kind, problem, student_solution = '', note, previ
 /** 던지지 않는다: 실패는 결과의 failure 로 돌려주고 로그는 부른 쪽이 남긴다. */
 export const generateBriefDrawing = (p: { bot: BotCfg; system: string; brief: BriefRequest; signal?: AbortSignal }): Promise<DrawingResult> =>
   askDrawing(p, briefMessage(p.brief), { role: 'drawing', slug: null, brief: { kind: p.brief.kind, revised: !!p.brief.note?.trim() } });
+
+/** 저장이 빈 자리를 채우는 순서(서버와 목 API 가 같이 쓴다). 모든 자리를 동시에 만들고 되는 대로 write 한다. write 는 그 자리가 아직 비어 있고 글이 그대로일 때만 쓴다.
+ *  던지지 않는다: 한 자리의 실패가 저장이나 다른 자리를 막지 않는다. gone(클라이언트 끊김) 뒤에는 쓰지 않는다. 결과는 다시 읽은 행에서 본다(briefOutcomes). */
+export async function fillBriefDrawings(p: {
+  todo: BriefTodo[]; generate: (lang: Lang, brief: BriefRequest) => Promise<DrawingSpec | null>;
+  write: (at: BriefTodo, slot: ReturnType<typeof briefSlot>) => Promise<unknown>; gone?: AbortSignal;
+}): Promise<void> {
+  await Promise.allSettled(p.todo.map(async at => {
+    const { input, kind, lang } = at;
+    if (!input.ok) return;
+    const spec = await p.generate(lang, { kind, problem: input.problem, student_solution: input.student_solution });
+    if (spec && !p.gone?.aborted) await p.write(at, briefSlot(spec, input));
+  }));
+}
