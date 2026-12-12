@@ -53,9 +53,9 @@ function drawingMessage(description: string, turn?: DrawingTurn): string {
 
 /** turn(#204): 요청 턴의 대화·요청·학생 대사·교정된 생각. 없으면(미리보기) 묘사만 보낸다. */
 export async function generateDrawing(p: {
-  bot: BotCfg; system: string; description: string; slug: string | null; turn?: DrawingTurn; conversation?: string; signal?: AbortSignal;
+  bot: BotCfg; system: string; description: string; slug: string | null; turn?: DrawingTurn; signal?: AbortSignal;
 }): Promise<DrawingResult> {
-  const { bot } = p, first: Message = { role: 'user', content: `${drawingMessage(p.description, p.turn)}${p.conversation ? `\n\n[CONVERSATION]\n${p.conversation}` : ''}` };
+  const { bot } = p, first: Message = { role: 'user', content: drawingMessage(p.description, p.turn) };
   const ask = async (messages: Message[]) => (await collect(bot.provider.complete({
     system: p.system, messages, model: bot.model, ...bot.effort ? { effort: bot.effort } : {}, maxOutputTokens: DRAWING_MAX_OUTPUT_TOKENS,
     signal: p.signal, context: { role: 'drawing', slug: p.slug },

@@ -701,7 +701,7 @@ async function slowSetup(setupMs: number, p: { providersFor: ProvidersFor }, o: 
 
 describe('withTurn drawing on request, live mode (#118)', () => {
   /** 그림 역할만 draw 로 답하고 나머지는 MOCK. 그림 요청을 남긴다. */
-  function drawProviders(draw: (req: CompleteRequest) => AsyncIterable<never> | Promise<never>, o: { student?: (req: CompleteRequest) => Promise<never>; analysis?: () => Promise<void> } = {}) {
+  function drawProviders(draw: (req: CompleteRequest) => AsyncIterable<never> | Promise<never>, o: { student?: (req: CompleteRequest) => Promise<void>; analysis?: () => Promise<void> } = {}) {
     const called: string[] = [], drawReqs: CompleteRequest[] = [], studentReqs: CompleteRequest[] = [];
     const providersFor: ProvidersFor = (provider, _key, { role }) => ({
       id: provider, listModels: async () => [],
@@ -845,12 +845,23 @@ describe('withTurn drawing on request, live mode (#118)', () => {
     doneWithoutDrawing(events, f);
     expect(warned()).toEqual([[{ role: 'drawing', code: 'timeout' }, 'turn drawing failed']]);
   });
-  it('S7 the student call fails while the drawing is in flight: the turn error as before, and the drawing request is aborted', async () => {
-    const p = drawProviders(req => new Promise((_, rej) => req.signal!.addEventListener('abort', () => rej(new AdapterError('gemini', 'provider_unavailable', 'aborted')))),
-      { student: async () => { await new Promise(r => setTimeout(r, 5)); throw new AdapterError('openai', 'provider_unavailable', '503', { status: 503, retryable: true }); } });
+  it('S6j the student call takes 65 s and the cutoff passes meanwhile: the student was told of a drawing, the drawing call fails at once, done without a drawing, code timeout', async () => {
+    lines.length = 0;
+    const abortedAtCall: boolean[] = [];
+    const p = drawProviders(req => { abortedAtCall.push(req.signal!.aborted); return req.signal!.aborted ? Promise.reject(new AdapterError('gemini', 'provider_unavailable', 'aborted')) : hang(req); },
+      { student: () => new Promise(r => setTimeout(r, 65_000)) });
+    const { f, events } = await slowSetup(0, p);
+    expect(abortedAtCall).toEqual([true]);
+    doneWithoutDrawing(events, f);
+    expect(p.studentReqs[0].system).toMatch(/^그림: /m);
+    expect(warned()).toEqual([[{ role: 'drawing', code: 'timeout' }, 'turn drawing failed']]);
+  });
+  it('S7 the student call fails: the turn error as before, and no drawing call', async () => {
+    const p = drawProviders(hang, { student: async () => { throw new AdapterError('openai', 'provider_unavailable', '503', { status: 503, retryable: true }); } });
     const { f, run } = go([...AI.slice(0, 3), DRAW], p);
     expect(await run).toEqual([{ type: 'classification', leverage: 'Eliciting', object: 'Diagram' }, { type: 'error', code: 'provider_unavailable', message: 'turn failed', retryable: true }]);
-    expect(p.drawReqs[0].signal?.aborted).toBe(true);
+    expect(p.called).not.toContain('drawing');
+    expect(p.drawReqs).toEqual([]);
     expect(labels(f.calls)).not.toContain('record_turn');
   });
 });

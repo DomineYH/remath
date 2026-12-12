@@ -6,7 +6,7 @@ import { callFailure, generateDrawing, type CallFailure, type DrawingFailure } f
 import { SessionReport } from '../api/schemas.ts';
 import type { DrawingSpec } from '../drawing/spec.ts';
 import { TRIGGER, type Trigger } from '../leverage.ts';
-import { HELP_LINE, isEndSession, judgeTurn, reportInput, runtimeBlock, type SessionState, type StudentLines } from './engine.ts';
+import { correctedIdeas, HELP_LINE, isEndSession, judgeTurn, reportInput, runtimeBlock, type SessionState, type StudentLines } from './engine.ts';
 
 export interface Compiled { student: string; analysis: string | null; mentor: string }
 export interface Turn { speaker: 'teacher' | 'student' | 'mentor'; text: string }
@@ -14,7 +14,7 @@ export interface Translation extends StudentLines { greet: string; chars: string
 /** 역할마다 공급자·모델·effort(Q21). effort null = 요청에서 생략(공급자 기본값). */
 export interface BotCfg { provider: Provider; model: string; effort: Effort | null }
 export interface Bots { student: BotCfg; analysis: BotCfg; mentor: BotCfg }
-/** #118 그림 역할: 설정되지 않았으면 부른 쪽이 null 로 넘긴다(그림 없이 말로만). signal = 그림 몫: 시작할 때 이미 끊겼으면 그림 입력이 없는 것과 같다. */
+/** #118 그림 역할: 설정되지 않았으면 부른 쪽이 null 로 넘긴다(그림 없이 말로만). signal = 그림 몫: 학생 호출 앞에서 이미 끊겼으면 그림 입력이 없는 것과 같다. */
 export interface DrawingInput { bot: BotCfg; system: string; description: string; slug: string | null; signal?: AbortSignal }
 
 /** #178 종료 턴에 요약을 얻지 못한 이유. 로그에 넣어도 되는 값만(drawing.ts 와 같은 규칙): 요약 글·공급자 메시지는 싣지 않는다. */
@@ -26,7 +26,7 @@ export type TurnEvent =
   | { type: 'drawing'; spec: DrawingSpec }
   // 엔진 전용: SSE 로 보내지 않는다. 로그는 부른 쪽이 남긴다(drawing.ts).
   | { type: 'drawing_failed'; failure: DrawingFailure }
-  // 엔진 전용: 요청 턴인데 그림을 시작할 때 몫(DrawingInput.signal)이 이미 끊겨 그림을 만들지 않았다.
+  // 엔진 전용: 요청 턴인데 그림을 그릴지 정할 때(학생 호출 앞) 몫(DrawingInput.signal)이 이미 끊겨 그림을 만들지 않았다.
   | { type: 'drawing_skipped' }
   // 엔진 전용(#178): 종료 턴의 요약을 쓸 수 없어 요약 없이 끝낸다. 바로 뒤에 done(ended) 이 온다. 로그는 부른 쪽이 남긴다.
   | { type: 'summary_failed'; failure: SummaryFailure }
@@ -110,20 +110,19 @@ export async function* runTurn(p: { bots: Bots; compiled: Compiled; criteria: Cr
   // 2) 학생: 도움 요청이면 LLM 을 부르지 않고 고정 문구(그림도 없다).
   if (j.kind === 'help') yield { type: 'student', text: HELP_LINE[lang], final: true };
   else {
-    // 그림(#118)은 학생 호출과 함께 시작해 학생 final 뒤에 기다린다. generateDrawing 은 거부하지 않는다.
-    // 학생 스트림이 던지거나 소비자가 떠나면 finally 가 진행 중인 그림 호출을 끊는다.
-    const d = showDrawing && !p.drawing?.signal?.aborted ? p.drawing : null, stop = new AbortController();
+    // 그림(#118, #204)은 그릴지를 여기서 정하고(학생의 그림 줄이 여기에 달려 있다) 학생 final 뒤에 만든다. 학생 스트림이 던지거나 소비자가 떠나면 호출이 없다.
+    // 학생이 말하는 동안 몫이 끊기면 끊긴 signal 로 불러 drawing_failed 가 된다. generateDrawing 은 거부하지 않는다.
+    const d = showDrawing && !p.drawing?.signal?.aborted ? p.drawing : null;
     if (showDrawing && p.drawing && !d) yield { type: 'drawing_skipped' };
-    const signal = d?.signal ? AbortSignal.any([d.signal, stop.signal]) : stop.signal;
-    const pic = d ? generateDrawing({ ...d, conversation: recentLines(lang, history, text), signal }) : null;
-    try {
-      const req = { system: compiled.student + runtimeBlock(j.state, j.directive, lang, !!d), messages: studentMessages(history, text), ...call(bots.student),
-        context: { role: 'student' as const, lang, teacherText: text, leverage: cls?.leverage ?? null, directive: j.directive, goalReached: p.state.goalReached, lines: { greet: tr.greet, chars: tr.chars, elicit: tr.elicit, name: tr.name } } };
-      yield* speak('student', bots.student, bots.student.provider.complete(req));
-      const r = await pic;
-      if (r?.drawing) yield { type: 'drawing', spec: r.drawing };
-      else if (r) yield { type: 'drawing_failed', failure: r.failure };
-    } finally { stop.abort(); }
+    const req = { system: compiled.student + runtimeBlock(j.state, j.directive, lang, !!d), messages: studentMessages(history, text), ...call(bots.student),
+      context: { role: 'student' as const, lang, teacherText: text, leverage: cls?.leverage ?? null, directive: j.directive, goalReached: p.state.goalReached, lines: { greet: tr.greet, chars: tr.chars, elicit: tr.elicit, name: tr.name } } };
+    let said = '';
+    for await (const ev of speak('student', bots.student, bots.student.provider.complete(req))) { said = ev.text; yield ev; }
+    if (d) {
+      const recent = recentTurns(lang, history, text);
+      const r = await generateDrawing({ ...d, turn: { conversation: recent.slice(0, -1), request: recent[recent.length - 1], said: `${L[lang].student}: ${said}`, corrected: correctedIdeas(tr, j.state) } });
+      yield r.drawing ? { type: 'drawing', spec: r.drawing } : { type: 'drawing_failed', failure: r.failure };
+    }
   }
   // 3) 멘토: 트리거 3종 모두 호출(티켓 16).
   const trigger = j.kind === 'help' ? TRIGGER.help : j.trigger;

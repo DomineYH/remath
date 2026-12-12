@@ -153,7 +153,7 @@ async function* stream(o: TurnOpts & { signal: AbortSignal; cut: AbortSignal; su
   const callSignal = sum ? AbortSignal.any([signal, sum]) : signal;
   const pass = (p: Provider): Provider => ({ ...p, complete: req => p.complete({ ...req, signal: callSignal }) });
   const mock = { provider: pass(mockProvider), model: 'mock', effort: null };
-  // 그림은 pass 와 달리 runTurn 의 signal(몫 cut + 취소)을 덮어쓰지 않고 턴 signal 과 합친다.
+  // 그림은 pass 와 달리 runTurn 의 signal(몫 cut)을 덮어쓰지 않고 턴 signal 과 합친다.
   const passDraw = (p: Provider): Provider => ({ ...p, complete: req => p.complete({ ...req, signal: req.signal ? AbortSignal.any([signal, req.signal]) : signal }) });
   const description = sc.internal.drawing.trim();
   const criteria = sc.classification.leverage.length ? sc.classification : null;
@@ -162,7 +162,7 @@ async function* stream(o: TurnOpts & { signal: AbortSignal; cut: AbortSignal; su
   const pending: TurnCols[] = [{ seq: seq0, speaker: 'teacher', text, leverage: null, object: null, trigger: null, drawing: null }];
   const add = (t: Pick<TurnCols, 'speaker' | 'text'> & Partial<TurnCols>) => pending.push({ leverage: null, object: null, trigger: null, drawing: null, ...t, seq: seq0 + pending.length });
   try {
-    // 그림 역할이 없거나 풀리지 않으면 그림 없이 말로만(턴은 그대로). 몫이 다 지났는지는 runTurn 이 그림을 시작할 자리에서 본다(drawing_skipped). 로그는 요청 턴에서만.
+    // 그림 역할이 없거나 풀리지 않으면 그림 없이 말로만(턴은 그대로). 몫이 다 지났는지는 runTurn 이 그림을 그릴지 정하는 자리에서 본다(drawing_skipped). 로그는 요청 턴에서만.
     let bots: Bots = { student: mock, analysis: mock, mentor: mock }, drawBot: BotCfg | null = null, skip: string | null = null;
     let lost: Record<string, unknown> | null = null;   // 요약을 얻지 못한 이유(로그 전용, #178)
     if (!o.live) drawBot = description ? { provider: passDraw(mockProvider), model: 'mock', effort: null } : null;
