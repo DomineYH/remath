@@ -1,7 +1,7 @@
 // 그림 묘사 → 도형 스펙(#117, ADR-0005). 평문 JSON + DrawingSpec 검증. 실패하면 이유를 붙여 1회 재요청하고, 그래도 실패면 null.
 // 재요청은 어댑터가 아니라 여기서 한다(분류와 같은 자리, pipeline.ts). 던지지 않는다: 실패는 결과의 failure 로 돌려주고 로그는 부른 쪽이 남긴다.
 import { DrawingSpec } from '../drawing/spec.ts';
-import { AdapterError, collect, type Message, type ProviderId } from './adapter.ts';
+import { AdapterError, collect, type Message, type MockContext, type ProviderId } from './adapter.ts';
 import type { BotCfg } from './pipeline.ts';
 
 /** 출력 토큰 상한. 시드에서 가장 큰 gabriel(도형 85개)이 들여쓴 JSON 으로 약 3천 토큰, 도형 200개 스펙이 약 4천 토큰이라(추정) 두 배쯤 둔다. */
@@ -51,14 +51,12 @@ function drawingMessage(description: string, turn?: DrawingTurn): string {
   return [`[DRAWING]\n${description}`, ...blocks.filter(([, lines]) => lines.length).map(([tag, lines]) => [tag, ...lines].join('\n'))].join('\n\n');
 }
 
-/** turn(#204): 요청 턴의 대화·요청·학생 대사·교정된 생각. 없으면(미리보기) 묘사만 보낸다. */
-export async function generateDrawing(p: {
-  bot: BotCfg; system: string; description: string; slug: string | null; turn?: DrawingTurn; signal?: AbortSignal;
-}): Promise<DrawingResult> {
-  const { bot } = p, first: Message = { role: 'user', content: drawingMessage(p.description, p.turn) };
+/** 그림 호출 하나: 첫 메시지 → 스펙. 검증에 실패하면 이유를 붙여 1회 재요청한다. 턴·미리보기(generateDrawing)와 안내 그림(brief-drawing.ts)이 같이 쓴다. */
+export async function askDrawing(p: { bot: BotCfg; system: string; signal?: AbortSignal }, content: string, context: Extract<MockContext, { role: 'drawing' }>): Promise<DrawingResult> {
+  const { bot } = p, first: Message = { role: 'user', content };
   const ask = async (messages: Message[]) => (await collect(bot.provider.complete({
     system: p.system, messages, model: bot.model, ...bot.effort ? { effort: bot.effort } : {}, maxOutputTokens: DRAWING_MAX_OUTPUT_TOKENS,
-    signal: p.signal, context: { role: 'drawing', slug: p.slug },
+    signal: p.signal, context,
   }))).text;
   try {
     const reply = await ask([first]), got = parseDrawing(reply);
@@ -73,3 +71,8 @@ export async function generateDrawing(p: {
   }
   return { drawing: null, failure: { reason: 'invalid_spec' } };
 }
+
+/** turn(#204): 요청 턴의 대화·요청·학생 대사·교정된 생각. 없으면(미리보기) 묘사만 보낸다. */
+export const generateDrawing = (p: {
+  bot: BotCfg; system: string; description: string; slug: string | null; turn?: DrawingTurn; signal?: AbortSignal;
+}): Promise<DrawingResult> => askDrawing(p, drawingMessage(p.description, p.turn), { role: 'drawing', slug: p.slug });

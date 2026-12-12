@@ -11,15 +11,16 @@ import { declaresHelpRequest, isHelpRequest, mockProvider, runTurn, type Complet
 import legacy from './fixtures/analysis-1441889.json';
 
 describe('C-1 checkTemplates', () => {
-  it('passes for the shipped templates with 13 / 4 / 3 / 8 placeholders', () => {
+  it('passes for the shipped templates with 13 / 4 / 3 / 8 / 8 / 8 placeholders', () => {
     const r = checkTemplates();
-    expect(r.map(c => [c.name, c.ok, c.placeholders.length])).toEqual([['master', true, 13], ['analysis', true, 4], ['mentor', true, 3], ['drawing', true, 8]]);
+    expect(r.map(c => [c.name, c.ok, c.placeholders.length])).toEqual([['master', true, 13], ['analysis', true, 4], ['mentor', true, 3], ['drawing', true, 8],
+      ['brief_problem', true, 8], ['brief_solution', true, 8]]);
   });
   it('fails when only one edition changes a placeholder or a section', () => {
     const extraKey = { ...TEMPLATES, mentor: { ...TEMPLATES.mentor, en: TEMPLATES.mentor.en + '\n{{EXTRA}}' } };
-    expect(checkTemplates(extraKey).map(c => c.ok)).toEqual([true, true, false, true]);
+    expect(checkTemplates(extraKey).map(c => c.ok)).toEqual([true, true, false, true, true, true]);
     const extraSection = { ...TEMPLATES, master: { ...TEMPLATES.master, ko: TEMPLATES.master.ko + '\nZ) 추가' + '\nA) 다시' } };
-    expect(checkTemplates(extraSection).map(c => c.ok)).toEqual([false, true, true, true]);
+    expect(checkTemplates(extraSection).map(c => c.ok)).toEqual([false, true, true, true, true, true]);
   });
 });
 
@@ -38,7 +39,7 @@ describe('compileScenario', () => {
     expect(out.student).toContain('(CHARACTERISTICS not provided)');
   });
   it('uses the injected templates', () => {
-    const t = { master: { ko: '{{STUDENT_NAME}}', en: '' }, analysis: { ko: 'A', en: '' }, mentor: { ko: 'M {{MENTOR_PREFIX}}', en: '' }, drawing: { ko: '', en: '' } };
+    const t = { master: { ko: '{{STUDENT_NAME}}', en: '' }, analysis: { ko: 'A', en: '' }, mentor: { ko: 'M {{MENTOR_PREFIX}}', en: '' }, drawing: { ko: '', en: '' }, brief_problem: { ko: '', en: '' }, brief_solution: { ko: '', en: '' } };
     expect(compileScenario(gabriel, gabriel.translations.ko, 'ko', t)).toEqual({ student: '가브리엘', analysis: 'A', mentor: 'M (MENTOR_PREFIX 미입력)' });
   });
 });

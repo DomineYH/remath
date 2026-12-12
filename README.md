@@ -102,14 +102,14 @@ ENV_FILE=$HOME/.config/remath/dev.env SERVER_URL=http://127.0.0.1:3946 npm run t
 
 | 변수 | 출처 | 기본값 | 어디 | 읽는 곳 | 비고 |
 |---|---|---|---|---|---|
-| `SUPABASE_URL`, `SUPABASE_SERVICE_KEY` | PRD 7절 5단계, ADR-0003 3항 | 없음(필수) | Vercel(Sensitive) + 로컬 | 서버, `backup`, `admin:reset-password`, `db:seed`, `db:smoke` | 서버의 Data API 접속. `deploy.sh`·`restore.sh`가 스모크 통과 뒤 Vercel에 쓴다 |
+| `SUPABASE_URL`, `SUPABASE_SERVICE_KEY` | PRD 7절 5단계, ADR-0003 3항 | 없음(필수) | Vercel(Sensitive) + 로컬 | 서버, `backup`, `admin:reset-password`, `db:seed`, `db:smoke`, `db:brief-drawings` | 서버의 Data API 접속. `deploy.sh`·`restore.sh`가 스모크 통과 뒤 Vercel에 쓴다 |
 | `SUPABASE_DB_URL` | 티켓 11 SPEC §3 | 없음(마이그레이션·복구에 필수) | 로컬만 | `db:migrate`, `db:restore` | `psql` 연결. **Session pooler(5432)**; Transaction pooler 금지. 직접 연결 호스트 `db.<ref>`는 IPv6 전용이라 IPv4에서 안 된다. DB 비밀번호가 들어 있어 Vercel에 넣지 않는다 |
 | `SUPABASE_ANON_KEY` | PRD 7절 4단계 "anon 키" | 없음(스모크에 필수) | 로컬만(운영자 셸·`deploy.env`) | `db:smoke` | 스모크 전용. 서버 런타임은 읽지 않으므로 Vercel에 넣지 않는다(#78 결정, V13 목록에서 뺌). 예전에 넣었다면 `vercel env rm SUPABASE_ANON_KEY --environment production`으로 지워도 된다 |
 | `ADMIN_INITIAL_PASSWORD` | PRD 7절 3단계 | 없음(`deploy.sh`에 필수) | 운영자 셸만 | `db:seed` | 관리자가 없을 때 1회 argon2id 해시로 저장. 비밀번호 규칙(`Password` zod) 미달이면 시드 실패. 재배포에서도 요구하지만 관리자가 있으면 쓰이지 않는다. `restore.sh`는 쓰지 않는다 |
-| `MOCK_LLM` | PRD 8절, Q4 | 없음(필수) | Vercel + 로컬 | 서버, `deploy.sh`(사전 점검) | `0` = 실 공급자(OpenAI·Anthropic·Gemini, 관리자 AI 설정의 키), `1` = 세 역할 모두 목. 그 밖의 값이면 기동 실패. 기동 로그 `llm: live`/`llm: mock`. Production `0`, Preview `1` |
-| `KEY_VAULT_SECRET` | PRD 9절, Q6·Q25 | 없음(`MOCK_LLM=0`이면 필수) | Vercel(Sensitive) + 로컬 | 서버, `deploy.sh`(사전 점검) | **3단계** 키 금고(AES-256-GCM)의 비밀. 32바이트(base64 또는 hex 64자): `openssl rand -base64 32`(자동 생성 없음). 없거나 32바이트가 아니면 서버가 요청마다 500, `deploy.sh`·`restore.sh`는 1단계 전에 실패. 비밀을 바꾸면 저장된 키를 복호할 수 없으므로 **모든 키를 다시 등록한다**. 백업에 없다(키 암호문도 없다): 복구 후 키를 다시 등록한다. `MOCK_LLM=1`이면 읽지 않는다 |
+| `MOCK_LLM` | PRD 8절, Q4 | 없음(필수) | Vercel + 로컬 | 서버, `deploy.sh`(사전 점검), `db:brief-drawings --plan` | `0` = 실 공급자(OpenAI·Anthropic·Gemini, 관리자 AI 설정의 키), `1` = 세 역할 모두 목. 그 밖의 값이면 기동 실패. 기동 로그 `llm: live`/`llm: mock`. Production `0`, Preview `1` |
+| `KEY_VAULT_SECRET` | PRD 9절, Q6·Q25 | 없음(`MOCK_LLM=0`이면 필수) | Vercel(Sensitive) + 로컬 | 서버, `deploy.sh`(사전 점검), `db:brief-drawings --plan` | **3단계** 키 금고(AES-256-GCM)의 비밀. 32바이트(base64 또는 hex 64자): `openssl rand -base64 32`(자동 생성 없음). 없거나 32바이트가 아니면 서버가 요청마다 500, `deploy.sh`·`restore.sh`는 1단계 전에 실패. 비밀을 바꾸면 저장된 키를 복호할 수 없으므로 **모든 키를 다시 등록한다**. 백업에 없다(키 암호문도 없다): 복구 후 키를 다시 등록한다. `MOCK_LLM=1`이면 읽지 않는다 |
 | `MAX_TURNS` | GLOSSARY 턴 상한, 티켓 19 | `40` | Vercel(선택) + 로컬 | 서버 | `SessionDetail.turn_limit` |
-| `TURN_TIMEOUT_MS` | GLOSSARY 턴 시간 제한, 티켓 19 | `120000` | Vercel(선택) + 로컬 | 서버 | 함수 `maxDuration` 300초 안 |
+| `TURN_TIMEOUT_MS` | GLOSSARY 턴 시간 제한, 티켓 19 | `120000` | Vercel(선택) + 로컬 | 서버, `db:brief-drawings --plan` | 함수 `maxDuration` 300초 안 |
 | `BACKUP_KEEP` | PRD 7절, V9 | `7` | Vercel(선택) + 로컬 | 서버(백업 크론), `backup` | 보관 개수. Vercel: 크론 경로가 Blob에 환경 접두어별로 새것부터 N개만 남긴다. 로컬 CLI: `BACKUP_DIR`에서 넘으면 오래된 파일부터 지운다 |
 | `CRON_SECRET` | V9, V13 | 없음 | Vercel(Sensitive, 이미 있음) + production 런타임 env 파일 | 서버(백업 크론), `deploy.sh` 6단계 | `GET /api/cron/backup`의 `Authorization: Bearer <값>`. Vercel Cron이 자동으로 붙인다. 없거나 비면 크론 경로는 늘 401. 런타임 env 파일에는 Vercel에 있는 값과 같은 값을 둔다(5단계가 덮어쓴다). 로그에 남기지 않는다 |
 | `BLOB_READ_WRITE_TOKEN` | V9 | 없음 | Vercel(저장소 연결이 자동으로) | 서버(백업 크론, `@vercel/blob`) | 손으로 넣지 않는다 |
@@ -177,6 +177,13 @@ scripts/deploy.sh
 **`npm run admin:reset-password`** — 관리자 비밀번호 초기화(H-32, 사용자 스토리 26). 운영자 머신의 터미널에서, `set -a; . ~/.config/remath/deploy.env; set +a`로 production의 `SUPABASE_URL`·`SUPABASE_SERVICE_KEY`를 셸에 넣고 실행한다. 프롬프트에서 에코 없이 두 번 받는다(인수·환경변수·파이프 거부).
 - 성공: 일치·비밀번호 규칙 검사 → 해시 갱신과 관리자 로그인 전부 종료를 한 트랜잭션으로 → `audit_log` `admin.password_reset`(actor null, `meta.host` = 운영자 머신 호스트명) → `admin password reset; every admin login has ended`. 예비교사 로그인은 그대로다.
 - 실패(불일치·규칙 미달·중단·TTY 아님·인수 있음·관리자 없음): 종료코드 1, 아무것도 바뀌지 않는다.
+
+**`npm run db:brief-drawings -w server`** — 이미 있는 시나리오의 빈 안내 그림 자리 채우기(#211, ADR-0007). 마이그레이션 0011을 먼저 적용한다(`db:migrate`).
+1. `-- --plan <dir> [--slug a,b]`: 빈 자리의 그림을 하나씩 만들어 `<dir>/brief-drawings.json`과 검토 페이지 `<dir>/index.html`만 쓴다. DB에는 쓰지 않는다. `MOCK_LLM=0`이면 실제 모델을 호출한다(비용이 든다). 셸에 `SUPABASE_URL`·`SUPABASE_SERVICE_KEY`·`MOCK_LLM`, `MOCK_LLM=0`이면 `KEY_VAULT_SECRET`도 필요하다.
+2. `index.html`을 열어 그림을 모두 눈으로 확인한다. 넣지 않을 그림은 JSON에서 `"apply": false`로 바꾼다.
+3. `-- --apply <file>`: `"apply": true`인 그림만 넣는다. 셸에 `SUPABASE_URL`·`SUPABASE_SERVICE_KEY`만 있으면 된다. 이미 있는 그림, 뺀 자리, 그새 글이 바뀐 자리는 건너뛰고 게시 상태는 그대로다. 다시 실행해도 된다.
+
+경로는 절대 경로로 준다(상대 경로는 `server/` 기준).
 
 ### 로그 (V15)
 

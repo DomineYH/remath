@@ -268,6 +268,8 @@ export const dict = {
   briefHide: { ko: '시나리오 안내 접기', en: 'Hide scenario brief' },
   briefSituation: { ko: '수업 상황', en: 'Teaching situation' },
   briefSolution: { ko: '학생의 풀이', en: 'Student’s solution' },
+  briefProblemAlt: { ko: '수학 문제 그림', en: 'Picture of the math problem' },
+  briefSolutionAlt: { ko: '학생의 풀이 그림', en: 'Picture of the student’s solution' },
   me: { ko: '나', en: 'You' },
   mentor: { ko: '멘토', en: 'Mentor' },
   // 학생 발화 옆 감정 이모지의 스크린리더 이름 (#131)

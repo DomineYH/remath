@@ -11,6 +11,7 @@
     "start": "node --import ./src/raw-hooks.ts src/index.ts",
     "typecheck": "tsc --noEmit -p .",
     "db:migrate": "node --import ./src/raw-hooks.ts src/cli/migrate.ts",
+    "db:brief-drawings": "node --import ./src/raw-hooks.ts src/cli/brief-drawings.ts",
     "db:seed": "node --import ./src/raw-hooks.ts src/cli/seed.ts",
     "db:smoke": "node --import ./src/raw-hooks.ts src/cli/smoke.ts",
     "db:restore": "node --import ./src/raw-hooks.ts src/cli/restore.ts",

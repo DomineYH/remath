@@ -1,5 +1,6 @@
 // 시드 시나리오 5개의 `internal.drawing` 묘사(db/seed/scenarios/<slug>.json)를 손으로 옮긴 도형 스펙 (#116).
 // #117·#118 의 목(MOCK) 응답으로 다시 쓴다. 라벨은 숫자·기호·A/B 만 써서 ko·en 이 한 벌을 같이 쓴다.
+import type { BriefKind } from '../brief.ts';
 import type { DrawingColor, DrawingShape, DrawingSpec } from './spec.ts';
 
 const line = (x1: number, y1: number, x2: number, y2: number, stroke?: DrawingColor): DrawingShape =>
@@ -109,4 +110,14 @@ export const SEED_DRAWINGS: Record<'gabriel' | 'hajun' | 'jiwoo' | 'noah' | 'seo
 export const MOCK_DRAWING: DrawingSpec = {
   v: 1, w: 320, h: 200,
   shapes: [{ kind: 'rect', x: 20, y: 20, w: 280, h: 160, stroke: 'gray' }, { kind: 'text', x: 160, y: 108, text: 'MOCK', size: 24, anchor: 'middle' }],
+};
+
+/** 안내 그림(#211)의 목 응답: 종류와 "고칠 점" 유무마다 라벨과 캔버스 크기가 달라, 대화 중 그림과도 서로도 섞이지 않는다. */
+const mockBrief = (label: string, w: number, h: number): DrawingSpec => ({
+  v: 1, w, h,
+  shapes: [{ kind: 'rect', x: 20, y: 20, w: w - 40, h: h - 40, stroke: 'blue' }, { kind: 'text', x: w / 2, y: h / 2, text: label, size: 24, anchor: 'middle' }],
+});
+export const MOCK_BRIEF_DRAWINGS: Record<BriefKind, { first: DrawingSpec; revised: DrawingSpec }> = {
+  problem: { first: mockBrief('MOCK problem', 360, 160), revised: mockBrief('MOCK problem 2', 360, 180) },
+  solution: { first: mockBrief('MOCK solution', 400, 220), revised: mockBrief('MOCK solution 2', 400, 240) },
 };

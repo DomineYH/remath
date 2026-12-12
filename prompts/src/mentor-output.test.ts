@@ -80,9 +80,9 @@ describe('mentor output rules (#184 · #185)', () => {
 });
 
 describe('checkTemplates mentor stays as it is (#184 · #185)', () => {
-  it('all four templates are ok; mentor keeps its 3 placeholders and sections A–D', () => {
+  it('all templates are ok; mentor keeps its 3 placeholders and sections A–D', () => {
     const r = checkTemplates();
-    expect(r.map(c => c.ok)).toEqual([true, true, true, true]);
+    expect(r.map(c => c.ok)).toEqual([true, true, true, true, true, true]);
     const m = r.find(c => c.name === 'mentor')!;
     expect(m.placeholders).toEqual(['LANG_RULE', 'MENTOR_TRIGGERS', 'STUDENT_NAME']);
     expect(m.sections).toBe('ABCD');

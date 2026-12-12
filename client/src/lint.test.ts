@@ -23,6 +23,10 @@ describe('screen code boundary (A-3, C-11)', () => {
       expect(await rulesHit(`new ${obj}.EventSource('/x');\n`)).toContain('no-restricted-properties');
     });
   }
+  it('blocks the string SVG renderer of the fill command: screens draw with StudentDrawing (#211)', async () => {
+    expect(await rulesHit(`import { drawingSvg } from '@remath/shared/drawing-svg';\nexport const a = drawingSvg;\n`)).toContain('no-restricted-imports');
+    expect(await rulesHit(`import { StudentDrawing } from '../components/StudentDrawing.tsx';\nexport const a = StudentDrawing;\n`)).toEqual([]);
+  });
   it('allows the api index and the per-realm instances', async () => {
     expect(await rulesHit(`import { createApi } from '../api/index.ts';\nimport { teacherApi } from '../apis.ts';\nexport const a = [createApi, teacherApi];\n`)).toEqual([]);
     expect(await rulesHit(`export const m = await import('../api/index.ts');\n`)).toEqual([]);

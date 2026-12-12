@@ -6,6 +6,7 @@ import tseslint from 'typescript-eslint';
 // api/http or api/mock, with any extension (.ts .tsx .js .jsx) or `./` segments in between (A-3, C-11).
 const API_IMPL = '(^|/)api/(\\./)*(http|mock)(\\.[jt]sx?|/|$)';
 const IMPORT_MSG = 'Screens import only Api/ApiError/createApi from api/index (A-3, C-11).';
+const SVG_MSG = 'Screens draw with StudentDrawing; drawing-svg is for the fill command\'s review page (#211).';
 const HTTP_MSG = 'HTTP goes through Api (A-3).';
 // Screen copy comes from the i18n dict, never a literal (B-9): JSX text, user-facing attributes and {'...'} with a Latin or Hangul letter.
 const COPY_MSG = 'Screen copy goes through t() and the i18n dict (B-9).';
@@ -33,7 +34,7 @@ export default tseslint.config(
     files: ['client/src/**/*.{ts,tsx}'],
     ignores: ['client/src/api/**'],
     rules: {
-      'no-restricted-imports': ['error', { patterns: [{ regex: API_IMPL, message: IMPORT_MSG }] }],
+      'no-restricted-imports': ['error', { paths: [{ name: '@remath/shared/drawing-svg', message: SVG_MSG }], patterns: [{ regex: API_IMPL, message: IMPORT_MSG }] }],
       'no-restricted-syntax': ['error', { selector: `ImportExpression[source.value=/${API_IMPL.replaceAll('/', '\\/')}/]`, message: IMPORT_MSG }, ...COPY],
       'no-restricted-globals': ['error',
         { name: 'fetch', message: HTTP_MSG },

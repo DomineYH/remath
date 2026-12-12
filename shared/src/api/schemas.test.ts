@@ -164,10 +164,10 @@ describe('error codes', () => {
 });
 
 describe('route table', () => {
-  it('has 39 unique rows under /api/', () => {
-    expect(routes).toHaveLength(39);
+  it('has 40 unique rows under /api/', () => {
+    expect(routes).toHaveLength(40);
     const keys = routes.map(r => `${r.method} ${r.path}`);
-    expect(new Set(keys).size).toBe(39);
+    expect(new Set(keys).size).toBe(40);
     for (const r of routes) expect(r.path.startsWith('/api/')).toBe(true);
   });
   it('/api/admin/* is admin-only except the admin login', () => {
@@ -220,5 +220,39 @@ describe('AiRoleInput: the model is not a key (#162)', () => {
     expect(listed.length).toBeGreaterThan(10);
     for (const model of [...listed, 'gpt-custom-typo', 'o3-mini', 'claude-3-7-sonnet-latest', 'gemini-2.5-pro', 'models/gemini-4-neon', 'my-sk-model', 'x'])
       for (const api_key of [undefined, ...KEYS]) expect(S.AiRoleInput.safeParse({ key_source: 'own', api_key, model, effort: null }).success, `${model} ${api_key}`).toBe(true);
+  });
+});
+
+// #211 (ADR-0007): one slot is null (not yet) | {spec, source} | {removed: true}. The teacher sees only the spec.
+describe('brief drawing slots', () => {
+  const spec = { v: 1, w: 200, h: 100, shapes: [{ kind: 'rect', x: 10, y: 10, w: 50, h: 30, fill: 'gray' }] };
+  const problem = { spec, source: { problem: 'P?' } }, solution = { spec, source: { problem: 'P?', student_solution: 'S!' } };
+  it('a save body without a slot key parses as null and is remembered as not sent; a null or removed slot is sent', () => {
+    const body = { lang: 'ko', student_prefix: '', mentor_prefix: '', grade: '5', internal: {}, classification: { leverage: [], object: [] }, translations: { ko: { problem_drawing: null }, en: { solution_drawing: { removed: true } } } };
+    const s = S.ScenarioInput.parse(body), sent = (b: typeof s) => (['ko', 'en'] as const).flatMap(lang => (['problem', 'solution'] as const).filter(kind => S.briefSent(b)({ lang, kind })).map(kind => `${lang} ${kind}`));
+    expect([s.translations.ko, s.translations.en].map(x => [x.problem_drawing, x.solution_drawing])).toEqual([[null, null], [null, { removed: true }]]);
+    expect(sent(s)).toEqual(['ko problem', 'en solution']);
+    expect(sent(S.ScenarioInput.parse(s))).toEqual(['ko problem', 'ko solution', 'en problem', 'en solution']);   // the editor sends what it parsed, so it sends every key
+  });
+  it('a translation without the keys (an older client or seed file) reads "not yet"', () => {
+    expect(S.Translation.parse({})).toMatchObject({ problem_drawing: null, solution_drawing: null });
+  });
+  it('accepts the three values and keeps them as they are', () => {
+    for (const t of [{ problem_drawing: problem, solution_drawing: solution }, { problem_drawing: { removed: true }, solution_drawing: { removed: true } }, { problem_drawing: null, solution_drawing: null }])
+      expect(S.Translation.parse(t)).toMatchObject(t);
+  });
+  it('refuses every other shape', () => {
+    for (const bad of [{}, { spec }, { source: { problem: 'P?' } }, { ...problem, removed: true }, { removed: false }, { ...problem, extra: 1 }, { spec: { ...spec, v: 2 }, source: { problem: 'P?' } }, solution])
+      expect(S.Translation.safeParse({ problem_drawing: bad }).success, JSON.stringify(bad)).toBe(false);
+    for (const bad of [problem, { spec, source: { ...solution.source, goal: 'g' } }])
+      expect(S.Translation.safeParse({ solution_drawing: bad }).success, JSON.stringify(bad)).toBe(false);
+  });
+  it('scenarioPublic gives the spec of the edition, and null for a removed and an empty slot', () => {
+    const s = { ...S.ScenarioInput.parse({ lang: 'ko', student_prefix: '', mentor_prefix: '', grade: '5', internal: {}, classification: { leverage: [], object: [] },
+      translations: { ko: { problem_drawing: problem, solution_drawing: solution }, en: { problem_drawing: { removed: true } } } }), id: uuid, slug: 's', created_at: now, updated_at: now };
+    const ko = S.scenarioPublic(s), en = S.scenarioPublic(s, 'en');
+    expect(S.ScenarioPublic.parse(ko)).toMatchObject({ problem_drawing: spec, solution_drawing: spec });
+    expect(S.ScenarioPublic.parse(en)).toMatchObject({ problem_drawing: null, solution_drawing: null });
+    expect(JSON.stringify([ko, en])).not.toMatch(/source|removed/);
   });
 });
