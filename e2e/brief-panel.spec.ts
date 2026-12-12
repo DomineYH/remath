@@ -212,3 +212,79 @@ for (const reducedMotion of ['no-preference', 'reduce'] as const) {
     }
   });
 }
+
+/** Clicks the handle and returns the panel's width and height in every frame until it has settled, with the transition lengths seen (ms). */
+const frames = (page: Page) => page.evaluate(async () => {
+  const panel = document.querySelector('details.brief')!, seen: { w: number; h: number }[] = [], durations = new Set<number>();
+  document.querySelector<HTMLElement>('details.brief > summary')!.click();
+  for (const end = performance.now() + 450; performance.now() < end;) {
+    await new Promise(requestAnimationFrame);
+    const b = panel.getBoundingClientRect();
+    seen.push({ w: b.width, h: b.height });
+    for (const a of panel.getAnimations()) durations.add(Number(a.effect!.getTiming().duration));
+  }
+  return { widths: seen.map(f => f.w), maxHeight: Math.max(...seen.map(f => f.h)), durations: [...durations] };
+});
+
+test('motion: at most 0.2s, the panel never taller than when open; reduced motion jumps with no width in between', async ({ page }) => {
+  await teacherChat(page);
+  for (const width of [1280, 901]) {
+    await page.setViewportSize({ width, height: 800 });
+    await page.emulateMedia({ reducedMotion: 'no-preference' });
+    await page.evaluate(() => document.fonts.ready);   // a web font that arrives later changes the open height
+    const open = (await layout(page)).panelHeight;
+    for (const [step, end] of [['collapse', 44], ['expand', 300]] as const) {
+      const f = await frames(page);
+      expect(f.widths.some(w => w > 44 && w < 300), `${width}px ${step}: moves through widths in between`).toBe(true);
+      expect(f.widths.at(-1), `${width}px ${step}: end width`).toBe(end);
+      expect(f.durations, `${width}px ${step}: one transition`).toHaveLength(1);
+      expect(f.durations[0], `${width}px ${step}: duration`).toBeLessThanOrEqual(200);
+      expect(f.maxHeight, `${width}px ${step}: tallest frame`).toBeLessThanOrEqual(open);
+    }
+    await page.emulateMedia({ reducedMotion: 'reduce' });
+    for (const end of [44, 300]) expect([...new Set((await frames(page)).widths)], `${width}px reduced motion, to ${end}`).toEqual([end]);
+  }
+});
+
+/** The panel above the chat (#110): full width, the browser's own marker and no arrow; closed, only the one-line summary is left. */
+async function verticalCollapse(page: Page, width: number) {
+  const look = () => page.evaluate(() => {
+    const sum = document.querySelector('details.brief > summary')!, svg = sum.querySelector('svg')!, range = document.createRange();
+    range.selectNodeContents(sum.querySelector('span')!);
+    return { arrow: svg.getBoundingClientRect().width > 0, marker: getComputedStyle(sum).display === 'list-item' && getComputedStyle(sum).listStyleType !== 'none', textLines: range.getClientRects().length, writing: getComputedStyle(sum.querySelector('span')!).writingMode };
+  });
+  const asToday = { arrow: false, marker: true, textLines: 1, writing: 'horizontal-tb' };
+  const open = await layout(page);
+  expect(open).toMatchObject({ panel: width, chat: width, panelAbove: true, sideScroll: false });
+  expect(await look()).toEqual(asToday);
+  await toggle(page);
+  const closed = await layout(page);
+  expect(closed).toMatchObject({ panel: width, chat: width, panelAbove: true, sideScroll: false });
+  expect(await look()).toEqual(asToday);
+  expect(closed.panelHeight).toBeLessThan(50);
+  expect(await page.evaluate(() => document.querySelector('details.brief')!.getAnimations().length)).toBe(0);
+}
+
+test('900px teacher chat: the panel stays above the chat and collapses to one line; the state holds across the 901px edge', async ({ page }) => {
+  await page.setViewportSize({ width: 900, height: 800 });
+  await teacherChat(page);
+  await verticalCollapse(page, 868);
+  await page.setViewportSize({ width: 901, height: 800 });
+  await settled(page);
+  await expect(brief(page)).not.toHaveAttribute('open');
+  expect(await layout(page)).toMatchObject({ panel: 44, chat: 805 });
+  await toggle(page);
+  await page.setViewportSize({ width: 900, height: 800 });
+  await expect(brief(page)).toHaveAttribute('open');
+  expect(await layout(page)).toMatchObject({ panel: 868, panelAbove: true });
+});
+
+test('1280px admin test chat: the panel stays above the chat and collapses to one line, clear of the internal panel', async ({ page }) => {
+  await adminLogin(page);
+  await page.getByRole('article').filter({ has: page.getByRole('heading', { name: '가브리엘' }) }).getByRole('button', { name: 'Test chat' }).click();
+  await expect(page.getByRole('log').locator('.msg.student').first()).toBeVisible();
+  const clear = () => page.evaluate(() => document.querySelector('details.brief')!.getBoundingClientRect().right <= document.querySelector('aside')!.getBoundingClientRect().left);
+  expect(await clear()).toBe(true);
+  await verticalCollapse(page, 808);
+  expect(await clear()).toBe(true);
+});
