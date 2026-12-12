@@ -98,6 +98,18 @@ describe('ScenarioBrief collapse state (#110)', () => {
   });
 });
 
+describe('ScenarioBrief arrow (#203)', () => {
+  it('the control has one arrow, hidden from screen readers, in both states', () => {
+    mount(SITUATION, SOLUTION);
+    const summary = details().querySelector('summary')!;
+    for (const open of [true, false]) {
+      expect(details().open).toBe(open);
+      expect([...summary.querySelectorAll('svg')].map(s => s.getAttribute('aria-hidden'))).toEqual(['true']);
+      fireEvent.click(summary);
+    }
+  });
+});
+
 describe('ScenarioBrief screen language (#110)', () => {
   it('titles and the control follow the screen language (ko); the content stays as given', () => {
     localStorage.setItem('remath.ui.lang', 'ko');

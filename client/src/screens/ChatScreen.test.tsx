@@ -47,6 +47,7 @@ async function sendAndWaitBusy(text: string) {
 }
 
 beforeEach(() => {
+  globalThis.ResizeObserver = class { observe() {} unobserve() {} disconnect() {} };   // jsdom has none; the log watches its size (#203)
   globalThis.matchMedia = vi.fn(() => ({ matches: false, addEventListener() {}, removeEventListener() {} })) as unknown as typeof matchMedia;
   api.getSession.mockResolvedValue(detail(0, 10));
   api.getPractice.mockResolvedValue({ groups: [], scenarios: [scenario] });
