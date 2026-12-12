@@ -3,6 +3,7 @@
 // #144: the header title and the small line under it wrap inside the card even for a long word with no break opportunity
 // (Latin letters, digits, underscores), on group cards and scenario cards; no document horizontal scroll at 400px.
 import { expect, test, type Page } from '@playwright/test';
+import { setLang } from './text-in-box';
 
 // as in smoke-400: a classic scrollbar, so a 400px screen leaves only 385px of content
 test.use({ launchOptions: { ignoreDefaultArgs: ['--hide-scrollbars'] } });
@@ -22,14 +23,6 @@ async function login(page: Page) {
   await page.getByLabel('Password', { exact: true }).fill('E2eAdmin123');
   await page.getByRole('button', { name: 'Sign in as admin' }).click();
   await expect(page).toHaveURL('/admin/scenarios');
-}
-
-async function setLang(page: Page, lang: 'ko' | 'en') {
-  const now = await page.evaluate(() => document.documentElement.lang);
-  if (now === lang) return;
-  const [group, button] = lang === 'ko' ? ['Interface language', '한'] : ['화면 언어', 'EN'];
-  await page.getByRole('group', { name: group }).getByRole('button', { name: button }).click();
-  await expect(page.locator('html')).toHaveAttribute('lang', lang);
 }
 
 type Box = { left: number; right: number; top: number; bottom: number; width: number; height: number; lines: number; textRight: number };

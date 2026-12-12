@@ -1,4 +1,4 @@
-// #146: measure whether text stays inside its box (pick card, chat header column, modal), shared by long-names and smoke-400.
+// #146: measure whether text stays inside its box (pick card, chat header column, modal), and switch the UI language (#209), shared by e2e specs.
 import { expect, type Page } from '@playwright/test';
 
 /** sub-pixel tolerance for text and box edges */
@@ -34,6 +34,13 @@ export async function install(page: Page) {
       },
     });
   });
+}
+
+/** Switch the UI language, judged by the rendered language buttons: `<html lang>` is always `en` until the app renders. */
+export async function setLang(page: Page, to: 'en' | 'ko') {
+  const button = page.getByRole('group', { name: /^(Interface language|화면 언어)$/ }).getByRole('button', { name: to === 'en' ? 'EN' : '한' });
+  if (await button.getAttribute('aria-pressed') !== 'true') await button.click();
+  await expect(page.getByRole('group', { name: to === 'en' ? 'Interface language' : '화면 언어' })).toBeVisible();
 }
 
 /** Every glyph box of `text` lies inside `box` (with sub-pixel tolerance). */
