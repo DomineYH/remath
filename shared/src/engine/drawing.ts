@@ -43,7 +43,7 @@ export interface DrawingTurn {
 }
 
 /** 발화·생각 하나는 늘 한 줄이다: 발화 안의 줄이 꼬리표로 읽히지 않는다. */
-const oneLine = (s: string) => s.replace(/\s*[\r\n]+\s*/g, ' ').trim();
+const oneLine = (s: string) => s.replace(/\s*[\r\n\u2028\u2029]+\s*/g, ' ').trim();
 /** 그림 호출의 사용자 메시지. turn 이 없으면(미리보기) 묘사뿐이다. 빈 블록은 넣지 않는다. 꼬리표의 뜻은 그림 템플릿 A절에 있다. */
 function drawingMessage(description: string, turn?: DrawingTurn): string {
   const blocks: [tag: string, lines: string[]][] = turn ? [['[CORRECTED]', turn.corrected.map(c => `- ${oneLine(c)}`)],
