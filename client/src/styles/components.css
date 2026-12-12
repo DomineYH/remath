@@ -227,7 +227,7 @@ pre.prompt{font-family:var(--mono);font-size:12px;line-height:1.6;background:var
   .chat-col.beside>.brief[open]{width:300px;max-height:calc(100vh - 140px);overflow:hidden auto;scrollbar-width:thin}
   .chat-col.beside>.brief:not([open]){border:0;padding:0}
   .chat-col.beside>.brief>section{width:266px}
-  .chat-col.beside>.brief>summary{list-style:none;border-radius:inherit}
+  .chat-col.beside>.brief>summary{list-style:none;border-radius:var(--r)}
   .chat-col.beside>.brief>summary::-webkit-details-marker{display:none}
   .chat-col.beside>.brief>summary svg{display:block;flex:none;width:16px;height:16px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
   .chat-col.beside>.brief>summary span{white-space:nowrap}
