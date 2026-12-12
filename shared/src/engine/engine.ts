@@ -151,6 +151,10 @@ export function judgeTurn(text: string, lang: Lang, cls: Classification | null, 
   return { kind: 'turn', directive: { kind: 'correction', text: mi.c }, trigger: null, state };
 }
 
+/** 학생이 이미 고쳐 생각한 것(#204, 그림 입력): 교정된(카운터 2) 오개념의 c 를 목록 순서로, 도달했으면 aha 까지. 공백뿐인 것은 뺀다. */
+export const correctedIdeas = (lines: StudentLines, state: SessionState): string[] =>
+  [...lines.misconceptions.filter((_, i) => state.mis[i] >= 2).map(m => m.c), ...(state.goalReached ? [lines.aha] : [])].filter(s => s.trim());
+
 /** 끌어내기·확장 발문(good)과 Taking Over(bad) 횟수. 판정과 MOCK 리포트 문장이 같은 셈을 쓴다. */
 export const tally = (c: Record<string, number>) => ({ good: (c[LEVERAGE.eliciting] ?? 0) + (c[LEVERAGE.extending] ?? 0), bad: c[LEVERAGE.takingOver] ?? 0 });
 
