@@ -3,7 +3,7 @@
   "source": "https://github.com/DomineYH/jev_task_routing.git",
   "source_revision": "84c01aa",
   "installed_at": "2026-12-12T05:53:27+00:00",
-  "shadow_mode": true,
+  "shadow_mode": false,
   "hook_scope": "user",
   "playbooks_sha256": {
     "bug_fix": "b647783747db72dc8b4a5a23a7d137928bbd7767e500d31f8a6d4c253ad676ab",
