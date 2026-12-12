@@ -160,3 +160,28 @@ test('admin test chat: start over saves the conversation in Conversations and th
   await expect(view.locator('.tx .ln').nth(1)).toContainText(QUESTION);
   await expect(view.getByRole('region', { name: 'Session analysis · question types' })).toContainText('1 turn');
 });
+
+test('400px: a start that fails leaves focus on the visible menu button, and the same menu item starts again', async ({ page }) => {
+  await adminLogin(page);
+  await page.getByRole('article').filter({ has: page.getByRole('heading', { name: '가브리엘' }) }).getByRole('button', { name: 'Test chat' }).click();
+  await ask(page);
+  await page.setViewportSize({ width: 400, height: 800 });
+  const { students, dialog } = chat(page), more = page.getByRole('button', { name: 'Chat tools' }), item = page.getByRole('menuitem', { name: 'Start over' });
+  // the next start is lost on the network, as slow as the reader needs to tap the conversation while waiting
+  await page.evaluate(async path => {
+    const { adminApi } = await import(path), start = adminApi.startSession;
+    adminApi.startSession = async () => { adminApi.startSession = start; await new Promise(r => { Object.assign(globalThis, { loseStart: r }); }); throw new TypeError('network error'); };
+  }, '/src/apis.ts');
+  await more.click();
+  await item.click();
+  await dialog.getByRole('button', { name: 'Start over' }).click();
+  await expect(page.getByText('Saving this session and starting a new one…')).toBeVisible();
+  await students.first().click();
+  await expect(more).not.toBeFocused();
+  await page.evaluate(() => (globalThis as unknown as { loseStart: () => void }).loseStart());
+  await expect(page.getByRole('alert')).toContainText('The new session could not be started.');
+  await expect(more).toBeFocused();
+  await more.press('Enter');
+  await item.click();
+  await expect(students).toHaveCount(1);
+});

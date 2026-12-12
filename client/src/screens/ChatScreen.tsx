@@ -83,7 +83,7 @@ function ScenarioChat({ scenarioId, isAdminTest }: { scenarioId: string; isAdmin
   const [activeElsewhere, setActiveElsewhere] = useState<string>();   // 진행 중 세션의 시나리오 id
   const [confirm, setConfirm] = useState(false);   // 새로 시작 확인 창
   // 새로 시작: overLock = 렌더 전에 온 두 번째 누름을 막는다, overFocus = busy 가 풀리면 포커스를 옮긴다, mounted = 기다리는 동안 화면을 떠났는지.
-  const overLock = useRef(false), overFocus = useRef(false), overRef = useRef<HTMLButtonElement>(null), mounted = useRef(false);
+  const overLock = useRef(false), overFocus = useRef(false), overRef = useRef<{ focus: () => void }>(null), mounted = useRef(false);
   useEffect(() => { mounted.current = true; return () => { mounted.current = false; }; }, []);
   const inputRef = useRef<HTMLInputElement>(null), refocus = useRef(false);
   // 주소 설정 함수는 search 가 바뀔 때마다 새것이다(React Router). 초기화가 넣은 ?session= 이 초기화를 다시 돌리지 않게 최신 함수를 ref 로 든다(#160).
