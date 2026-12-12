@@ -64,6 +64,10 @@ export const wizard = {
     en: s => s === 'info' ? 'No classification criteria. No classification during the chat and no end-of-session analysis (can still publish)' : 'Classification: every category has a "when it applies" description and at least one example',
   },
   c7: { ko: '프롬프트 템플릿의 한국어판·영어판 구조(플레이스홀더·섹션)가 같음', en: 'The Korean and English prompt templates share the same structure (placeholders, sections)' },
+  c8: {
+    ko: s => s === 'info' ? '"학생의 풀이"가 비어 있음. 예비교사가 학생의 풀이를 되말해 확인하는 발화가 Taking Over로 잘못 분류될 수 있음. 2단계에서 채우면 됨 (게시 가능)' : 'Taking Over 분류가 있으면 "학생의 풀이"가 적혀 있음',
+    en: s => s === 'info' ? '"Student\'s solution" is empty. An utterance in which the teacher restates the student\'s solution to check it may be misclassified as Taking Over. Fill it in at step 2 (can still publish)' : 'If there is a Taking Over category, "Student\'s solution" is written',
+  },
   m1: { ko: '실제 인물에 대한 개인정보가 포함되어 있지 않다 (교실 시뮬레이션 범위 내).', en: 'Contains no personal information about real people (stays within the classroom simulation).' },
   m2: { ko: '아동에 대한 유해·성적·식별 가능한 정보 요청 시 거절하고 교육적 안내로 유도하도록 설계되어 있다.', en: 'Designed to refuse requests for harmful, sexual, or identifying information about children and redirect to educational guidance.' },
   m3: { ko: '"학생의 목소리"가 유지된다. 학생 대사에 성인 수준의 수학적 설명이 없다.', en: 'Keeps the "student voice": student lines contain no adult-level math explanations.' },

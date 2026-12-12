@@ -281,6 +281,22 @@ describe('scenarios', () => {
     expect(s.t.scenarios.map(x => x.status)).toEqual(['draft']);
   });
 
+  it('a blank student solution with a Taking Over category: review c8 is info, publish is 200 and the solution stays \'\' (#202)', async () => {
+    const s = await setup();
+    const body = structuredClone(NOAH);
+    expect(body.lang).toBe('en');
+    body.translations.en.student_solution = '';
+    const id = await s.createScenario(body);
+    const review = (await s.req('GET', `/api/admin/scenarios/${id}/review`)).json();
+    expect(review).toEqual({ auto: ['c1', 'c2', 'c3', 'c4', 'c5', 'c6', 'c7', 'c8'].map(c => ({ id: c, status: c === 'c8' ? 'info' : 'pass' })), publishable: true });
+    const pub = await s.req('POST', `/api/admin/scenarios/${id}/publish`, { confirmed: ALL });
+    expect([pub.statusCode, pub.json().status]).toEqual([200, 'published']);
+    expect(s.t.scenario_translations.find(x => x.scenario_id === id && x.lang === 'en')!.student_solution).toBe('');
+    const { analysis } = s.t.scenarios[0].compiled_prompt;
+    expect(analysis).toContain('Taking Over boundaries:');
+    expect(analysis).not.toContain("The student's solution (written by the student before the conversation");
+  });
+
   it('publish stores the compiled prompt of what was reviewed; PUT takes it back to draft/null', async () => {
     const s = await setup();
     const id = await s.createScenario();

@@ -75,9 +75,9 @@ export const ScenarioSummary = z.object({
   groups: z.array(z.object({ id: Uuid, name: z.string() })), session_count: z.number().int().nonnegative(),
   teacher_session_count: z.number().int().nonnegative(), updated_at: Iso,   // ScenarioAdmin 과 같은 두 건수(#181)
 });
-/** 검수(SCN-4): 자동 점검 c1~c6(목업) + c7 두 판 템플릿 구조 일치(티켓 9). 관리자 확인 m1~m4 는 게시 본문으로 받는다. */
+/** 검수(SCN-4): 자동 점검 c1~c6(목업) + c7 두 판 템플릿 구조 일치(티켓 9) + c8 학생의 풀이가 빈 Taking Over 분류 경고(#202, pass·info 뿐). 관리자 확인 m1~m4 는 게시 본문으로 받는다. */
 export const ReviewResult = z.object({
-  auto: z.array(z.object({ id: z.enum(['c1', 'c2', 'c3', 'c4', 'c5', 'c6', 'c7']), status: z.enum(['pass', 'fail', 'info']) })),
+  auto: z.array(z.object({ id: z.enum(['c1', 'c2', 'c3', 'c4', 'c5', 'c6', 'c7', 'c8']), status: z.enum(['pass', 'fail', 'info']) })),
   publishable: z.boolean(),           // auto 에 fail 이 없음
 });
 export const PublishBody = z.object({ confirmed: z.array(z.enum(['m1', 'm2', 'm3', 'm4'])) });

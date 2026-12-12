@@ -1,4 +1,4 @@
-// D-23: review auto checks c1–c7 on the active chatbot-language edition (c7 = template structure, passed in by the caller).
+// D-23: review auto checks c1–c8 on the active chatbot-language edition (c7 = template structure, passed in by the caller).
 import hajun from '@remath/seed/scenarios/hajun.json';
 import seoyeon from '@remath/seed/scenarios/seoyeon.json';
 import { describe, expect, it } from 'vitest';
@@ -11,8 +11,8 @@ const status = (s: Input, c7 = true) => Object.fromEntries(autoChecks(s, c7).aut
 const ko = (patch: Partial<Input['translations']['ko']>): Input => ({ ...S, translations: { ...S.translations, ko: { ...S.translations.ko, ...patch } } });
 
 describe('autoChecks', () => {
-  it('Seoyeon passes all seven and is publishable', () => {
-    expect(autoChecks(S, true)).toEqual({ auto: ['c1', 'c2', 'c3', 'c4', 'c5', 'c6', 'c7'].map(id => ({ id, status: 'pass' })), publishable: true });
+  it('Seoyeon passes all eight and is publishable', () => {
+    expect(autoChecks(S, true)).toEqual({ auto: ['c1', 'c2', 'c3', 'c4', 'c5', 'c6', 'c7', 'c8'].map(id => ({ id, status: 'pass' })), publishable: true });
   });
   it('no classification → c6 info, still publishable', () => {
     const r = autoChecks(ScenarioInput.parse(hajun), true);
@@ -58,5 +58,38 @@ describe('autoChecks', () => {
     const enOnlyBroken: Input = { ...S, translations: { ...S.translations, en: { ...S.translations.en, t1: '' } } };
     expect(status(enOnlyBroken).c3).toBe('pass');
     expect(status({ ...enOnlyBroken, lang: 'en' }).c3).toBe('fail');
+  });
+});
+
+// #202: without the student's solution the analysis prompt has nothing to compare a restatement with. c8 warns and never blocks (#110).
+describe('c8: a Taking Over category needs the student\'s solution (#202)', () => {
+  const blank = ko({ student_solution: '' });
+  const leverage = (rows: Input['classification']['leverage'], object = S.classification.object): Input => ({ ...blank, classification: { leverage: rows, object } });
+  const others = S.classification.leverage.filter(r => r.name !== 'Taking Over'), takingOver = S.classification.leverage.find(r => r.name === 'Taking Over')!;
+
+  for (const student_solution of ['', '   ', ' \n\t\n ']) {
+    it(`solution ${JSON.stringify(student_solution)} → only c8 is not pass: info, still publishable`, () => {
+      const r = autoChecks(ko({ student_solution }), true);
+      expect(r.auto.filter(c => c.status !== 'pass')).toEqual([{ id: 'c8', status: 'info' }]);
+      expect(r.publishable).toBe(true);
+    });
+  }
+  it('no classification and a blank solution → pass', () => {
+    const h = ScenarioInput.parse(hajun);
+    expect(status({ ...h, translations: { ko: { ...h.translations.ko, student_solution: '' }, en: { ...h.translations.en, student_solution: '' } } }).c8).toBe('pass');
+  });
+  const without: [string, Input][] = [
+    ['the Taking Over row removed', leverage(others)],
+    ['the row named "taking over"', leverage([...others, { ...takingOver, name: 'taking over' }])],
+    ['the row named "Taking Over "', leverage([...others, { ...takingOver, name: 'Taking Over ' }])],
+    ['Taking Over only in the object list', leverage(others, [takingOver])],
+  ];
+  for (const [name, input] of without) {
+    it(`${name} and a blank solution → pass`, () => { expect(status(input).c8).toBe('pass'); });
+  }
+  it('only the other edition is blank → pass, and info once lang is that edition', () => {
+    const enBlank: Input = { ...S, translations: { ...S.translations, en: { ...S.translations.en, student_solution: '' } } };
+    expect(status(enBlank).c8).toBe('pass');
+    expect(status({ ...enBlank, lang: 'en' }).c8).toBe('info');
   });
 });
