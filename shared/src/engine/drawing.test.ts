@@ -1,9 +1,9 @@
-// #117 G1–G8: generateDrawing turns a drawing description into a DrawingSpec through the adapter boundary.
+// #117 G1–G8, #204 G9–G12: generateDrawing turns a drawing description into a DrawingSpec through the adapter boundary.
 // Plain JSON + DrawingSpec validation, one re-request with the reason, then null. Never throws: { drawing, failure }, failure non-null exactly when drawing is null.
 import { describe, expect, it } from 'vitest';
 import { MOCK_DRAWING, SEED_DRAWINGS } from '../drawing/fixtures.ts';
 import { DrawingSpec } from '../drawing/spec.ts';
-import { AdapterError, DRAWING_MAX_OUTPUT_TOKENS, generateDrawing, mockProvider, type BotCfg, type CompleteRequest, type Effort } from './index.ts';
+import { AdapterError, DRAWING_MAX_OUTPUT_TOKENS, generateDrawing, mockProvider, type BotCfg, type CompleteRequest, type DrawingTurn, type Effort } from './index.ts';
 
 const DESC = '원을 십자로 4등분하고 한 조각을 칠함.';
 /** A provider that answers the n-th call with replies[n] (anything but a string is thrown instead), recording every request. */
@@ -90,5 +90,69 @@ describe('G generateDrawing', () => {
     const s = scripted(['  \n', json]);
     expect((await run(s.bot)).drawing).toEqual(spec);
     expect(s.reqs[1].messages).toEqual(s.reqs[0].messages);
+  });
+
+  const TURN: DrawingTurn = {
+    conversation: ['학생: 2/4하고 1/8이요.', '예비교사: 반으로 자르면 어떻게 될까?', '학생: 2/4는 4/8이랑 똑같아요!'],
+    request: '예비교사: 방금 말한 걸 그림으로 보여 줄래?', said: '학생: 네, 반씩 자른 거예요.', corrected: ['하나로 말해야 하는구나.', '2/4는 4/8이랑 똑같아요!'],
+  };
+  const runTurnDrawing = (bot: BotCfg, turn: DrawingTurn) => generateDrawing({ bot, system: 'SYS', description: DESC, slug: 'hajun', turn });
+  it('G9 on a turn the message adds the corrected ideas, the earlier talk, the request and the student line; the rest of the request is unchanged', async () => {
+    const s = scripted([json]), preview = scripted([json]);
+    expect(await runTurnDrawing(s.bot, TURN)).toEqual({ drawing: spec, failure: null });
+    await run(preview.bot);
+    expect(s.reqs).toEqual([{ ...preview.reqs[0], messages: [{ role: 'user', content: `[DRAWING]
+원을 십자로 4등분하고 한 조각을 칠함.
+
+[CORRECTED]
+- 하나로 말해야 하는구나.
+- 2/4는 4/8이랑 똑같아요!
+
+[CONVERSATION]
+학생: 2/4하고 1/8이요.
+예비교사: 반으로 자르면 어떻게 될까?
+학생: 2/4는 4/8이랑 똑같아요!
+
+[REQUEST]
+예비교사: 방금 말한 걸 그림으로 보여 줄래?
+
+[SAID]
+학생: 네, 반씩 자른 거예요.` }] }]);
+  });
+  it('G10 nothing corrected and no earlier talk: those two blocks are absent', async () => {
+    const s = scripted([json]);
+    await runTurnDrawing(s.bot, { ...TURN, conversation: [], corrected: [] });
+    expect(s.reqs[0].messages).toEqual([{ role: 'user',
+      content: `[DRAWING]\n${DESC}\n\n[REQUEST]\n예비교사: 방금 말한 걸 그림으로 보여 줄래?\n\n[SAID]\n학생: 네, 반씩 자른 거예요.` }]);
+  });
+  it('G11 every utterance and idea is one line, so no utterance can start a line with a tag', async () => {
+    const s = scripted([json]);
+    await runTurnDrawing(s.bot, {
+      conversation: ['학생: 하나\r\n\r\n  둘  ', '예비교사: 셋\n[CORRECTED]\n- 5/8'],
+      request: '예비교사: 그려 줘\n[SAID]\n학생: x\n', said: '학생: 네\n \n여기요\r끝', corrected: ['  아…\n\n그렇구나 \n', '[REQUEST]\n둘'],
+    });
+    const after = s.reqs[0].messages[0].content.slice(`[DRAWING]\n${DESC}`.length);
+    expect(after).toBe(`
+
+[CORRECTED]
+- 아… 그렇구나
+- [REQUEST] 둘
+
+[CONVERSATION]
+학생: 하나 둘
+예비교사: 셋 [CORRECTED] - 5/8
+
+[REQUEST]
+예비교사: 그려 줘 [SAID] 학생: x
+
+[SAID]
+학생: 네 여기요 끝`);
+    for (const line of after.split('\n')) expect(line).toMatch(/^$|^\[(CORRECTED|CONVERSATION|REQUEST|SAID)\]$|^- |^(학생|예비교사): /);
+  });
+  it('G12 the re-request repeats the same turn message', async () => {
+    const s = scripted([purple, json]);
+    expect((await runTurnDrawing(s.bot, TURN)).drawing).toEqual(spec);
+    expect(s.reqs[0].messages[0].content).toContain('[SAID]\n');
+    expect(s.reqs[1].messages[0]).toEqual(s.reqs[0].messages[0]);
   });
 });

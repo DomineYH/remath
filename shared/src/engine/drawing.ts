@@ -30,11 +30,32 @@ function parseDrawing(text: string): DrawingSpec | string {
 /** failure 는 drawing 이 null 일 때만 null 이 아니다. */
 export type DrawingResult = { drawing: DrawingSpec; failure: null } | { drawing: null; failure: DrawingFailure };
 
-/** conversation(#118 턴): 최근 대화. 없으면(미리보기) 묘사만 보낸다. */
+/** #204 턴에서 그림을 청했을 때 묘사와 함께 보내는 것. 발화는 화자 라벨(`학생: …`/`예비교사: …`)이 붙은 글이다. */
+export interface DrawingTurn {
+  /** 이번 요청 앞의 최근 대화(멘토 제외). */
+  conversation: string[];
+  /** 이번 예비교사 문장. */
+  request: string;
+  /** 이번 턴의 학생 대사 전체. */
+  said: string;
+  /** 교정된 생각(correctedIdeas). */
+  corrected: string[];
+}
+
+/** 발화·생각 하나는 늘 한 줄이다: 발화 안의 줄이 꼬리표로 읽히지 않는다. */
+const oneLine = (s: string) => s.replace(/\s*[\r\n]+\s*/g, ' ').trim();
+/** 그림 호출의 사용자 메시지. turn 이 없으면(미리보기) 묘사뿐이다. 빈 블록은 넣지 않는다. 꼬리표의 뜻은 그림 템플릿 A절에 있다. */
+function drawingMessage(description: string, turn?: DrawingTurn): string {
+  const blocks: [tag: string, lines: string[]][] = turn ? [['[CORRECTED]', turn.corrected.map(c => `- ${oneLine(c)}`)],
+    ['[CONVERSATION]', turn.conversation.map(oneLine)], ['[REQUEST]', [oneLine(turn.request)]], ['[SAID]', [oneLine(turn.said)]]] : [];
+  return [`[DRAWING]\n${description}`, ...blocks.filter(([, lines]) => lines.length).map(([tag, lines]) => [tag, ...lines].join('\n'))].join('\n\n');
+}
+
+/** turn(#204): 요청 턴의 대화·요청·학생 대사·교정된 생각. 없으면(미리보기) 묘사만 보낸다. */
 export async function generateDrawing(p: {
-  bot: BotCfg; system: string; description: string; slug: string | null; conversation?: string; signal?: AbortSignal;
+  bot: BotCfg; system: string; description: string; slug: string | null; turn?: DrawingTurn; conversation?: string; signal?: AbortSignal;
 }): Promise<DrawingResult> {
-  const { bot } = p, first: Message = { role: 'user', content: `[DRAWING]\n${p.description}${p.conversation ? `\n\n[CONVERSATION]\n${p.conversation}` : ''}` };
+  const { bot } = p, first: Message = { role: 'user', content: `${drawingMessage(p.description, p.turn)}${p.conversation ? `\n\n[CONVERSATION]\n${p.conversation}` : ''}` };
   const ask = async (messages: Message[]) => (await collect(bot.provider.complete({
     system: p.system, messages, model: bot.model, ...bot.effort ? { effort: bot.effort } : {}, maxOutputTokens: DRAWING_MAX_OUTPUT_TOKENS,
     signal: p.signal, context: { role: 'drawing', slug: p.slug },
