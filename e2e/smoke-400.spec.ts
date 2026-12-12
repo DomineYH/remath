@@ -404,6 +404,9 @@ test('B-4 · #146: saved long unbroken scenario and group names stay inside the 
   for (const check of await page.locator('fieldset.checks input[type="checkbox"]').all()) await check.check();
   await page.locator('.steps button').nth(6).click();
   await page.getByRole('button', { name: 'Publish', exact: true }).click();
+  await expect(page.locator('.notice.warn figure')).not.toHaveCount(0);   // stopped once for the new brief pictures (#211)
+  await page.locator('.steps button').nth(6).click();
+  await page.getByRole('button', { name: 'Publish', exact: true }).click();
   await expect(page).toHaveURL('/admin/scenarios');
   await expect(page.getByRole('heading', { name: LONG })).toBeVisible();
 

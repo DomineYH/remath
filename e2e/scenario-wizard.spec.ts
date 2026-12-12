@@ -83,6 +83,12 @@ test('B-1: wizard → fill example → review → publish → user and group →
   await expect(page.locator('.notice.ok')).toHaveText('Review complete. Once published, it appears on the teacher screen.');
   await expect(page.locator('.prompt-part h4')).toHaveText(['Student', 'Analysis', 'Mentor']);
   await expect(page.locator('pre.prompt').first()).toContainText('Seoyeon');
+  // the save made the four brief pictures: the first press stops to show them (#211), the second publishes
+  await page.getByRole('button', { name: 'Publish', exact: true }).click();
+  await expect(steps.nth(1)).toHaveAttribute('aria-current', 'step');
+  await expect(page.locator('.notice.warn figure')).toHaveCount(4);
+  await expect(page).toHaveURL('/admin/scenarios/new');
+  await steps.nth(6).click();
   await page.getByRole('button', { name: 'Publish', exact: true }).click();
   await expect(page).toHaveURL('/admin/scenarios');
   const card = page.getByRole('article').filter({ has: page.getByRole('heading', { name: 'Seoyeon' }) });
@@ -158,6 +164,10 @@ test('a blank student solution → step 6 shows the c8 warning in both screen la
   for (const c of await page.getByRole('group', { name: 'Admin confirmation' }).getByRole('checkbox').all()) await c.check();
   await page.getByRole('button', { name: 'Next →' }).click();
   await expect(page.locator('.notice.ok')).toContainText('Review complete');
+  await page.getByRole('button', { name: 'Publish', exact: true }).click();
+  // stopped once for the new pictures (#211): both problems, and no solution picture for the blank solution
+  await expect(page.locator('.notice.warn figcaption')).toHaveText(['한국어 · Problem picture', '한국어 · Solution picture', 'English · Problem picture']);
+  await steps.nth(6).click();
   await page.getByRole('button', { name: 'Publish', exact: true }).click();
   await expect(page).toHaveURL('/admin/scenarios');
   await expect(page.getByRole('article').filter({ has: page.getByRole('heading', { name: 'Seoyeon' }) }).locator('.pill').first()).toHaveText('Published');
