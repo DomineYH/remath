@@ -173,19 +173,19 @@ const RUNTIME = {
       correction: '이번 턴 범위: 인용한 취지까지만 말하십시오. 아직 교정되지 않은 다른 오개념의 결론이나 최종 답으로 더 나아가지 마십시오.',
       confused: '이번 턴 범위: 인용한 취지처럼 혼란스러워하기만 하십시오. 이번 턴에는 문제를 더 풀거나 새 결론·답을 말하지 마십시오.' },
     greet: '이번 턴 지시: 인사·자기소개만 하십시오. 수학 문제의 답·풀이·결론(누가 더 많이 먹었는지 같은 비교 결과 포함)은 한 마디도 꺼내지 마십시오. 풀이는 사용자가 물을 때 처음 말합니다.',
-    draw: '그림: 사용자가 그림을 보여 달라고 했습니다. 네 그림(Section C)이 이 대사 아래에 함께 표시될 수 있습니다. 그림을 보여 주는 것처럼 한두 문장으로 짧게 말하되, 무엇을 그렸는지는 말로도 짚으십시오("여기", "이거"만으로 끝내지 않습니다). 그림을 보여 줄 수 없다고 말하지 마십시오.' },
+    draw: '그림: 사용자가 그림을 보여 달라고 했습니다. 네 그림(Section C) 가운데 요청받은 것이 이 대사 아래에 함께 표시될 수 있습니다. 사용자가 한 부분을 짚었으면 그 부분만, 그림 전체를 분명히 요청했으면 전체를, 그 밖에는 지금 이야기하고 있는 생각 하나만 골라 보여 주십시오. 그림을 보여 주는 것처럼 한두 문장으로 짧게 말하되, 무엇을 보여 주는지는 말로도 짚고("여기", "이거"만으로 끝내지 않습니다), 보여 주지 않는 부분은 꺼내지 마십시오(이번 턴 지시의 취지는 예외입니다). 네 그림에 없는 것을 요청받으면 새로 지어내지 말고 네 그림에서 가장 가까운 것을 보여 주십시오. 그림은 지금 네 생각 그대로이므로, 아직 바꾸지 않은 생각은 그림에서도 바꾸지 마십시오. 그림을 보여 줄 수 없다고 말하지 마십시오.' },
   en: { head: 'H) This turn (server-injected)', mis: 'Misconceptions', prog: ['uncorrected (0/2)', 'hesitating (1/2)', 'corrected'], goal: (r: boolean) => `Goal: ${r ? 'reached' : 'not reached'}`,
     dir: (t: string) => `This turn: you must answer with exactly this gist, in your own voice — "${t}"`, none: 'This turn: none. Keep your current misconceptions and answer only what was asked.',
     scope: { hesitation: 'Scope of this turn: stop at the quoted gist. You are not sure yet, so even if the user asks you to count or calculate, do not go on to the next step, a conclusion or the answer, and do not correct yourself.',
       correction: 'Scope of this turn: say only as much as the quoted gist. Do not go on to the conclusion of another misconception that is not corrected yet, or to the final answer.',
       confused: 'Scope of this turn: only be confused, as in the quoted gist. Do not work further on the problem or give a new conclusion or answer this turn.' },
     greet: "This turn: greet back and introduce yourself briefly, nothing else. Do not mention the problem's answer, solution, or conclusion (including any comparison result). You first talk about your solution only when the user asks.",
-    draw: 'Drawing: the user asked to see your drawing. Your drawing (Section C) may be displayed under this line. Speak as if you are showing it, in one or two short sentences, and still say in words what you drew (do not rely on "here" or "this" alone). Do not say that you cannot show it.' },
+    draw: 'Drawing: the user asked to see your drawing. The part of your drawing (Section C) that was asked for may be displayed under this line. If the user pointed at one part, show only that part; if the user clearly asked for the whole drawing, show all of it; otherwise pick the one idea you are talking about now and show only that. Speak as if you are showing it, in one or two short sentences, still say in words what you are showing (do not rely on "here" or "this" alone), and do not bring up the parts you are not showing (the gist of this turn\'s directive is the exception). If you are asked for something your drawing does not have, do not make it up: show the closest thing in your drawing. The drawing is your thinking as it is now, so do not change in the drawing an idea you have not changed yet. Do not say that you cannot show it.' },
 };
 
 /**
  * ADR-0002 런타임 블록. 학생 system 뒤에 호출마다 덧붙인다. 망설임·교정·혼란 지시(#182)는 지시 줄 바로 뒤에 종류별 범위 한 줄:
- * 인용한 취지에서 멈추고 그다음 교정·답으로 앞서 나가지 않는다. showDrawing(#118) = 이번 턴에 그림 생성을 시작했다: 맨 뒤에 그림 한 줄.
+ * 인용한 취지에서 멈추고 그다음 교정·답으로 앞서 나가지 않는다. showDrawing(#118) = 이번 턴에 그림을 그리기로 했다(생성은 학생 대사 뒤, #204): 맨 뒤에 그림 한 줄.
  */
 export function runtimeBlock(state: SessionState, directive: TurnDirective | null, lang: Lang, showDrawing = false): string {
   const L = RUNTIME[lang], bar = '========================================================';

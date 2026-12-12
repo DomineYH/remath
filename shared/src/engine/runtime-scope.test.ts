@@ -25,9 +25,10 @@ const SCOPE = {
   },
 } as const;
 const KINDS = ['hesitation', 'correction', 'confused'] as const;
+// The drawing line as worded for #204.
 const DRAW = {
-  ko: '그림: 사용자가 그림을 보여 달라고 했습니다. 네 그림(Section C)이 이 대사 아래에 함께 표시될 수 있습니다. 그림을 보여 주는 것처럼 한두 문장으로 짧게 말하되, 무엇을 그렸는지는 말로도 짚으십시오("여기", "이거"만으로 끝내지 않습니다). 그림을 보여 줄 수 없다고 말하지 마십시오.',
-  en: 'Drawing: the user asked to see your drawing. Your drawing (Section C) may be displayed under this line. Speak as if you are showing it, in one or two short sentences, and still say in words what you drew (do not rely on "here" or "this" alone). Do not say that you cannot show it.',
+  ko: '그림: 사용자가 그림을 보여 달라고 했습니다. 네 그림(Section C) 가운데 요청받은 것이 이 대사 아래에 함께 표시될 수 있습니다. 사용자가 한 부분을 짚었으면 그 부분만, 그림 전체를 분명히 요청했으면 전체를, 그 밖에는 지금 이야기하고 있는 생각 하나만 골라 보여 주십시오. 그림을 보여 주는 것처럼 한두 문장으로 짧게 말하되, 무엇을 보여 주는지는 말로도 짚고("여기", "이거"만으로 끝내지 않습니다), 보여 주지 않는 부분은 꺼내지 마십시오(이번 턴 지시의 취지는 예외입니다). 네 그림에 없는 것을 요청받으면 새로 지어내지 말고 네 그림에서 가장 가까운 것을 보여 주십시오. 그림은 지금 네 생각 그대로이므로, 아직 바꾸지 않은 생각은 그림에서도 바꾸지 마십시오. 그림을 보여 줄 수 없다고 말하지 마십시오.',
+  en: 'Drawing: the user asked to see your drawing. The part of your drawing (Section C) that was asked for may be displayed under this line. If the user pointed at one part, show only that part; if the user clearly asked for the whole drawing, show all of it; otherwise pick the one idea you are talking about now and show only that. Speak as if you are showing it, in one or two short sentences, still say in words what you are showing (do not rely on "here" or "this" alone), and do not bring up the parts you are not showing (the gist of this turn\'s directive is the exception). If you are asked for something your drawing does not have, do not make it up: show the closest thing in your drawing. The drawing is your thinking as it is now, so do not change in the drawing an idea you have not changed yet. Do not say that you cannot show it.',
 } as const;
 
 describe('runtimeBlock scope line (#182)', () => {
@@ -55,6 +56,25 @@ describe('runtimeBlock scope line (#182)', () => {
       }
     });
   }
+
+  // #204: the drawing line states the same scope as the drawing prompt. Whole clauses, so a reversed wording fails.
+  const SCOPE_CLAUSES = {
+    ko: ['사용자가 한 부분을 짚었으면 그 부분만, 그림 전체를 분명히 요청했으면 전체를, 그 밖에는 지금 이야기하고 있는 생각 하나만 골라 보여 주십시오.',
+      '무엇을 보여 주는지는 말로도 짚고("여기", "이거"만으로 끝내지 않습니다), 보여 주지 않는 부분은 꺼내지 마십시오(이번 턴 지시의 취지는 예외입니다).',
+      '네 그림에 없는 것을 요청받으면 새로 지어내지 말고 네 그림에서 가장 가까운 것을 보여 주십시오.', '아직 바꾸지 않은 생각은 그림에서도 바꾸지 마십시오.'],
+    en: ['If the user pointed at one part, show only that part; if the user clearly asked for the whole drawing, show all of it; otherwise pick the one idea you are talking about now and show only that.',
+      'still say in words what you are showing (do not rely on "here" or "this" alone), and do not bring up the parts you are not showing (the gist of this turn\'s directive is the exception).',
+      'If you are asked for something your drawing does not have, do not make it up: show the closest thing in your drawing.', 'do not change in the drawing an idea you have not changed yet.'],
+  } as const;
+  const LAST = { ko: '그림을 보여 줄 수 없다고 말하지 마십시오.', en: 'Do not say that you cannot show it.' } as const;
+  const LIVE_CHECK_REQUESTS = ['3/4만 그려 줄래', '마지막 막대만 그려 줄래', 'Can you draw just Table A for me', '네가 이해하고 있는 것을 그려 줘', 'Can you draw what you understand', '그림 전체를 보여 줘', '2/4를 그림으로 보여 줄래', '네가 한 걸 그림으로 보여 줄래'];
+  it.each(['ko', 'en'] as const)('%s drawing line: one line with the scope rules (#204), the old last sentence, and no live-check request', lang => {
+    const added = runtimeBlock(st([0, 0, 0]), null, lang, true).slice(runtimeBlock(st([0, 0, 0]), null, lang).length);
+    expect(added).toMatch(lang === 'ko' ? /^그림: [^\n]+\n$/ : /^Drawing: [^\n]+\n$/);
+    for (const clause of SCOPE_CLAUSES[lang]) expect(added).toContain(clause);
+    expect(added.endsWith(`${LAST[lang]}\n`)).toBe(true);
+    for (const request of LIVE_CHECK_REQUESTS) expect(added).not.toContain(request);
+  });
 
   describe('aha, greet and no directive are byte-identical to before', () => {
     const ahaKo = `\n${BAR}\nH) 이번 턴 (서버 주입)\n${BAR}\n오개념 진행: 1) 교정됨  2) 교정됨  3) 교정됨\n도달점: 도달\n이번 턴 지시: 반드시 다음 취지로, 네 말투로 답하십시오 — "아하!"\n`;
