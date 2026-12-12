@@ -220,6 +220,7 @@ pre.prompt{font-family:var(--mono);font-size:12px;line-height:1.6;background:var
 .brief h3{margin:0 0 8px;font-size:12.5px;letter-spacing:.06em;text-transform:uppercase;color:var(--fg-3);font-weight:600}
 .brief-text{margin:0 0 10px;font-size:14px;line-height:1.55;color:var(--fg-2);white-space:pre-line;overflow-wrap:anywhere}
 .brief section>.brief-text:last-child{margin-bottom:0}
+.brief .drawing{margin:0 0 10px}
 /* beside the chat the panel collapses sideways to a 44px handle (#203). The sections keep the open width, so nothing re-wraps while the panel moves;
    the thin scrollbar fits in the 16px side padding. Closed, the summary carries the border, so the whole 44px is the target */
 @media (min-width:901px){

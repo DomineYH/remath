@@ -314,3 +314,27 @@ describeMock('A-2 end without a summary (#178)', () => {
     } finally { spy.mockRestore(); }
   });
 });
+
+describeMock('opening a chat makes no picture (#211)', () => {
+  it('home, start, recovery, detail, end and a second session call the provider for no drawing, and the stored pictures are there', async () => {
+    const env = await setup(mockTarget());
+    await teacherWith(env, 'gabriel');
+    const { id } = await env.admin.updateScenario(env.ids.gabriel, S.ScenarioInput.parse(await env.admin.getScenario(env.ids.gabriel)));   // draws the four slots
+    await env.admin.publishScenario(id, { confirmed: ['m1', 'm2', 'm3', 'm4'] });
+    const spy = vi.spyOn(mockProvider, 'complete');
+    try {
+      for (let i = 0; i < 2; i++) {
+        expect((await env.teacher.getPractice()).scenarios[0]).toMatchObject({ problem_drawing: { v: 1 }, solution_drawing: { v: 1 } });
+        const { session } = await env.teacher.startSession({ scenario_id: id });
+        await env.teacher.getCurrentSession();
+        await env.teacher.getSession(session.id);
+        await env.admin.getScenario(id);
+        await env.admin.getAdminSession(session.id);
+        await env.teacher.endSession(session.id);
+      }
+      const test = await env.admin.startSession({ scenario_id: id });
+      await env.admin.getAdminSession(test.session.id);
+      expect(spy.mock.calls.filter(([req]) => req.context?.role === 'drawing')).toEqual([]);
+    } finally { spy.mockRestore(); }
+  });
+});

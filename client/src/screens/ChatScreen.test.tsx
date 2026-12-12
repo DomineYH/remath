@@ -546,3 +546,34 @@ describe('ChatScreen typing indicator (#167)', () => {
     await c.close();
   });
 });
+
+// #211: opening a chat shows the stored pictures and asks no model for one, however often it is opened.
+describe('ChatScreen brief pictures (#211)', () => {
+  const picture = (text: string) => ({ v: 1, w: 200, h: 100, shapes: [{ kind: 'text', x: 10, y: 20, text }] });
+  const slots = { problem_drawing: picture('P'), solution_drawing: picture('S') };
+  const draws = { generateBriefDrawing: vi.fn(), previewDrawing: vi.fn() };
+  const open = (path: string) => render(<MemoryRouter initialEntries={[path]}><Routes>
+    <Route path="/practice/:id" element={<ChatScreen isAdminTest={false} />} /><Route path="/admin/scenarios/:id/test" element={<ChatScreen isAdminTest />} />
+  </Routes></MemoryRouter>);
+  const pictures = async () => [(await screen.findByRole('img', { name: 'Picture of the math problem' })).textContent, screen.getByRole('img', { name: 'Picture of the student’s solution' }).textContent];
+  beforeEach(() => {
+    Object.assign(api, draws);
+    api.getPractice.mockResolvedValue({ groups: [], scenarios: [{ ...scenario, student_solution: 's', ...slots }] });
+    const { problem, situation, name, description } = scenario, tr = { name, description, problem, situation, student_solution: 's' };
+    api.getScenario.mockResolvedValue({ ...scenario, status: 'draft', internal: { goal: '', baseline: '', drawing: '', misconceptions: [] },
+      translations: { en: { ...tr, problem_drawing: { spec: slots.problem_drawing, source: { problem } }, solution_drawing: { spec: slots.solution_drawing, source: { problem, student_solution: 's' } } }, ko: tr } });
+    api.getCurrentSession.mockResolvedValue(null);
+    api.startSession.mockResolvedValue(detail(0, 10));
+    api.getAdminSession.mockResolvedValue({ ...detail(0, 10), state: { mis: [], counts: {}, goal_reached: false } });
+  });
+
+  it.each([['the teacher chat', '/practice/sc1'], ['the admin test chat', '/admin/scenarios/sc1/test']])('%s: first open, reload and a new session show both pictures and generate none', async (_, path) => {
+    for (const url of [path, `${path}?session=s1`, path]) {
+      open(url);
+      expect(await pictures()).toEqual(['P', 'S']);
+      cleanup();
+    }
+    expect(draws.generateBriefDrawing).not.toHaveBeenCalled();
+    expect(draws.previewDrawing).not.toHaveBeenCalled();
+  });
+});

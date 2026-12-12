@@ -2,7 +2,7 @@
 // #110: the scenario brief panel shows the saved public texts (teaching situation, then the problem; the student's solution
 // only when written), keeps their line breaks, opens on the first visit and remembers being closed under remath.ui.brief.
 import gabriel from '@remath/seed/scenarios/gabriel.json';
-import { cleanup, fireEvent, render, screen } from '@testing-library/react';
+import { cleanup, fireEvent, render, screen, within } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { LangProvider } from '../i18n/index.tsx';
 import { ScenarioBrief } from './ScenarioBrief.tsx';
@@ -120,5 +120,39 @@ describe('ScenarioBrief screen language (#110)', () => {
     details().open = false;
     fireEvent(details(), new Event('toggle'));
     expect(details().querySelector('summary')!.textContent).toBe('시나리오 안내 펼치기');
+  });
+});
+
+// #211: the stored pictures sit above their text and are named in the screen language.
+describe('ScenarioBrief pictures (#211)', () => {
+  const picture = (text: string) => ({ v: 1 as const, w: 200, h: 100, shapes: [{ kind: 'text' as const, x: 10, y: 20, text }] });
+  const show = (o: Partial<Parameters<typeof ScenarioBrief>[0]>) =>
+    render(<LangProvider><ScenarioBrief situation={SITUATION} problem={PROBLEM} student_solution={SOLUTION} problem_drawing={picture('P')} solution_drawing={picture('S')} {...o} /></LangProvider>);
+  const before = (a: Node, b: Node) => !!(a.compareDocumentPosition(b) & Node.DOCUMENT_POSITION_FOLLOWING);
+
+  it.each([['ko', '수학 문제 그림', '학생의 풀이 그림', '수업 상황', '학생의 풀이'], ['en', 'Picture of the math problem', 'Picture of the student’s solution', 'Teaching situation', 'Student’s solution']])(
+    '%s: each picture is in its own section, above the text, and the text stays', (lang, problem, solution, sit, sol) => {
+      localStorage.setItem('remath.ui.lang', lang);
+      show({});
+      const p = within(section(sit)!).getByRole('img', { name: problem }), s = within(section(sol)!).getByRole('img', { name: solution });
+      expect([p.textContent, s.textContent]).toEqual(['P', 'S']);
+      expect(p.closest('.problem')).not.toBeNull();
+      expect(before(p, screen.getByText(PROBLEM))).toBe(true);
+      expect(section(sol)!.querySelector('.brief-text')!.textContent).toBe(SOLUTION);
+      expect(before(s, section(sol)!.querySelector('.brief-text')!)).toBe(true);
+      expect(before(section(sol)!.querySelector('h3')!, s)).toBe(true);
+    });
+
+  it.each([null, undefined])('a slot that is %s shows the text only', none => {
+    show({ problem_drawing: none, solution_drawing: none });
+    expect(screen.queryByRole('img')).toBeNull();
+    expect(screen.getByText(PROBLEM)).toBeTruthy();
+    expect(section('Student’s solution')!.textContent).toContain('2/4 and 1/8');
+  });
+
+  it('a solution picture without a solution text shows neither the section nor the picture', () => {
+    show({ student_solution: ' \n' });
+    expect(screen.getAllByRole('img').map(i => i.textContent)).toEqual(['P']);
+    expect(section('Student’s solution')).toBeNull();
   });
 });
