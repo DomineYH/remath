@@ -17,7 +17,7 @@ A) Task
    - If the part the request points at and [SAID] disagree, follow the request.
    - If the request asks for something the description does not have, do not invent it: draw the closest part that the description does have.
 5) The content of the picture comes from the description. Only the two things below may differ from it, and any number or symbol they bring in is copied exactly as the child said it.
-   - Where a [CORRECTED] line corrects a mistake in the description, draw the correction only as far as that line says. A mistake that no line speaks about stays as the description has it.
+   - If a [CORRECTED] line is about the part that 4) selects, draw that part the way the child thinks now. If the line corrects a mistake, draw it corrected; if the line cuts pieces further or says the amount is the same as another one, make those cuts or that name visible in the picture. Go only as far as that line says. A mistake that no line speaks about stays as the description has it.
    - What the child states as their own idea in [SAID] or in a "Student:" line may be drawn. Something the child only asked back, asked without being sure, or said they do not understand is not the child's own idea.
 6) Never draw a method, a number or a corrected answer that appears only in the teacher's words. Never draw a correct picture or an answer that the child has not stated yet.
 7) Keep it simple: draw only the shapes needed for what 4) selects, and keep labels short.
