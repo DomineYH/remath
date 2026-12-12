@@ -172,12 +172,12 @@ export function StepClassification({ e }: { e: Edit }) {
 
 export const MANUAL = ['m1', 'm2', 'm3', 'm4'] as const;
 type Manual = (typeof MANUAL)[number];
-export function StepReview({ review, hasCls, confirmed, onConfirm }: { review: z.infer<typeof S.ReviewResult>; hasCls: boolean; confirmed: Manual[]; onConfirm: (v: Manual[]) => void }) {
+export function StepReview({ review, confirmed, onConfirm }: { review: z.infer<typeof S.ReviewResult>; confirmed: Manual[]; onConfirm: (v: Manual[]) => void }) {
   const t = useT();
   return (
     <Panel title={t('s6t')} lead={t('s6l')}>
       <div className="checks" role="list" aria-label={t('autoAria')}>
-        {review.auto.map(c => <div className="chk" role="listitem" key={c.id}><StatusChip status={c.status} /><span>{t(c.id === 'c6' ? (hasCls ? 'c6on' : 'c6off') : c.id)}</span></div>)}
+        {review.auto.map(c => <div className="chk" role="listitem" key={c.id}><StatusChip status={c.status} /><span>{t(c.id, c.status)}</span></div>)}
       </div>
       <fieldset className="checks manual" aria-label={t('manualAria')}>
         {MANUAL.map(m => (

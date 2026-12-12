@@ -58,8 +58,11 @@ export const wizard = {
   c3: { ko: '멘토 트리거 3종(Taking Over / 도움 요청 / 도달점) 모두 작성', en: 'All 3 mentor triggers written (Taking Over / help request / goal)' },
   c4: { ko: '"끝까지 이해하지 못하는 내용" 정의 (형식적 알고리즘 강요 시 혼란 응답)', en: '"Never understands" defined (confused replies when pushed to a formal algorithm)' },
   c5: { ko: '학생 대사에 "통분·공식·알고리즘" 등 성인 수준 설명 용어 없음', en: 'No adult-level terms ("common denominator", "formula", "algorithm") in student lines' },
-  c6on: { ko: '분류 기준: 모든 분류에 "해당하는 경우" 설명과 예시 발문이 1개 이상 있음', en: 'Classification: every category has a "when it applies" description and at least one example' },
-  c6off: { ko: '분류 기준 미설정. 대화 중 분류와 세션 종료 분석을 하지 않음 (게시 가능)', en: 'No classification criteria. No classification during the chat and no end-of-session analysis (can still publish)' },
+  // 인자 = 점검 상태(pass·fail·info): info 일 때 문구가 다르다.
+  c6: {
+    ko: s => s === 'info' ? '분류 기준 미설정. 대화 중 분류와 세션 종료 분석을 하지 않음 (게시 가능)' : '분류 기준: 모든 분류에 "해당하는 경우" 설명과 예시 발문이 1개 이상 있음',
+    en: s => s === 'info' ? 'No classification criteria. No classification during the chat and no end-of-session analysis (can still publish)' : 'Classification: every category has a "when it applies" description and at least one example',
+  },
   c7: { ko: '프롬프트 템플릿의 한국어판·영어판 구조(플레이스홀더·섹션)가 같음', en: 'The Korean and English prompt templates share the same structure (placeholders, sections)' },
   m1: { ko: '실제 인물에 대한 개인정보가 포함되어 있지 않다 (교실 시뮬레이션 범위 내).', en: 'Contains no personal information about real people (stays within the classroom simulation).' },
   m2: { ko: '아동에 대한 유해·성적·식별 가능한 정보 요청 시 거절하고 교육적 안내로 유도하도록 설계되어 있다.', en: 'Designed to refuse requests for harmful, sexual, or identifying information about children and redirect to educational guidance.' },
