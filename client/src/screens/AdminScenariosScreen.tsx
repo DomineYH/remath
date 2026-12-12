@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { useNavigate } from 'react-router';
+import { useLocation, useNavigate } from 'react-router';
+import { DRAWING_DESCRIPTION_MAX } from '@remath/shared';
 import type * as S from '@remath/shared';
 import type { z } from 'zod';
 import { ApiError } from '../api/index.ts';
@@ -12,6 +13,7 @@ import { CompiledPrompt } from '../components/CompiledPrompt.tsx';
 import { DeleteScenarioModal } from '../components/DeleteScenarioModal.tsx';
 import { ErrorLine } from '../components/ErrorLine.tsx';
 import { Modal } from '../components/Modal.tsx';
+import { Notice } from '../components/Notice.tsx';
 import { PageHead } from '../components/PageHead.tsx';
 import { ScenarioCard } from '../components/ScenarioCard.tsx';
 import { toast } from '../components/Toast.tsx';
@@ -21,6 +23,8 @@ import { errorText, useT } from '../i18n/index.tsx';
 import { useMe } from '../session.tsx';
 
 type Summary = z.infer<typeof S.ScenarioSummary>;
+/** 위자드가 저장하고 올 때 넘기는 값(location.state.brief, #211): 만들지 못한 안내 그림의 수. */
+export interface BriefMissing { failed: number; tooLong: number }
 
 /** 409 scenario_has_sessions 의 details.teacher_session_count(없으면 undefined, #181). */
 const teacherCount = (e: ApiError) => { const n = (e.body.error.details as { teacher_session_count?: unknown } | undefined)?.teacher_session_count; return typeof n === 'number' && n > 0 ? n : undefined; };
@@ -28,6 +32,9 @@ const teacherCount = (e: ApiError) => { const n = (e.body.error.details as { tea
 /** 시나리오 목록(I-43): 워크플로 5단계 + 시나리오 카드 + "프롬프트 보기" 모달(저장본을 getScenarioPrompt 로, F-31) + 삭제(#180). */
 export function AdminScenariosScreen() {
   const t = useT(), me = useMe(), navigate = useNavigate(), csv = useDownloadCsv();
+  // 한 번만 알린다: 처음 값을 잡아 두고 방문 기록에서는 지워, 새로 고치면 다시 나오지 않는다.
+  const passed = (useLocation().state as { brief?: BriefMissing } | null)?.brief, [brief] = useState(passed);
+  useEffect(() => { if (passed) navigate('.', { replace: true, state: null }); }, [passed, navigate]);
   const [list, setList] = useState<Summary[]>(), [err, setErr] = useState<unknown>();
   const [viewing, setViewing] = useState<Summary>(), [compiled, setCompiled] = useState<z.infer<typeof S.Compiled>>(), [promptErr, setPromptErr] = useState<unknown>();
   // 삭제(#180): 대상 카드, 확인 뒤 409 가 준 예비교사 건수(#181), 창 안 오류 줄. 창을 열고 닫을 때마다 gen 을 올려, 닫힌 창의 요청이 뒤늦게 끝나면
@@ -72,6 +79,10 @@ export function AdminScenariosScreen() {
     <AppShell account={<AccountMenu kind="admin" nickname={me.nickname} />} subnav={<AdminSubnav />}>
       <WorkflowStrip />
       <PageHead eyebrow={t('adminEyebrow')} title={t('listTitle')} lead={t('listLead')} actions={<Button variant="primary" onClick={() => navigate('/admin/scenarios/new')}>{t('newScenario')}</Button>} />
+      {brief && <Notice tone="warn">
+        {brief.failed > 0 && <p>{t('briefFailed', String(brief.failed))}</p>}
+        {brief.tooLong > 0 && <p>{t('briefSkipped', `${brief.tooLong}|${DRAWING_DESCRIPTION_MAX}`)}</p>}
+      </Notice>}
       {err !== undefined && <ErrorLine message={errorText(t, err)} />}
       {list?.length === 0 && <p className="muted">{t('noScenarios')}</p>}
       <div className="cards">{list?.map(s => <ScenarioCard key={s.id} s={s} onViewPrompt={() => view(s)} onEdit={() => navigate(`/admin/scenarios/${s.id}`)} onCsv={s.session_count ? () => csv({ scenario_id: s.id }, 'scenario', s.slug) : undefined} onTestChat={() => navigate(`/admin/scenarios/${s.id}/test`)} onDelete={() => openDel(s)} />)}</div>
