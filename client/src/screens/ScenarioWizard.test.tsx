@@ -312,4 +312,40 @@ describe('the editor belongs to one address (#216)', () => {
     await click('Publish');
     expect([api.createScenario.mock.calls.length, api.updateScenario.mock.calls.map(([id]) => id), url()]).toEqual([1, [ID], '/admin/scenariosnull']);
   });
+
+  describe('leaving while a save runs: it goes on, and its end is a toast that leaves the admin\'s screen alone', () => {
+    const MISSING = '1 brief picture(s) could not be made. The scenario was saved and those places show text only. You can generate them in step 2 of the editor.';
+    const LONG = '2 brief picture(s) were not made because the text is over 2000 characters.', ERROR = 'Something went wrong. Please try again.';
+    /** Presses Save draft or Publish in A and holds the answer; the returned function gives it. */
+    async function held(press: () => Promise<void>) {
+      let end!: { ok: (v: object) => void; no: (e: Error) => void };
+      await open(B, A);
+      api.updateScenario.mockReturnValueOnce(new Promise((ok, no) => { end = { ok, no }; }));
+      await press();
+      return (outcomes: Outcome[] | Error) => act(async () => { if (outcomes instanceof Error) end.no(outcomes); else end.ok(stored(NAMED[A], outcomes)); });
+    }
+    const saveDraft = () => click('Save draft');
+    it.each<[string, () => Promise<void>, Outcome[] | Error, string, number]>([
+      ['a saved draft', saveDraft, of('generated', 'ko problem'), 'Draft saved. 1 brief picture(s) made.', 0],
+      ['a saved draft with pictures missing', saveDraft, [...of('failed', 'ko problem'), ...of('too_long', 'en problem', 'en solution')], `Draft saved. ${MISSING} ${LONG}`, 0],
+      ['a failed save', saveDraft, new Error('x'), ERROR, 0],
+      ['a publish that stops for new pictures', pressPublish, [...of('generated', 'ko problem', 'en problem'), ...of('failed', 'ko solution')], `Draft saved. 2 brief picture(s) made. ${MISSING}`, 0],
+      ['a publish', pressPublish, [], 'Published.', 1],
+      ['a publish with a picture missing', pressPublish, of('failed', 'ko problem'), `Published. ${MISSING}`, 1],
+    ])('%s, by history to another editor: the address and the text typed there stay', async (_, press, outcomes, text, published) => {
+      const answer = await held(press);
+      await go(-2);
+      await step('Problem & solution');
+      type(PROBLEM, 'typed in B');
+      await answer(outcomes);
+      expect([url(), title(), (screen.getByLabelText(PROBLEM) as HTMLTextAreaElement).value, toast()]).toEqual([`${LIST}/${B}null`, 'Edit scenario · Ben', 'typed in B', text]);
+      expect([api.publishScenario.mock.calls.map(([id]) => id), screen.queryByText(ERROR, { selector: '.err' })]).toEqual([Array(published).fill(A), null]);
+    });
+    it('a saved draft with a picture missing, by the menu to the list: the toast says it', async () => {
+      const answer = await held(saveDraft);
+      await act(async () => { fireEvent.click(within(screen.getByRole('navigation', { name: 'Admin menu' })).getByRole('link', { name: /scenario/i })); });
+      await answer(of('failed', 'ko problem'));
+      expect([url(), title(), toast()]).toEqual([`${LIST}null`, 'Scenarios', `Draft saved. ${MISSING}`]);
+    });
+  });
 });

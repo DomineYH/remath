@@ -58,6 +58,9 @@ function Wizard({ id }: { id: string | undefined }) {
   // 안내 그림(#211): 자리별 생성 요청, 그리고 게시를 멈춘 저장이 새로 만든 자리(관리자가 아직 보지 못한 그림).
   const [runs, setRuns] = useState<BriefEdit['runs']>({}), [stop, setStop] = useState<Saved['brief_drawings']>(), stopRef = useRef<HTMLDivElement>(null);
   useEffect(() => { if (stop) stopRef.current?.focus(); }, [stop]);
+  // 이 편집 화면이 아직 떠 있는가. StrictMode 는 effect 를 두 번 걸므로 걸 때마다 true 로 되돌린다.
+  const onScreen = useRef(false);
+  useEffect(() => { onScreen.current = true; return () => { onScreen.current = false; }; }, []);
   useEffect(() => {
     if (id) adminApi.getScenario(id).then(s => { setD(S.ScenarioInput.parse(s)); setLoadedName(s.translations[s.lang].name); setPublished(s.status === 'published'); setSlug(s.slug); }, setErr);
   }, [id]);
@@ -96,33 +99,40 @@ function Wizard({ id }: { id: string | undefined }) {
     setSavedId(s.id); setPublished(false);
     return s;
   };
+  /** 저장·게시의 끝. 그림을 만드느라 2분쯤 걸려 그사이 떠날 수 있다: 떠났으면 지금 화면은 그대로 두고 결과를 토스트 하나로만 알린다. */
+  const settle = (gone: string, here: () => void) => { if (onScreen.current) here(); else toast(gone); };
   const run = (fn: () => Promise<unknown>) => async () => {
     setErr(undefined); setStop(undefined); setBusy(true);
-    try { await fn(); } catch (x) { setErr(x); } finally { setBusy(false); }
+    try { await fn(); } catch (x) { settle(errorText(t, x), () => setErr(x)); } finally { setBusy(false); }
   };
   const count = (s: Saved, outcome: Saved['brief_drawings'][number]['outcome']) => s.brief_drawings.filter(b => b.outcome === outcome).length;
-  /** 목록으로. 만들지 못한 안내 그림이 있으면 그 수를 들려 보내 목록이 알린다. */
-  const leave = (s: Saved) => {
-    const missing: BriefMissing = { failed: count(s, 'failed'), tooLong: count(s, 'too_long') };
-    navigate('/admin/scenarios', missing.failed || missing.tooLong ? { state: { brief: missing } } : undefined);
+  const savedText = (s: Saved) => { const made = count(s, 'generated'); return t('draftSaved') + (made ? t('briefMade', String(made)) : ''); };
+  const missing = (s: Saved): BriefMissing => ({ failed: count(s, 'failed'), tooLong: count(s, 'too_long') });
+  /** 만들지 못한 안내 그림까지 한 줄로: 목록의 알림(BriefMissing)을 볼 수 없는, 떠난 관리자에게. */
+  const withMissing = (text: string, { failed, tooLong }: BriefMissing) =>
+    [text, failed && t('briefFailed', String(failed)), tooLong && t('briefSkipped', `${tooLong}|${S.DRAWING_DESCRIPTION_MAX}`)].filter(Boolean).join(' ');
+  /** 알리고 목록으로. 만들지 못한 안내 그림이 있으면 그 수를 들려 보내 목록이 알린다. */
+  const leave = (text: string, s: Saved) => {
+    const brief = missing(s);
+    settle(withMissing(text, brief), () => { toast(text); navigate('/admin/scenarios', brief.failed || brief.tooLong ? { state: { brief } } : undefined); });
   };
   const saveDraft = run(async () => {
     const s = await save();
-    if (!s) return;
-    const made = count(s, 'generated');
-    toast(t('draftSaved') + (made ? t('briefMade', String(made)) : '')); leave(s);
+    if (s) leave(savedText(s), s);
   });
   /** 이 저장이 그림을 새로 만들었으면 게시하지 않고 2단계에서 보여 준다(ADR-0007). 받은 자리를 폼에 넣으므로 다시 누르면 새로 만들 것이 없다. */
   const publish = run(async () => {
     const s = await save();
     if (!s) return;
     if (count(s, 'generated')) {
-      for (const lang of ['ko', 'en'] as const) { const { problem_drawing, solution_drawing } = s.translations[lang]; setSlots(lang, { problem_drawing, solution_drawing }); }
-      setStop(s.brief_drawings.filter(b => b.outcome === 'generated')); setStep(1);
+      settle(withMissing(savedText(s), missing(s)), () => {
+        for (const lang of ['ko', 'en'] as const) { const { problem_drawing, solution_drawing } = s.translations[lang]; setSlots(lang, { problem_drawing, solution_drawing }); }
+        setStop(s.brief_drawings.filter(b => b.outcome === 'generated')); setStep(1);
+      });
       return;
     }
     await adminApi.publishScenario(s.id, { confirmed });
-    toast(t('publishedToast')); leave(s);
+    leave(t('publishedToast'), s);
   });
 
   const L = LANG_NAME[d.lang], O = LANG_NAME[d.lang === 'ko' ? 'en' : 'ko'];
