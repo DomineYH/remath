@@ -28,6 +28,20 @@ waiting, cleanup) → the rest of this file.
 - No push, PR, merge, deploy, publishing, or sending data outside the project without explicit
   authorization (AUTH-4).
 
+## Agent skills
+
+### Issue tracker
+
+이슈와 PRD는 `gh` CLI로 GitHub Issues에서 관리한다. `docs/agents/issue-tracker.md`를 참고한다.
+
+### Triage labels
+
+분류에는 다섯 가지 표준 라벨 문자열을 그대로 사용한다. `docs/agents/triage-labels.md`를 참고한다.
+
+### Domain docs
+
+도메인 문서는 단일 컨텍스트 구조를 사용한다. `docs/agents/domain.md`를 참고한다.
+
 ## Code Quality
 
 - Follow the repository's configured formatter and linter.
