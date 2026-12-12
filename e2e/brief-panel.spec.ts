@@ -3,7 +3,8 @@
 import { expect, test, type Page } from '@playwright/test';
 
 const PW = 'abcd1234';
-type Lang = 'ko' | 'en';
+const LABEL = { ko: { show: '시나리오 안내 펼치기', hide: '시나리오 안내 접기' }, en: { show: 'Show scenario brief', hide: 'Hide scenario brief' } };
+type Lang = keyof typeof LABEL;
 
 const brief = (page: Page) => page.locator('details.brief');
 const handle = (page: Page) => page.locator('details.brief > summary');
@@ -107,4 +108,40 @@ test('the arrow is whole inside the handle and points right when closed, left wh
     expect(await arrow(), `${width}px closed`).toEqual({ points: 'right', shown: true, inside: true });
     await toggle(page);
   }
+});
+
+test('the control keeps its exact name and expanded state, works with Enter and Space, keeps focus, and the state survives a reload', async ({ page }) => {
+  await teacherChat(page);
+  const control = async () => {
+    const cdp = await page.context().newCDPSession(page);
+    const { nodes } = await cdp.send('Accessibility.getFullAXTree');
+    await cdp.detach();
+    return nodes.filter(n => n.role?.value === 'DisclosureTriangle').map(n => ({ name: n.name?.value, expanded: n.properties?.find(p => p.name === 'expanded')?.value.value }));
+  };
+  for (const lang of ['ko', 'en'] as const) {
+    await setLang(page, lang);
+    await handle(page).focus();
+    for (const key of ['Enter', 'Space']) {
+      expect(await control(), `${lang} open`).toEqual([{ name: LABEL[lang].hide, expanded: true }]);
+      await page.keyboard.press(key);
+      await expect(brief(page)).not.toHaveAttribute('open');
+      await expect(handle(page)).toBeFocused();
+      expect(await control(), `${lang} closed`).toEqual([{ name: LABEL[lang].show, expanded: false }]);
+      await page.keyboard.press(key);
+      await expect(brief(page)).toHaveAttribute('open');
+      await expect(handle(page)).toBeFocused();
+    }
+  }
+  await page.keyboard.press('Enter');
+  await expect(brief(page)).not.toHaveAttribute('open');
+  await page.keyboard.press('Tab');
+  expect(await page.evaluate(() => ({ inPanel: !!document.activeElement!.closest('details.brief'), inChat: !!document.activeElement!.closest('.chat') }))).toEqual({ inPanel: false, inChat: true });
+
+  await page.reload();
+  await expect(brief(page)).not.toHaveAttribute('open');
+  expect(await layout(page)).toMatchObject({ panel: 44, chat: 1084 });
+  await toggle(page);
+  await page.reload();
+  await expect(brief(page)).toHaveAttribute('open');
+  expect(await layout(page)).toMatchObject({ panel: 300, chat: 828 });
 });
