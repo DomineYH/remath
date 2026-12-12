@@ -7,7 +7,7 @@ import hajun from '@remath/seed/scenarios/hajun.json';
 import jiwoo from '@remath/seed/scenarios/jiwoo.json';
 import noah from '@remath/seed/scenarios/noah.json';
 import seoyeon from '@remath/seed/scenarios/seoyeon.json';
-import { declaresHelpRequest } from '@remath/shared/engine';
+import { analysisTurnMessage, declaresHelpRequest, TURN_TARGET } from '@remath/shared/engine';
 import { describe, expect, it } from 'vitest';
 import { checkTemplates, compileScenario, TEMPLATES } from './index.ts';
 
@@ -40,7 +40,15 @@ const EDITS_186: Record<Lang, [now: string, base: string][]> = {
   ko: [['레버리지별 카운트와 판정이 들어 있습니다.', '레버리지별 카운트, 판정, 도달 여부가 들어 있습니다.'], ['\n도달점이나 학생이 도달점에 닿았는지는 언급하지 마십시오.', '']],
   en: [['the per-leverage counts and the verdict, both computed by the server.', 'the per-leverage counts, the verdict, and whether the goal was reached, all computed by the server.'], ['\nDo not mention the goal or whether the student reached it.', '']],
 };
-const before186 = (a: string, lang: Lang) => EDITS_186[lang].reduce((t, [now, base]) => { expect(t).toContain(now); return t.replace(now, base); }, a);
+/** #166 changed section B's input sentence (line 11 of each analysis template); undone the same way, so the hashes also show that #166
+ *  changed nothing else outside the boundary block. */
+const EDITS_166: Record<Lang, [now: string, base: string][]> = {
+  ko: [['사용자 메시지에는 최근 대화가 시간 순서대로, 한 줄에 한 발화씩("학생: …" 또는 "예비교사: …") 들어 있습니다. 분류할 것은 [TARGET] 줄 바로 아래에 있는 마지막 예비 교사 발화 하나뿐입니다. 그 위의 줄들은 이 발화가 무엇을 가리키는지, 학생이 앞서 무엇을 말했는지 알기 위한 맥락이며 분류하지 않습니다. 아래의 두 참/거짓 값도 이 발화 하나만 보고 정합니다.',
+    '사용자 메시지에는 직전 학생 대사와 분류할 예비 교사 발화가 들어 있습니다. 예비 교사 발화만 분류합니다.']],
+  en: [['The user message contains the recent conversation in order, one utterance per line ("Student: …" or "Teacher: …"). Classify only the last teacher utterance, the one directly below the [TARGET] line. The lines above it are context that shows what this utterance refers to and what the student has already said; they are not classified. The two true/false values below are also decided from this utterance alone.',
+    "The user message contains the previous student line and the pre-service teacher's utterance to classify. Classify only the teacher's utterance."]],
+};
+const beforeEdits = (a: string, lang: Lang) => [...EDITS_186[lang], ...EDITS_166[lang]].reduce((t, [now, base]) => { expect(t).toContain(now); return t.replace(now, base); }, a);
 
 // The brief's four boundaries, one bullet each. Boundaries 1–3 take their phrases from the brief's "Desired behavior"; boundary 4 takes
 // them from the brief plus the narrowing decided after the real-model check (work order T183-I2); boundary 2's last sentence is the
@@ -89,7 +97,7 @@ describe('Taking Over boundaries in the compiled analysis prompt (#183)', () => 
       it(`B1 ${lang} ${slug}: the four boundaries follow the leverage list, and nothing else in the analysis prompt changed`, async () => {
         const a = analysisOf(s, lang)!;
         const { added, rest } = split(a, s);
-        expect(await sha(before186(rest, lang))).toBe(BASE[`${slug}.${lang}`]);
+        expect(await sha(beforeEdits(rest, lang))).toBe(BASE[`${slug}.${lang}`]);
         expect(await sha(added)).toBe(BLOCK_183[lang]);
         const bullets = added.split('\n').filter(l => l.startsWith('- '));
         expect(bullets).toHaveLength(4);
@@ -103,7 +111,7 @@ describe('Taking Over boundaries in the compiled analysis prompt (#183)', () => 
     it(`B2 ${lang}: leverage-only criteria (no Object list) still get the boundaries, before the section bar`, async () => {
       const s = { ...gabriel, classification: { ...gabriel.classification, object: [] } };
       const { added, rest } = split(analysisOf(s, lang)!, s);
-      expect(await sha(before186(rest, lang))).toBe(BASE_LEVERAGE_ONLY[lang]);
+      expect(await sha(beforeEdits(rest, lang))).toBe(BASE_LEVERAGE_ONLY[lang]);
       expect(await sha(added)).toBe(BLOCK_183[lang]);
       expect(added.split('\n').filter(l => l.startsWith('- '))).toHaveLength(4);
     });
@@ -111,7 +119,7 @@ describe('Taking Over boundaries in the compiled analysis prompt (#183)', () => 
       const s = { ...gabriel, classification: { ...gabriel.classification, leverage: gabriel.classification.leverage.filter(r => r.name !== 'Taking Over') } };
       const a = analysisOf(s, lang)!;
       expect(a).not.toContain('Taking Over');
-      expect(await sha(before186(a, lang))).toBe(BASE_NO_TAKING_OVER[lang]);
+      expect(await sha(beforeEdits(a, lang))).toBe(BASE_NO_TAKING_OVER[lang]);
     });
     it(`B3b ${lang}: a row whose name only resembles "Taking Over" (other case, trailing space, a Korean name) gets no boundary block`, () => {
       for (const name of ['Taking over', 'Taking Over ', '주도권 빼앗기']) {
@@ -139,6 +147,14 @@ describe('Taking Over boundaries in the compiled analysis prompt (#183)', () => 
         expect(declaresHelpRequest(a), slug).toBe(true);
         expect(a, slug).toMatch(/\n\[CLASSIFICATION\]\n\{\n {2}"leverage": "<Eliciting \| Extending \| Taking Over \| Other>",\n {2}"object": "<[^>]+>",\n {2}"show_drawing": <true \| false>,\n {2}"help_request": <true \| false>\n\}\n/);
       }
+    });
+    it(`B8 ${lang}: section B names the marker and the speaker labels that the analysis turn message really uses (#166)`, () => {
+      const a = analysisOf(gabriel, lang)!;
+      const sectionB = a.slice(a.indexOf('\nB) '), a.indexOf('\n[CLASSIFICATION]\n'));
+      const lines = analysisTurnMessage(lang, [{ speaker: 'student', text: 'x' }], 'y')[0].content.split('\n');
+      expect(sectionB).toContain(TURN_TARGET);
+      for (const l of [lines[1], lines.at(-1)!]) expect(sectionB).toContain(`"${l.slice(0, -1)}…"`);
+      expect(sectionB).not.toMatch(/직전 학생 대사|previous student line/);
     });
   }
   it('B7 checkTemplates is ok for every template', () => {

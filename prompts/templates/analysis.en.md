@@ -8,7 +8,7 @@ A) Classification criteria
 ========================================================
 B) Turn classification (when the user message starts with [TURN])
 ========================================================
-The user message contains the previous student line and the pre-service teacher's utterance to classify. Classify only the teacher's utterance.
+The user message contains the recent conversation in order, one utterance per line ("Student: …" or "Teacher: …"). Classify only the last teacher utterance, the one directly below the [TARGET] line. The lines above it are context that shows what this utterance refers to and what the student has already said; they are not classified. The two true/false values below are also decided from this utterance alone.
 {{CLS_RULE}}
 "show_drawing" is a true/false value separate from the categories. It is true only when the teacher asks the student to show the drawing now (or to draw it and show it).
 - true: "Can you show me your drawing?" / "Can I see your picture?" / "Could you draw it for me?"
