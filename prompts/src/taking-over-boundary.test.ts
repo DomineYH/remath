@@ -32,6 +32,8 @@ const BASE = {
 } as Record<string, string | null>;
 const BASE_NO_TAKING_OVER = { ko: 'e6773aedd6f2c4a8c2b568887b313dd993d1655d771c6898242c628c38ac21e0', en: '62cb5714693535f7fdfb6c26454dc0e5629e21cbaa63e4fe6e4c80c1cdf6e996' };
 const BASE_LEVERAGE_ONLY = { ko: '842ce7ec076842934c6e2c2e75bd490421b066d395ca4ed4a4bb9deaa9fb789a', en: 'bb629207e97dc85b0271f282cca1ff44b6e20d15e590b8ff683a0fc9eb97870e' };
+/** sha256 of the boundary block (`split().added`: its header and the four #183 bullets) as compiled by 422ef89, captured before #166 touched the prompts. */
+const BLOCK_183: Record<Lang, string> = { ko: '251d25051c8496f0d57035ea582d3e50d68ed431f3a8ee0b1d247eb31a67b4c9', en: '800f2482bef051aca69b9be919fad6cb48fd1540720306c0f3a3a0838bc8a2c9' };
 /** #186 changed the summary section after these hashes were captured (pinned in 186.test.ts). Its two edits are undone before hashing,
  *  so the hashes still show that #183 changed nothing else. */
 const EDITS_186: Record<Lang, [now: string, base: string][]> = {
@@ -88,6 +90,7 @@ describe('Taking Over boundaries in the compiled analysis prompt (#183)', () => 
         const a = analysisOf(s, lang)!;
         const { added, rest } = split(a, s);
         expect(await sha(before186(rest, lang))).toBe(BASE[`${slug}.${lang}`]);
+        expect(await sha(added)).toBe(BLOCK_183[lang]);
         const bullets = added.split('\n').filter(l => l.startsWith('- '));
         expect(bullets).toHaveLength(4);
         BOUNDARIES[lang].forEach((b, n) => {
@@ -101,6 +104,7 @@ describe('Taking Over boundaries in the compiled analysis prompt (#183)', () => 
       const s = { ...gabriel, classification: { ...gabriel.classification, object: [] } };
       const { added, rest } = split(analysisOf(s, lang)!, s);
       expect(await sha(before186(rest, lang))).toBe(BASE_LEVERAGE_ONLY[lang]);
+      expect(await sha(added)).toBe(BLOCK_183[lang]);
       expect(added.split('\n').filter(l => l.startsWith('- '))).toHaveLength(4);
     });
     it(`B3 ${lang}: leverage without a row named exactly "Taking Over" gets no rule naming it; the prompt is the base prompt`, async () => {
