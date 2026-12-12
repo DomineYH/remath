@@ -4,7 +4,7 @@
 // and Close only. A long scenario name wraps inside the modals' titles (the #146 long-names measure).
 // #181: admin test chats do not block: the confirm names how many go with the scenario and offers "Download CSV first".
 import { expect, test, type Page } from '@playwright/test';
-import { docFits, inside, install, modalTitle } from './text-in-box';
+import { docFits, inside, install, modalTitle, setLang } from './text-in-box';
 
 const PW = 'abcd1234';
 const LONG = 'Supercalifragilisticexpialidocious_scenario_name';
@@ -15,13 +15,6 @@ async function adminLogin(page: Page) {
   await page.getByLabel('Password', { exact: true }).fill('E2eAdmin123');
   await page.getByRole('button', { name: 'Sign in as admin' }).click();
   await expect(page).toHaveURL('/admin/scenarios');
-}
-
-async function setLang(page: Page, to: 'en' | 'ko') {
-  if (await page.evaluate(() => document.documentElement.lang) === to) return;
-  const [group, button] = to === 'ko' ? ['Interface language', '한'] : ['화면 언어', 'EN'];
-  await page.getByRole('group', { name: group }).getByRole('button', { name: button }).click();
-  await expect(page.locator('html')).toHaveAttribute('lang', to);
 }
 
 // as in long-names: headless Chromium hides scrollbars; drop that flag so a long screen gets a classic scrollbar (#180 long-name test)

@@ -5,7 +5,7 @@
 // #150: the admin scenario card's group line wraps a group name wider than the line inside the card padding.
 // #165: the scenario brief's problem box wraps a long unbroken problem text inside its padding (teacher chat, admin test chat).
 import { expect, test, type Page } from '@playwright/test';
-import { apart, chatHead, docFits, inside, install, modalTitle, pickCard, TOL, type Box } from './text-in-box';
+import { apart, chatHead, docFits, inside, install, modalTitle, pickCard, setLang, TOL, type Box } from './text-in-box';
 
 // as in smoke-400: headless Chromium hides scrollbars; drop that flag so a long screen gets a classic scrollbar
 test.use({ launchOptions: { ignoreDefaultArgs: ['--hide-scrollbars'] } });
@@ -16,12 +16,6 @@ const LONG = 'Supercalifragilisticexpialidocious_scenario_name';
 const FITS = 'Gabriel_fraction_div';
 const W40 = 'W'.repeat(40);
 const G40 = 'Supercalifragilisticexpialidocious_group';
-
-async function lang(page: Page, to: 'en' | 'ko') {
-  const button = page.getByRole('group', { name: /^(Interface language|화면 언어)$/ }).getByRole('button', { name: to === 'en' ? 'EN' : '한' });
-  if (await button.getAttribute('aria-pressed') !== 'true') await button.click();
-  await expect(page.getByRole('group', { name: to === 'en' ? 'Interface language' : '화면 언어' })).toBeVisible();
-}
 
 /** Replace the text of every element matching `sel` (the page only; nothing is saved). */
 async function put(page: Page, sel: string, text: string) {
@@ -51,7 +45,7 @@ async function setup(page: Page) {
  *  (`'all'`: every user and scenario). */
 async function group(page: Page, name: string, ticks: readonly (string | RegExp)[] | 'all', edit = false) {
   await page.goto('/admin/groups');
-  await lang(page, 'en');
+  await setLang(page, 'en');
   if (edit) await page.locator('.card').filter({ hasText: name }).getByRole('button', { name: 'Edit' }).click();
   else await page.getByRole('button', { name: '＋ New group' }).click();
   const dialog = page.getByRole('dialog');
@@ -88,7 +82,7 @@ const problemBox = (page: Page) => page.evaluate(async () => {
 
 async function teacher(page: Page) {
   await page.goto('/');
-  await lang(page, 'en');
+  await setLang(page, 'en');
   await page.getByLabel('Nickname').fill(NICK);
   await page.getByLabel('Password', { exact: true }).fill(PW);
   await page.locator('form').getByRole('button', { name: 'Sign in' }).click();
@@ -105,7 +99,7 @@ for (const width of [400, 1280]) {
       await teacher(page);
       for (const l of ['en', 'ko'] as const) {
         await page.goto('/practice');
-        await lang(page, l);
+        await setLang(page, l);
         await expect(page.locator('.pick button')).toHaveCount(1);
         await page.evaluate(() => document.fonts.ready);
         const at = `pick card ${width}px ${l}`;
@@ -160,16 +154,16 @@ for (const width of [400, 1280]) {
       };
       for (const l of ['en', 'ko'] as const) {
         await page.goto('/admin/scenarios');
-        await lang(page, 'en');
+        await setLang(page, 'en');
         await page.getByRole('article').filter({ has: page.getByRole('heading', { name: '가브리엘' }) }).getByRole('button', { name: 'Test chat' }).click();
-        await lang(page, l);
+        await setLang(page, l);
         await check(`admin test chat ${width}px ${l}`);
       }
       await teacher(page);
       for (const l of ['en', 'ko'] as const) {
         await page.goto('/practice');
         await page.locator('.pick button').first().click();
-        await lang(page, l);
+        await setLang(page, l);
         await check(`teacher chat ${width}px ${l}`);
       }
     });
@@ -187,7 +181,7 @@ for (const width of [400, 1280]) {
       };
       for (const l of ['en', 'ko'] as const) {
         await page.goto('/admin/scenarios');
-        await lang(page, l);
+        await setLang(page, l);
         await page.getByRole('article').filter({ has: page.getByRole('heading', { name: '가브리엘' }) }).getByRole('button', { name: /^(View prompt|프롬프트 보기)$/ }).click();
         await page.locator('dialog[open].modal h3').evaluate((e, long) => { e.textContent = e.textContent!.replace('가브리엘', long); }, LONG);
         await expect(page.locator('dialog[open].modal h3')).toContainText(LONG);
@@ -195,7 +189,7 @@ for (const width of [400, 1280]) {
         await docFits(page, `scenario list behind the prompt view ${width}px ${l}`);
         await check(`prompt view ${width}px ${l}`, LONG);
         await page.goto('/admin/groups');
-        await lang(page, l);
+        await setLang(page, l);
         for (const g of [W40, G40]) {
           const card = page.locator('.card').filter({ hasText: g });
           for (const action of [/^(Edit|편집)$/, /^(Delete|삭제)$/]) {
@@ -218,7 +212,7 @@ for (const width of [400, 1280]) {
       await setup(page);
       const list = async (l: 'en' | 'ko') => {
         await page.goto('/admin/scenarios');
-        await lang(page, l);
+        await setLang(page, l);
         await expect(page.locator('.cards .card .access')).toHaveCount(5);
         return accessLines(page);
       };
@@ -284,7 +278,7 @@ for (const width of [400, 1280]) {
         await docFits(page, at);
       };
       await page.goto('/admin/scenarios');
-      await lang(page, 'en');
+      await setLang(page, 'en');
       await page.getByRole('article').filter({ has: page.getByRole('heading', { name: '가브리엘' }) }).getByRole('button', { name: 'Test chat' }).click();
       await check(`admin test chat ${width}px`, width === 400);
       await teacher(page);
