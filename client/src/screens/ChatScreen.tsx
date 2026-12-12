@@ -187,7 +187,7 @@ export function ChatScreen({ isAdminTest }: { isAdminTest: boolean }) {
           <ScenarioBrief situation={view.situation} problem={view.problem} student_solution={view.student_solution} />
           <div className="chat">
             <ChatHeader avatar={view.student_prefix} name={view.name} description={view.description} showCls={hasCls ? showCls : null} onShowCls={setShowCls}
-              onEnd={end} endDisabled={ended || !!busy} endPrimary={atLimit} onBack={() => navigate(isAdminTest ? '/admin/scenarios' : '/practice')} />
+              onEnd={end} endDisabled={ended || !!busy} endPrimary={atLimit} onOver={() => {}} overDisabled onBack={() => navigate(isAdminTest ? '/admin/scenarios' : '/practice')} />
             <TurnLog>
               <SystemLine>{t('sessStart')}</SystemLine>
               {detail.turns.map(x => msg(x.seq, x.speaker, x.text, x, x.drawing, feel.get(x.seq)))}

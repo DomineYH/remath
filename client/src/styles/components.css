@@ -135,7 +135,9 @@ pre.prompt{font-family:var(--mono);font-size:12px;line-height:1.6;background:var
 .chat-h{display:flex;align-items:center;gap:12px;padding:14px 18px;border-bottom:1px solid var(--line);flex-wrap:wrap}
 .chat-h b{font-family:var(--display);font-size:18px;font-weight:600;overflow-wrap:anywhere}
 .chat-h small{display:block;color:var(--fg-3);font-size:12.5px;overflow-wrap:anywhere}
-.chat-h .tools{margin-left:auto;display:flex;gap:6px;align-items:center;flex-wrap:wrap}
+/* two lines (#212): start over sits under the other tools, so the block is no wider than its first line and the name column keeps its width */
+.chat-h .tools{margin-left:auto;display:flex;flex-direction:column;gap:6px;align-items:flex-end}
+.chat-h .tools>div{display:flex;gap:6px;align-items:center;flex-wrap:wrap}
 .toggle{display:inline-flex;align-items:center;gap:6px;font-size:12.5px;color:var(--fg-2)}
 .toggle input{width:auto}
 .problem{background:var(--accent-soft);border:1px solid var(--accent-line);border-radius:14px;padding:14px 18px}
