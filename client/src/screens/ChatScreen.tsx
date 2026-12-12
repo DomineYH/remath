@@ -13,6 +13,7 @@ import { AccountMenu } from '../components/AccountMenu.tsx';
 import { AppShell } from '../components/AppShell.tsx';
 import { ChatHeader, ClassificationBlock, Composer, QuickChips, SystemLine, Turn, TurnLog, type Speaker } from '../components/Chat.tsx';
 import { Button } from '../components/Button.tsx';
+import { ConfirmModal } from '../components/ConfirmModal.tsx';
 import { ErrorLine } from '../components/ErrorLine.tsx';
 import { InternalPanel, triggerText } from '../components/InternalPanel.tsx';
 import { Notice } from '../components/Notice.tsx';
@@ -57,15 +58,28 @@ async function loadView(isAdminTest: boolean, scenarioId: string, lang: 'ko' | '
   return s;
 }
 
+/** 시작한다. 409 session_active 면(StrictMode 이중 실행·다른 탭) 그 세션을 이어 쓴다. */
+const startOrAdopt = (api: Api | AdminApi, scenarioId: string): Promise<Detail> => api.startSession({ scenario_id: scenarioId }).catch(e => {
+  const active = e instanceof ApiError && e.code === 'session_active' && (e.body.error.details as { session_id?: string } | undefined)?.session_id;
+  if (active) return api.getSession(active);
+  throw e;
+});
+
 export function ChatScreen({ isAdminTest }: { isAdminTest: boolean }) {
   const t = useT(), me = useMe(), navigate = useNavigate(), narrow = useNarrow();
   const api: Api | AdminApi = isAdminTest ? adminApi : teacherApi;
-  const { id: scenarioId = '' } = useParams(), [params, setParams] = useSearchParams(), [sid0] = useState(() => params.get('session'));
+  const { id: scenarioId = '' } = useParams(), [params, setParams] = useSearchParams();
   const [detail, setDetail] = useState<Detail>(), [view, setView] = useState<View>(), [state, setState] = useState<AdminState>();
-  // busy: 'end' = 종료(버튼 또는 END SESSION)가 리포트를 기다린다, 'turn' = 그 밖의 턴(#167).
-  const [live, setLive] = useState<Live | null>(null), [busy, setBusy] = useState<false | 'turn' | 'end'>(false), [draft, setDraft] = useState('');
+  // busy: 'end' = 종료(버튼 또는 END SESSION)가 리포트를 기다린다, 'restart' = 새로 시작(종료 → 시작, #212), 'turn' = 그 밖의 턴(#167).
+  const [live, setLive] = useState<Live | null>(null), [busy, setBusy] = useState<false | 'turn' | 'end' | 'restart'>(false), [draft, setDraft] = useState('');
   const [err, setErr] = useState<((t: T) => string) | null>(null), [loadErr, setLoadErr] = useState<unknown>(), [showCls, setShowCls] = useState(false);
   const [activeElsewhere, setActiveElsewhere] = useState<string>();   // 진행 중 세션의 시나리오 id
+  const [confirm, setConfirm] = useState(false);   // 새로 시작 확인 창
+  // 초기화가 읽는 세션 id. 새로 시작이 바꿔도 초기화를 다시 돌리지 않게 ref 로 든다(#212).
+  const entrySid = useRef(params.get('session'));
+  // 새로 시작: overLock = 렌더 전에 온 두 번째 누름을 막는다, overFocus = busy 가 풀리면 포커스를 옮긴다, mounted = 기다리는 동안 화면을 떠났는지.
+  const overLock = useRef(false), overFocus = useRef(false), overRef = useRef<HTMLButtonElement>(null), mounted = useRef(false);
+  useEffect(() => { mounted.current = true; return () => { mounted.current = false; }; }, []);
   const inputRef = useRef<HTMLInputElement>(null), refocus = useRef(false);
   // 주소 설정 함수는 search 가 바뀔 때마다 새것이다(React Router). 초기화가 넣은 ?session= 이 초기화를 다시 돌리지 않게 최신 함수를 ref 로 든다(#160).
   const setParamsRef = useRef(setParams);
@@ -73,13 +87,9 @@ export function ChatScreen({ isAdminTest }: { isAdminTest: boolean }) {
 
   useEffect(() => {
     let alive = true;
+    const sid0 = entrySid.current;
     (async () => {
-      // StrictMode 이중 실행·다른 탭: 시작이 409 session_active 면 그 세션을 이어 쓴다.
-      const start = () => api.startSession({ scenario_id: scenarioId }).catch(e => {
-        if (e instanceof ApiError && e.code === 'session_active') return api.getSession((e.body.error.details as { session_id: string }).session_id);
-        throw e;
-      });
-      const d = sid0 ? await api.getSession(sid0) : (await api.getCurrentSession()) ?? await start();
+      const d = sid0 ? await api.getSession(sid0) : (await api.getCurrentSession()) ?? await startOrAdopt(api, scenarioId);
       if (!isAdminTest && !sid0 && d.session.scenario_id !== scenarioId) { if (alive) setActiveElsewhere(d.session.scenario_id); return; }
       const v = await loadView(isAdminTest, d.session.scenario_id, d.session.lang);
       const st = isAdminTest ? (await adminApi.getAdminSession(d.session.id)).state : undefined;
@@ -88,13 +98,19 @@ export function ChatScreen({ isAdminTest }: { isAdminTest: boolean }) {
       if (!sid0) setParamsRef.current({ session: d.session.id }, { replace: true });
     })().catch(e => alive && setLoadErr(e));
     return () => { alive = false; };
-  }, [api, isAdminTest, scenarioId, sid0]);
+  }, [api, isAdminTest, scenarioId]);
 
   // 턴이 끝나면(busy 해제) 입력란에 포커스를 돌려준다. 종료·턴 한도로 계속 잠겨 있으면(disabled) 옮기지 않는다(#101).
   useEffect(() => {
     if (busy || !refocus.current) return;
     refocus.current = false;
     if (inputRef.current && !inputRef.current.disabled) inputRef.current.focus();
+  }, [busy]);
+  // 새로 시작이 끝나면 입력란으로, 입력란이 잠긴 화면(종료된 세션)이면 새로 시작 버튼으로(#212).
+  useEffect(() => {
+    if (busy || !overFocus.current) return;
+    overFocus.current = false;
+    (inputRef.current?.disabled ? overRef : inputRef).current?.focus();
   }, [busy]);
 
   const sid = detail?.session.id ?? '';
@@ -147,6 +163,25 @@ export function ChatScreen({ isAdminTest }: { isAdminTest: boolean }) {
     finally { await refetch().catch(() => {}); setBusy(false); }
   }
 
+  /** 새로 시작(#212): 화면의 세션을 종료하고 같은 시나리오의 새 세션으로 바꾼다. 이미 종료된 세션이면 시작만 한다. */
+  async function startOver() {
+    if (!detail || busy || overLock.current) return;
+    const { scenario_id, ended_at } = detail.session;
+    overLock.current = true; overFocus.current = true;
+    setConfirm(false); setErr(null); setBusy('restart');
+    try {
+      if (!ended_at) await api.endSession(sid);
+      if (!mounted.current) return;
+      const d = await startOrAdopt(api, scenario_id);
+      const v = await loadView(isAdminTest, d.session.scenario_id, d.session.lang);
+      const st = isAdminTest ? (await adminApi.getAdminSession(d.session.id)).state : undefined;
+      if (!mounted.current) return;
+      setDetail(d); setView(v); setState(st); setLive(null); setDraft('');
+      entrySid.current = d.session.id;
+      setParamsRef.current({ session: d.session.id }, { replace: true });
+    } finally { overLock.current = false; if (mounted.current) setBusy(false); }
+  }
+
   const account = <AccountMenu kind={isAdminTest ? 'admin' : 'teacher'} nickname={me.nickname} />;
   if (activeElsewhere) return (
     <AppShell account={account}>
@@ -164,7 +199,8 @@ export function ChatScreen({ isAdminTest }: { isAdminTest: boolean }) {
   // 종료는 리포트가 그려질 때까지. 실패·끊김에서 학생·멘토 표시는 live 를 거두며 사라지고, 종료 줄은 오류가 알려지는 순간(err) 사라진다.
   // 잠금(busy)은 그대로 정리가 끝날 때까지 남는다(스트림 종료·재조회).
   const waitStudent = !!live && live.student === undefined && busy !== 'end', waitMentor = !!live && live.trigger !== undefined && live.mentor === undefined;
-  const waitReport = busy === 'end' && !ended && err === null;
+  const waitReport = busy === 'end' && !ended && err === null, waitOver = busy === 'restart' && err === null;
+  const canOver = !busy && (ended || detail.session.turn_count > 0);   // 빈 기록이 쌓이지 않게 예비교사 발화가 있어야 한다(#212)
   const hasCls = view.classification.leverage.length > 0;
   const who = (sp: Speaker) => sp === 'teacher' ? { avatar: '✏️', name: t('me') } : sp === 'student' ? { avatar: view.student_prefix, name: `${view.student_prefix} ${view.name}` } : { avatar: view.mentor_prefix, name: `${view.mentor_prefix} ${t('mentor')}` };
   const feel = feelings(detail.turns, detail.session.lang, detail.session.scenario_name);
@@ -187,10 +223,10 @@ export function ChatScreen({ isAdminTest }: { isAdminTest: boolean }) {
           <ScenarioBrief situation={view.situation} problem={view.problem} student_solution={view.student_solution} />
           <div className="chat">
             <ChatHeader avatar={view.student_prefix} name={view.name} description={view.description} showCls={hasCls ? showCls : null} onShowCls={setShowCls}
-              onEnd={end} endDisabled={ended || !!busy} endPrimary={atLimit} onOver={() => {}} overDisabled onBack={() => navigate(isAdminTest ? '/admin/scenarios' : '/practice')} />
+              onEnd={end} endDisabled={ended || !!busy} endPrimary={atLimit} onOver={ended ? startOver : () => setConfirm(true)} overDisabled={!canOver} overRef={overRef} onBack={() => navigate(isAdminTest ? '/admin/scenarios' : '/practice')} />
             <TurnLog>
               <SystemLine>{t('sessStart')}</SystemLine>
-              {detail.turns.map(x => msg(x.seq, x.speaker, x.text, x, x.drawing, feel.get(x.seq)))}
+              {detail.turns.map(x => msg(`${sid}-${x.seq}`, x.speaker, x.text, x, x.drawing, feel.get(x.seq)))}
               {live && <>
                 {msg('live-t', 'teacher', live.text, live.cls)}
                 {live.student !== undefined ? msg('live-s', 'student', live.student, undefined, live.drawing) : waitStudent && <Turn key="live-s" speaker="student" text="" typing {...who('student')} />}
@@ -200,6 +236,7 @@ export function ChatScreen({ isAdminTest }: { isAdminTest: boolean }) {
               {ended && detail.report && <><SessionReport report={detail.report} /><SystemLine>{t('endCls')}</SystemLine></>}
               {ended && !detail.report && <SystemLine>{t('endNoCls')}</SystemLine>}
               {atLimit && <SystemLine>{t('turnLimit', String(detail.turn_limit))}</SystemLine>}
+              {waitOver && <SystemLine wait>{t(ended ? 'overWaitEnded' : 'overWait')}</SystemLine>}
             </TurnLog>
             <ErrorLine message={err?.(t)} />
             <QuickChips lang={view.lang} disabled={locked} onPick={c => { setDraft(c); inputRef.current?.focus(); }} />
@@ -208,6 +245,7 @@ export function ChatScreen({ isAdminTest }: { isAdminTest: boolean }) {
         </div>
         {panel && !narrow && panel}
       </div>
+      <ConfirmModal open={confirm} title={t('overTitle')} body={t(isAdminTest ? 'overBodyAdmin' : 'overBodyTeacher')} confirmLabel={t('overBtn')} onConfirm={startOver} onClose={() => setConfirm(false)} />
     </AppShell>
   );
 }

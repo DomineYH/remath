@@ -3,7 +3,7 @@
 import { readFileSync } from 'node:fs';
 import { StrictMode } from 'react';
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
-import { MemoryRouter, Route, Routes, useLocation, useNavigationType } from 'react-router';
+import { MemoryRouter, Route, Routes, useLocation, useNavigate, useNavigationType } from 'react-router';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { ApiError } from '../api/index.ts';
 import { ChatScreen } from './ChatScreen.tsx';
@@ -544,5 +544,206 @@ describe('ChatScreen typing indicator (#167)', () => {
     expect(css).toMatch(/\.dots i\s*\{[^}]*animation:/);
     expect(css).toMatch(/@media \(prefers-reduced-motion: ?reduce\) ?\{[^@]*\.dots i\s*\{[^}]*animation: ?none/);
     await c.close();
+  });
+});
+
+// #212: "Start over" ends and saves the session on screen, then shows a new session of the same scenario in place.
+describe('ChatScreen start over (#212)', () => {
+  type Turns = ReturnType<typeof turn>[];
+  const REPORT = { total: 1, reached: false, verdict: 'clean', rows: [{ name: 'Probing', desc: 'asks', count: 1, turns: [{ seq: 2, text: 'old question' }] }], summary: 'sum' };
+  /** Another session than s1, or s1 with other columns. */
+  const session = (id: string, turnCount: number, turns: Turns, o: { scenario_id?: string; ended_at?: string | null; report?: object | null; limit?: number } = {}) => {
+    const { report = null, limit = 10, ...columns } = o, d = detail(turnCount, limit, turns);
+    return { ...d, report, session: { ...d.session, id, ...columns } };
+  };
+  const GREETING = turn(1, 'student', 'hi, I am Mina');
+  const OLD = [GREETING, turn(2, 'teacher', 'old question'), turn(3, 'student', 'old answer')];
+  const running = () => session('s1', 1, OLD);
+  const over = () => session('s1', 1, OLD, { ended_at: AT, report: REPORT });
+  const fresh = (id = 's2') => session(id, 0, [GREETING]);
+  const tr = { name: 'Mina', description: 'd', problem: 'p', chars: '', greet: '', aha: '', t1: '', t2: '', t3: '', confused: [], elicit: [], misconceptions: [], situation: '', student_solution: '' };
+  const adminScenario = {
+    id: 'sc1', slug: 'mina', status: 'published', lang: 'en', student_prefix: '🙂', mentor_prefix: '🧑‍🏫', grade: '3',
+    internal: { baseline: '', drawing: '', reasoning: '', never: '', goal: 'g', prog: '', misconceptions: [{ text: 'mis-a' }] }, classification: { leverage: [{ name: 'Probing', desc: 'asks' }], object: [] },
+    translations: { ko: tr, en: tr }, created_at: AT, updated_at: AT, groups: [], session_count: 0, teacher_session_count: 0,
+  };
+
+  /** A request the test settles by hand. */
+  function pending<V>() {
+    let resolve!: (v: V) => void, reject!: (e: unknown) => void;
+    const p = new Promise<V>((a, b) => { resolve = a; reject = b; });
+    return { p, resolve: (v: V) => act(async () => resolve(v)), reject: (e: unknown) => act(async () => reject(e)) };
+  }
+  function Where() {
+    const l = useLocation(), how = useNavigationType(), go = useNavigate();
+    return <><output data-testid="where" data-how={how}>{l.pathname + l.search}</output><button data-testid="leave" onClick={() => go('/elsewhere')} /></>;
+  }
+  const where = () => screen.getByTestId('where');
+  async function enter(url = '/practice/sc1?session=s1', o: { strict?: boolean } = {}) {
+    const tree = (
+      <MemoryRouter initialEntries={[url]}><Where /><Routes>
+        <Route path="/practice/:id" element={<ChatScreen isAdminTest={false} />} />
+        <Route path="/admin/scenarios/:id/test" element={<ChatScreen isAdminTest />} />
+        <Route path="*" element={null} />
+      </Routes></MemoryRouter>
+    );
+    render(o.strict ? <StrictMode>{tree}</StrictMode> : tree);
+    await screen.findByRole('textbox', { name: 'Message' });
+  }
+  const log = () => within(screen.getByRole('log'));
+  const bubbles = (seat = 'student') => [...screen.getByRole('log').querySelectorAll(`.msg.${seat}`)];
+  const button = (name: string) => screen.getByRole('button', { name }) as HTMLButtonElement;
+  const press = () => fireEvent.click(button('Start over'));
+  const dialog = () => screen.queryByRole('dialog', { name: 'Start over?' });
+  const confirm = () => fireEvent.click(within(dialog()!).getByRole('button', { name: 'Start over' }));
+  const WAIT = 'Saving this session and starting a new one…', WAIT_ENDED = 'Starting a new session…';
+  /** The new session s2 is on screen, and nothing of the old one is. */
+  const showsNew = () => waitFor(() => {
+    expect(bubbles()).toHaveLength(1);
+    expect(bubbles('me')).toHaveLength(0);
+    expect(input().disabled).toBe(false);
+    expect(where().textContent).toMatch(/\?session=s2$/);
+  });
+
+  beforeEach(() => {
+    vi.resetAllMocks();
+    globalThis.matchMedia = vi.fn(() => ({ matches: false, addEventListener() {}, removeEventListener() {} })) as unknown as typeof matchMedia;
+    // jsdom has no showModal/close on <dialog>: open and close by the attribute.
+    HTMLDialogElement.prototype.showModal ??= function (this: HTMLDialogElement) { this.open = true; };
+    HTMLDialogElement.prototype.close ??= function (this: HTMLDialogElement) { this.open = false; };
+    api.getSession.mockResolvedValue(running());
+    api.getPractice.mockResolvedValue({ groups: [], scenarios: [scenario] });
+    api.endSession.mockResolvedValue(REPORT);
+    api.startSession.mockResolvedValue(fresh());
+    api.getScenario.mockResolvedValue(adminScenario);
+    api.getAiSettings.mockReturnValue(new Promise(() => {}));   // the admin panel's model list is not under test
+  });
+
+  it.each([
+    ['in progress without a teacher turn', () => session('s1', 0, [GREETING]), false, false],
+    ['in progress with one teacher turn', running, true, false],
+    ['at the turn limit', () => session('s1', 1, OLD, { limit: 1 }), true, true],
+    ['ended', over, true, true],
+  ])('%s: the button is enabled or not, whatever the input is', async (_, loaded, enabled, inputLocked) => {
+    api.getSession.mockResolvedValue(loaded());
+    await enter();
+    expect(button('Start over').disabled).toBe(!enabled);
+    expect(input().disabled).toBe(inputLocked);
+  });
+
+  it('cancel: the dialog says where the conversation is saved, and nothing is requested', async () => {
+    await enter();
+    press();
+    expect(dialog()!.textContent).toContain('saved to My history');
+    fireEvent.click(within(dialog()!).getByRole('button', { name: 'Cancel' }));
+    expect(dialog()).toBeNull();
+    expect(api.endSession).not.toHaveBeenCalled();
+    expect(api.startSession).not.toHaveBeenCalled();
+    expect(log().queryByText('old question')).not.toBeNull();
+  });
+
+  it('confirm: everything is locked behind a waiting line, then the new session replaces the old one, address included', async () => {
+    const end = pending<typeof REPORT>();
+    api.endSession.mockReturnValue(end.p);
+    await enter();
+    fireEvent.change(input(), { target: { value: 'half a sentence' } });
+    press(); confirm();
+    expect(dialog()).toBeNull();
+    expect(log().queryByText(WAIT)).not.toBeNull();
+    expect(log().queryByText('Preparing the session report…')).toBeNull();
+    expect(log().queryByText('old question')).not.toBeNull();
+    expect(input().disabled).toBe(true);
+    for (const name of ['Help', 'End session', 'Start over']) expect(button(name).disabled).toBe(true);
+    expect(api.startSession).not.toHaveBeenCalled();
+    await end.resolve(REPORT);
+    await showsNew();
+    expect(api.endSession.mock.calls).toEqual([['s1']]);
+    expect(api.startSession.mock.calls).toEqual([[{ scenario_id: 'sc1' }]]);
+    expect(log().queryByText(WAIT)).toBeNull();
+    expect(input().value).toBe('');
+    expect(document.activeElement).toBe(input());
+    expect(button('Start over').disabled).toBe(true);
+    expect(where().textContent).toBe('/practice/sc1?session=s2');
+    expect(where().dataset.how).toBe('REPLACE');
+    expect(api.getPractice).toHaveBeenCalledTimes(2);
+    expect(api.getSession).toHaveBeenCalledTimes(1);
+    expect(api.getCurrentSession).not.toHaveBeenCalled();
+  });
+
+  it('header and brief show the scenario as it is now, not as it was at entry', async () => {
+    await enter();
+    api.getPractice.mockResolvedValue({ groups: [], scenarios: [{ ...scenario, description: 'new description', problem: 'new problem' }] });
+    press(); confirm();
+    await showsNew();
+    expect(screen.queryByText('new description')).not.toBeNull();
+    expect(screen.queryByText('new problem')).not.toBeNull();
+  });
+
+  it('starts the scenario of the session on screen, not the one in the address', async () => {
+    await enter('/practice/scX?session=s1');
+    press(); confirm();
+    await showsNew();
+    expect(api.startSession.mock.calls).toEqual([[{ scenario_id: 'sc1' }]]);
+    expect(where().textContent).toBe('/practice/scX?session=s2');
+  });
+
+  it('admin test chat: the dialog names Conversations and the internal panel shows the new session’s state', async () => {
+    api.getAdminSession.mockImplementation(async (id: string) => id === 's2'
+      ? { ...fresh(), state: { mis: [0], counts: {}, goal_reached: false, last_trigger: null } }
+      : { ...running(), state: { mis: [2], counts: { Probing: 1 }, goal_reached: true, last_trigger: 3 } });
+    await enter('/admin/scenarios/sc1/test?session=s1');
+    const panel = () => screen.getByRole('complementary', { name: 'Internal state' }).textContent;
+    expect(panel()).toContain('Trigger 3 · Goal reached');
+    press();
+    expect(dialog()!.textContent).toContain('saved to Conversations');
+    confirm();
+    await showsNew();
+    expect(api.getScenario).toHaveBeenCalledTimes(2);
+    expect(api.getAdminSession.mock.calls).toEqual([['s1'], ['s2']]);
+    expect(panel()).toContain('None yet');
+    expect(panel()).toContain('0/2mis-a');
+    expect(panel()).toContain('Probing0');
+    expect(where().textContent).toBe('/admin/scenarios/sc1/test?session=s2');
+  });
+
+  it('ended screen: one press starts the new session without a dialog and without another end', async () => {
+    api.getSession.mockResolvedValue(over());
+    const start = pending<ReturnType<typeof fresh>>();
+    api.startSession.mockReturnValue(start.p);
+    await enter();
+    press();
+    expect(dialog()).toBeNull();
+    expect(log().queryByText(WAIT_ENDED)).not.toBeNull();
+    expect(button('Start over').disabled).toBe(true);
+    await start.resolve(fresh());
+    await showsNew();
+    expect(screen.queryByText('Session analysis · question types')).toBeNull();
+    expect(api.endSession).not.toHaveBeenCalled();
+    expect(api.startSession).toHaveBeenCalledTimes(1);
+  });
+
+  it('an end whose summary could not be made still leads to the new session (#178)', async () => {
+    api.endSession.mockResolvedValue({ ...REPORT, summary: null });
+    await enter();
+    press(); confirm();
+    await showsNew();
+    expect(screen.queryByRole('alert')).toBeNull();
+  });
+
+  it('StrictMode: the new session shows and its id is in the address', async () => {
+    await enter(undefined, { strict: true });
+    press(); confirm();
+    await showsNew();
+    expect(api.endSession).toHaveBeenCalledTimes(1);
+    expect(api.startSession).toHaveBeenCalledTimes(1);
+  });
+
+  it('the new greeting is a new row in the log, not the old one reused', async () => {
+    await enter();
+    const before = bubbles()[0];
+    press(); confirm();
+    await showsNew();
+    expect(bubbles()[0].textContent).toBe(before.textContent);
+    expect(bubbles()[0]).not.toBe(before);
   });
 });
