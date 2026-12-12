@@ -1,0 +1,110 @@
+// #203: beside the teacher chat (≥901px) the scenario brief panel collapses sideways to a 44px handle and the conversation fills the freed width.
+// ≤900px and the admin test chat keep the panel above the chat with the vertical collapse (#110).
+import { expect, test, type Page } from '@playwright/test';
+
+const PW = 'abcd1234';
+type Lang = 'ko' | 'en';
+
+const brief = (page: Page) => page.locator('details.brief');
+const handle = (page: Page) => page.locator('details.brief > summary');
+
+async function adminLogin(page: Page) {
+  await page.goto('/admin');
+  await page.getByLabel('Admin ID').fill('admin');
+  await page.getByLabel('Password', { exact: true }).fill('E2eAdmin123');
+  await page.getByRole('button', { name: 'Sign in as admin' }).click();
+  await expect(page).toHaveURL('/admin/scenarios');
+}
+
+/** New account → a group with 가브리엘 → the teacher chat, brief open. */
+async function teacherChat(page: Page) {
+  await page.goto('/');
+  await page.getByRole('button', { name: 'Create account', exact: true }).click();
+  await page.getByLabel('Nickname').fill('Haneul');
+  await page.getByLabel('Password', { exact: true }).fill(PW);
+  await page.getByLabel('Confirm password').fill(PW);
+  await page.getByRole('button', { name: 'Create account and start' }).click();
+  await expect(page).toHaveURL('/practice');
+  await adminLogin(page);
+  await page.goto('/admin/groups');
+  await page.getByRole('button', { name: '＋ New group' }).click();
+  const dialog = page.getByRole('dialog');
+  await dialog.getByLabel('Group name').fill('A반');
+  for (const name of ['Haneul', '🧑 가브리엘']) await dialog.getByRole('checkbox', { name }).check();
+  await dialog.getByRole('button', { name: 'Save' }).click();
+  await expect(dialog).toBeHidden();
+  await page.goto('/practice');
+  await page.locator('.pick button').filter({ hasText: '가브리엘' }).click();
+  await expect(page.getByRole('log').locator('.msg.student').first()).toBeVisible();
+  await expect(brief(page)).toHaveAttribute('open');
+}
+
+const setLang = (page: Page, lang: Lang) => page.locator('.ui-seg').getByRole('button', { name: lang === 'ko' ? '한' : 'EN' }).click();
+
+/** Clicks the handle and waits until the panel and the conversation have stopped moving. */
+async function toggle(page: Page) {
+  const was = await brief(page).evaluate((d: HTMLDetailsElement) => d.open);
+  await handle(page).click();
+  await expect(brief(page)).toHaveJSProperty('open', !was);
+  await settled(page);
+}
+const settled = (page: Page) => page.evaluate(async () => {
+  await new Promise(requestAnimationFrame);
+  await Promise.all(document.getAnimations().filter(a => a instanceof CSSTransition).map(a => a.finished));
+  await new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r)));
+});
+
+const layout = (page: Page) => page.evaluate(() => {
+  const box = (s: string) => document.querySelector(s)!.getBoundingClientRect();
+  const panel = box('details.brief'), sum = box('details.brief > summary'), chat = box('.chat'), compose = box('.compose');
+  return {
+    panel: panel.width, gap: chat.left - panel.right, chat: chat.width, sameTop: panel.top === chat.top, panelAbove: panel.bottom <= chat.top,
+    handle: { w: sum.width, h: sum.height }, panelHeight: panel.height, title: box('.chat-h > div:nth-child(2)').width,
+    composeInside: compose.left >= chat.left && compose.right <= chat.right && compose.bottom <= chat.bottom,
+    sideScroll: document.documentElement.scrollWidth > document.documentElement.clientWidth,
+  };
+});
+
+test('1280px and 901px: the panel collapses to the same 44px handle in ko and en, and the conversation takes the rest', async ({ page }) => {
+  await teacherChat(page);
+  for (const { width, open, closed } of [{ width: 1280, open: 828, closed: 1084 }, { width: 901, open: 549, closed: 805 }]) {
+    await page.setViewportSize({ width, height: 800 });
+    for (const lang of ['ko', 'en'] as const) {
+      const at = `${width}px ${lang}`;
+      await setLang(page, lang);
+      await settled(page);
+      const before = await layout(page);
+      expect.soft(before, `${at} open`).toMatchObject({ panel: 300, gap: 20, chat: open, sameTop: true, composeInside: true, sideScroll: false });
+      await toggle(page);
+      const after = await layout(page);
+      expect.soft(after, `${at} closed`).toMatchObject({ panel: 44, gap: 20, chat: closed, sameTop: true, composeInside: true, sideScroll: false });
+      for (const [state, m] of [['open', before], ['closed', after]] as const) {
+        expect.soft(m.handle.w, `${at} ${state} handle width`).toBeGreaterThanOrEqual(44);
+        expect.soft(m.handle.h, `${at} ${state} handle height`).toBeGreaterThanOrEqual(44);
+        expect.soft(m.title, `${at} ${state} chat title width`).toBeGreaterThanOrEqual(150);
+      }
+      await toggle(page);
+      expect.soft(await layout(page), `${at} open again`).toMatchObject({ panel: 300, gap: 20, chat: open });
+    }
+  }
+});
+
+test('the arrow is whole inside the handle and points right when closed, left when open', async ({ page }) => {
+  await teacherChat(page);
+  const arrow = () => page.evaluate(() => {
+    const svg = document.querySelector<SVGSVGElement>('details.brief > summary svg'), sum = document.querySelector('details.brief > summary')!.getBoundingClientRect();
+    if (!svg) return null;
+    const line = svg.querySelector('path')!, m = line.getScreenCTM()!;
+    const x = (at: number) => line.getPointAtLength(at).matrixTransform(m).x;
+    const b = svg.getBoundingClientRect();
+    const end = x(0), tip = x(line.getTotalLength() / 2);
+    return { points: tip > end ? 'right' : 'left', shown: b.width > 0, inside: b.left >= sum.left && b.right <= sum.left + 44 && b.top >= sum.top && b.bottom <= sum.bottom };
+  });
+  for (const width of [1280, 901]) {
+    await page.setViewportSize({ width, height: 800 });
+    expect(await arrow(), `${width}px open`).toEqual({ points: 'left', shown: true, inside: true });
+    await toggle(page);
+    expect(await arrow(), `${width}px closed`).toEqual({ points: 'right', shown: true, inside: true });
+    await toggle(page);
+  }
+});

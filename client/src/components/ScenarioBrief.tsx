@@ -10,7 +10,11 @@ export function ScenarioBrief({ situation, problem, student_solution }: { situat
   // 클릭(Enter·Space 포함)은 그 자리에서 상태와 저장값을 바꾼다. toggle 이벤트는 한 태스크 뒤에 오므로 브라우저가 연 경우(페이지 내 찾기 등)만 따라간다.
   return (
     <details className="brief" open={open} onToggle={e => { if (e.currentTarget.open !== open) toggle(e.currentTarget.open); }}>
-      <summary onClick={e => { e.preventDefault(); toggle(!open); }}>{t(open ? 'briefHide' : 'briefShow')}</summary>
+      <summary onClick={e => { e.preventDefault(); toggle(!open); }}>
+        {/* 장식 화살표(#203): 패널이 대화 옆에 있을 때만 CSS 가 보이고, 접히면 오른쪽으로 뒤집는다 */}
+        <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M10 3 5 8l5 5" /></svg>
+        <span>{t(open ? 'briefHide' : 'briefShow')}</span>
+      </summary>
       <section aria-labelledby={sitId}>
         <h3 id={sitId}>{t('briefSituation')}</h3>
         {situation.trim() && <p className="brief-text">{situation}</p>}
