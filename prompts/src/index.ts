@@ -1,7 +1,7 @@
 // 프롬프트 스파인(F-29~F-31, ADR-0001): 템플릿 8개 + 오버레이 주입 compileScenario + 그림 챗봇 drawingPrompt(#117) + 두 판 구조 점검 checkTemplates(c7).
 // 템플릿은 주입받는다: 브라우저(목 API)는 아래 `?raw` 번들 TEMPLATES 를, 서버(2단계)는 같은 .md 파일을 디스크에서 읽어 넘긴다.
 import type { z } from 'zod';
-import { DRAWING_COLORS, DRAWING_LIMITS, LEVERAGE } from '@remath/shared';
+import { DRAWING_COLORS, DRAWING_LIMITS, hasTakingOver } from '@remath/shared';
 import { CLS_RULE_TAIL } from '@remath/shared/engine';
 import type * as S from '@remath/shared';
 import analysisEn from '../templates/analysis.en.md?raw';
@@ -48,7 +48,7 @@ const SOLUTION_HEADING = {
   ko: '학생의 풀이(학생이 대화 전에 적어 둔 것으로, 예비 교사 화면에도 보입니다. 틀릴 수 있으며 분류 대상이 아닙니다. 발화가 학생의 생각을 되말하는지 볼 때만 참고합니다):',
   en: "The student's solution (written by the student before the conversation and also shown to the teacher; it may be wrong and is not classified; use it only to see whether an utterance restates the student's own thinking):",
 };
-const takingOverRule = (lev: Row[], lang: Lang, solution: string) => lev.some(r => r.name === LEVERAGE.takingOver)
+const takingOverRule = (lev: Row[], lang: Lang, solution: string) => hasTakingOver(lev)
   ? '\n\n' + TAKING_OVER_RULE[lang] + (solution && `\n\n${SOLUTION_HEADING[lang]}\n${solution}`) : '';
 // 출력 블록의 끝 줄(show_drawing·help_request·}): 서버가 저장본이 help_request 를 요구하는지 이 줄들로 본다(declaresHelpRequest, #156).
 const RULE_TAIL = CLS_RULE_TAIL.join('\n');
