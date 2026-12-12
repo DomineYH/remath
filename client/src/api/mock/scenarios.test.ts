@@ -98,7 +98,7 @@ describe('A-4 create and update', () => {
   it('createScenario → draft with a server slug and no compiled prompt; getScenario returns both editions', async () => {
     const { admin } = await env();
     const s = await admin.createScenario(SEO);
-    expect(S.ScenarioAdmin.strict().parse(s)).toMatchObject({ status: 'draft', groups: [], session_count: 0, created_at: expect.any(String) });
+    expect(S.ScenarioSaved.strict().parse(s)).toMatchObject({ status: 'draft', groups: [], session_count: 0, created_at: expect.any(String) });
     expect(s.slug).toMatch(/^[a-z0-9-]+$/);
     expect((await admin.listScenarios()).map(x => x.slug)).not.toContain(undefined);
     expect(new Set((await admin.listScenarios()).map(x => x.slug)).size).toBe(6);

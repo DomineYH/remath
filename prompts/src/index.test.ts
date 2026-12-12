@@ -18,9 +18,9 @@ describe('C-1 checkTemplates', () => {
   });
   it('fails when only one edition changes a placeholder or a section', () => {
     const extraKey = { ...TEMPLATES, mentor: { ...TEMPLATES.mentor, en: TEMPLATES.mentor.en + '\n{{EXTRA}}' } };
-    expect(checkTemplates(extraKey).map(c => c.ok)).toEqual([true, true, false, true]);
+    expect(checkTemplates(extraKey).map(c => c.ok)).toEqual([true, true, false, true, true, true]);
     const extraSection = { ...TEMPLATES, master: { ...TEMPLATES.master, ko: TEMPLATES.master.ko + '\nZ) 추가' + '\nA) 다시' } };
-    expect(checkTemplates(extraSection).map(c => c.ok)).toEqual([false, true, true, true]);
+    expect(checkTemplates(extraSection).map(c => c.ok)).toEqual([false, true, true, true, true, true]);
   });
 });
 
