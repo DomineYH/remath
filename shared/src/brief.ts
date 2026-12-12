@@ -6,6 +6,8 @@ import type { DrawingSpec } from './drawing/spec.ts';
 
 /** 그림 생성에 보내는 글의 상한(앞뒤 공백 제외). 저장되는 글에는 걸지 않는다: 넘으면 생성하지 않고 안내한다. */
 export const DRAWING_DESCRIPTION_MAX = 2000;
+/** "고칠 점"의 상한. */
+export const BRIEF_NOTE_MAX = 500;
 export const BRIEF_KINDS = ['problem', 'solution'] as const;
 export type BriefKind = (typeof BRIEF_KINDS)[number];
 

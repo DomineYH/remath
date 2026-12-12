@@ -65,4 +65,5 @@ export const routes: Route[] = [
   { method: 'PUT', path: '/api/admin/ai/:role', realm: 'admin', body: S.AiRoleInput, response: S.AiRoleSetting, errors: ['invalid_effort', 'provider_rejected'] }, // 3단계
   { method: 'GET', path: '/api/admin/ai/providers', realm: 'admin', response: S.ProvidersFile, errors: [] },   // providers.json 그대로(티켓 18)
   { method: 'POST', path: '/api/admin/drawing/preview', realm: 'admin', body: S.DrawingPreviewBody, response: S.DrawingPreview, errors: [] },   // 저장 없음(#117)
+  { method: 'POST', path: '/api/admin/drawing/brief', realm: 'admin', body: S.BriefDrawingBody, response: S.DrawingPreview, errors: [] },       // 안내 그림 한 장. 저장 없음(#211)
 ];

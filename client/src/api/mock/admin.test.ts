@@ -1,6 +1,7 @@
 // A-5 (admin users·groups, getPractice's two empty cases) and the user.*·group.* rows of A-8.
 // A-5 groups run on any target (seam.ts); A-8 is a [mock] group (it reads the audit rows from the store).
 import * as S from '@remath/shared';
+import { MOCK_BRIEF_DRAWINGS } from '@remath/shared/drawing-fixtures';
 import { describe, expect, it } from 'vitest';
 import { ApiError, type Api } from '../types.ts';
 import { ADMIN_PW, describeMock, mockTarget, T0, target, type Target } from '../seam.ts';
@@ -201,5 +202,18 @@ describeMock('AI settings: no key in the model field (#162)', () => {
   it('a custom model id with a key still saves', async () => {
     const { admin } = await setup(mockTarget());
     expect(await admin.updateAiRole('analysis', { key_source: 'own', api_key: OAI, model: 'gpt-custom-preview', effort: null })).toMatchObject({ provider: 'openai', model: 'gpt-custom-preview', key_masked: 'sk-proj-…9876' });
+  });
+});
+
+describeMock('brief drawing for the wizard (#211)', () => {
+  it('answers the mock picture of the kind, another one with a note, stores nothing, and refuses a body the server refuses', async () => {
+    const t = mockTarget(), { admin, browser } = await setup(t), before = JSON.stringify(t.store.db);
+    const body = { kind: 'solution' as const, lang: 'ko' as const, problem: '문제', student_solution: '풀이' };
+    expect(await admin.generateBriefDrawing(body)).toEqual({ drawing: MOCK_BRIEF_DRAWINGS.solution.first });
+    expect(await admin.generateBriefDrawing({ ...body, kind: 'problem' })).toEqual({ drawing: MOCK_BRIEF_DRAWINGS.problem.first });
+    expect(await admin.generateBriefDrawing({ ...body, note: '더 크게', previous: MOCK_BRIEF_DRAWINGS.solution.first })).toEqual({ drawing: MOCK_BRIEF_DRAWINGS.solution.revised });
+    expect(JSON.stringify(t.store.db)).toBe(before);
+    await rejects(admin.generateBriefDrawing({ ...body, student_solution: ' ' }), 400, 'validation_failed');
+    await rejects(browser().generateBriefDrawing(body), 401, 'unauthorized');
   });
 });

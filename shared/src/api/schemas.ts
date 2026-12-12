@@ -2,7 +2,7 @@
 // 서버(Fastify + fastify-type-provider-zod)와 클라이언트(client/src/api/ HTTP·목 구현)가 같은 타입을 본다.
 // 키는 DB 컬럼과 같은 snake_case: scenarios_public 뷰의 컬럼 집합이 곧 예비교사 응답 타입이다(ADR-0003). 매핑 계층 없음.
 import { z } from 'zod';
-import { briefSpec, DRAWING_DESCRIPTION_MAX } from '../brief.ts';
+import { BRIEF_KINDS, BRIEF_NOTE_MAX, briefInput, briefSpec, DRAWING_DESCRIPTION_MAX } from '../brief.ts';
 import { DrawingSpec } from '../drawing/spec.ts';
 import { TRIGGER } from '../leverage.ts';
 
@@ -206,6 +206,11 @@ export const AiRoleInput = z.object({
 /** 그림 미리보기(#117): 저장하지 않는 묘사 → 스펙. slug 는 목 픽스처를 고르는 데만 쓴다. 생성 실패 = drawing null(오류 아님). */
 export const DrawingPreviewBody = z.object({ description: z.string().trim().min(1).max(DRAWING_DESCRIPTION_MAX), lang: Lang, slug: z.string().max(100).optional() });
 export const DrawingPreview = z.object({ drawing: DrawingSpec.nullable() });
+/** 안내 그림 생성(#211): 공개 문구 → 스펙. 저장은 없다. 글이 없거나 상한을 넘으면 400. 다른 키(내부 설정·묘사·slug)는 여기서 버려진다. */
+export const BriefDrawingBody = z.object({
+  kind: z.enum(BRIEF_KINDS), lang: Lang, problem: z.string(), student_solution: z.string().default(''),
+  note: z.string().trim().max(BRIEF_NOTE_MAX).optional(), previous: DrawingSpec.optional(),   // 고칠 점과 앞 그림
+}).refine(b => briefInput(b.kind, b).ok, { message: 'no text, or text over the cap' });
 
 /** 키 접두어 → 공급자(D-20·G-37): sk-ant- 를 sk- 보다 먼저 본다. Gemini 는 AQ.(인증 키, 2026-05-28~, #64)·AIza. 인식 불가 = null(저장은 400). 화면의 KeyDetect 와 목이 같은 규칙을 쓴다. */
 export const detectProvider = (key: string): z.infer<typeof Provider> | null => {
