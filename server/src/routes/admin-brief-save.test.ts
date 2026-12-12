@@ -35,7 +35,7 @@ const edit = (lang: 'ko' | 'en', o: Partial<Input['translations']['ko']>, from: 
 let tick = Date.parse('2026-12-12T00:00:00Z');
 const stamp = () => new Date(tick += 1000).toISOString();
 
-interface Hooks { ai?: () => unknown; /** 'error' = refused, 'lost' = applied but the reply is an error */ fill?: (a: Row) => 'error' | 'lost' | undefined }
+interface Hooks { ai?: () => unknown; /** true = reading scenarios is refused */ unread?: () => boolean; /** 'error' = refused, 'lost' = applied but the reply is an error */ fill?: (a: Row) => 'error' | 'lost' | undefined }
 function fakeDb(hooks: Hooks) {
   const t: Record<string, Row[]> = { scenarios: [], scenario_translations: [], audit_log: [] }, calls: string[] = [], fills: Row[] = [];
   const admin = { id: crypto.randomUUID(), nickname: 'admin', role: 'admin', pw_updated_at: stamp(), password_hash: 'x' };
@@ -51,6 +51,7 @@ function fakeDb(hooks: Hooks) {
     const run = async () => {
       calls.push(`${values ? 'insert' : 'select'} ${table}`);
       if (values) { t[table].push(values); return { data: null, error: null }; }
+      if (table === 'scenarios' && hooks.unread?.()) return { data: null, error: { code: 'XX000', message: 'SENTINEL_DB' } };
       const rows = structuredClone(tables[table]().filter(r => filters.every(f => f(r))));
       return { data: one ? rows[0] ?? null : rows, error: null };
     };
@@ -214,6 +215,36 @@ describe('a failed picture never fails the save', () => {
     await vi.advanceTimersByTimeAsync(1);
     expect(outcomes(await run)).toEqual({ ...all('failed'), 'ko problem': 'generated' });
     expect(s.warns().map(w => w.code)).toEqual(['timeout', 'timeout', 'timeout']);
+  });
+});
+
+describe('the read after the generation fails: the text is stored, so the save still succeeds', () => {
+  const FAILED_AT = 'en problem', SEEN = Object.fromEntries(SLOTS.map(at => [at, at === FAILED_AT ? null : { spec: DRAWN, source: source(at) }]));
+  const shown = (r: z.infer<typeof ScenarioSaved>) => Object.fromEntries(SLOTS.map(at => { const [lang, kind] = at.split(' '); return [at, r.translations[lang as 'ko'][`${kind as 'problem'}_drawing`]]; }));
+  /** Reads fail from the first fill on. One slot's picture fails and one fill is refused in the same save. */
+  async function broken() {
+    const at = { up: true, broken: false };
+    const s = await setup({ unread: () => at.broken, reply: where => { if (!at.up || where === FAILED_AT) throw new Error('x'); return JSON.stringify(DRAWN); },
+      fill: a => { at.broken = true; return a.p_lang === 'ko' && a.p_kind === 'solution' ? 'error' : undefined; } });
+    return { s, at };
+  }
+  it.each(['POST', 'PUT'] as const)('%s: one scenario, answered with the pictures this save made, also one whose write was not confirmed; the failed slot is empty', async method => {
+    const { s, at } = await broken();
+    let r;
+    if (method === 'POST') r = await s.create();
+    else { at.up = false; const { id } = await s.create(); at.up = true; r = await s.saved(s.req('PUT', `/${id}`, NOAH)); }
+    expect(s.t.scenarios.map(x => x.id)).toEqual([r.id]);
+    expect([r.status, r.translations.ko.problem, outcomes(r), shown(r)]).toEqual(['draft', NOAH.translations.ko.problem, { ...all('generated'), [FAILED_AT]: 'failed' }, SEEN]);
+    expect(s.warns().filter(w => w.msg !== 'brief drawing failed')).toEqual([{ code: 'unexpected', msg: 'scenario reload failed' }]);
+    expect(s.logs()).not.toContain('SENTINEL_');
+    // the second press sends what the admin saw, so the unconfirmed picture is stored too and nothing seen is drawn again
+    at.broken = false; at.up = false;
+    const again = await s.saved(s.req('PUT', `/${r.id}`, r));
+    expect([outcomes(again), s.slots()]).toEqual([{ [FAILED_AT]: 'failed' }, SEEN]);
+  });
+  it('a read that fails before the generation is an error, as before', async () => {
+    const s = await setup({ unread: () => true });
+    expect([(await s.req('POST', '', NOAH)).statusCode, s.reqs]).toEqual([500, []]);
   });
 });
 

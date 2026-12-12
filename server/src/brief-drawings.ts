@@ -42,12 +42,19 @@ export async function drawBrief(p: { bot: BotCfg; templates: DrawingDeps['config
 export const storeBrief = async (db: Db, scenarioId: string, at: { lang: Lang; kind: BriefKind }, slot: ReturnType<typeof briefSlot>, touch: boolean) =>
   must(await db.rpc('fill_brief_drawing', { p_scenario_id: scenarioId, p_lang: at.lang, p_kind: at.kind, p_slot: slot, p_touch: touch })) === true;
 
-/** 저장한 뒤 빈 자리를 채운다(ADR-0007). 던지지 않는다: 설정 읽기·봇·호출·쓰기의 실패는 로그만 남기고 그 자리는 빈 채로 둔다. */
-export async function fillSaved(deps: DrawingDeps, log: FastifyBaseLogger, scenarioId: string, todo: BriefTodo[], gone: AbortSignal): Promise<void> {
-  if (!todo.some(t => t.input.ok)) return;
-  const r = await drawingBot(deps, log).catch(() => ({ code: 'unexpected' }));
-  if (!('bot' in r)) { log.warn({ role: 'drawing', code: r.code }, 'brief drawing failed'); return; }
+export type BriefMade = Pick<BriefTodo, 'lang' | 'kind'> & { slot: ReturnType<typeof briefSlot> };
+/** 저장한 뒤 빈 자리를 채운다(ADR-0007). 던지지 않는다: 설정 읽기·봇·호출·쓰기의 실패는 로그만 남기고 그 자리는 빈 채로 둔다.
+ *  만들어 DB 로 보낸 그림을 돌려준다. 쓰였는지 확인되지 않은 것도 있다(다시 읽지 못한 저장의 답에 쓴다). */
+export async function fillSaved(deps: DrawingDeps, log: FastifyBaseLogger, scenarioId: string, todo: BriefTodo[], gone: AbortSignal): Promise<BriefMade[]> {
+  const made: BriefMade[] = [];
+  if (!todo.some(t => t.input.ok)) return made;
+  const r = await briefBot(deps, log);
+  if (!('bot' in r)) { log.warn({ role: 'drawing', code: r.code }, 'brief drawing failed'); return made; }
   const { env, templates } = deps.config, signal = AbortSignal.any([AbortSignal.timeout(Math.min(env.TURN_TIMEOUT_MS, SAVE_BUDGET_MS)), gone]);
   await fillBriefDrawings({ todo, gone, generate: (lang, brief) => drawBrief({ bot: r.bot, templates, log, signal }, lang, brief),
-    write: (at, slot) => storeBrief(deps.db, scenarioId, at, slot, true).catch(() => warnBrief(log, at, { code: 'unexpected' })) });
+    write: ({ lang, kind }, slot) => {
+      made.push({ lang, kind, slot });
+      return storeBrief(deps.db, scenarioId, { lang, kind }, slot, true).catch(() => warnBrief(log, { lang, kind }, { code: 'unexpected' }));
+    } });
+  return made;
 }

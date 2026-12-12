@@ -6,7 +6,7 @@ import type { FastifyReply, FastifyRequest } from 'fastify';
 import type { z } from 'zod';
 import type { Deps, Handlers } from '../app.ts';
 import { audit } from '../audit.ts';
-import { fillSaved } from '../brief-drawings.ts';
+import { fillSaved, type BriefMade } from '../brief-drawings.ts';
 import { must, readAll } from '../db.ts';
 import { ApiFail } from '../errors.ts';
 import { SCENARIO_SELECT, toAdmin, toInput, toSummary, type ScenarioDbRow } from '../projection.ts';
@@ -45,11 +45,18 @@ export function adminScenarioHandlers(deps: Deps): Handlers {
     if (reply.raw.destroyed || req.raw.socket?.destroyed) ac.abort();
     return ac.signal;
   };
-  /** 글이 저장된 뒤: 저장된 행의 빈 안내 그림 자리를 채우고(#211), 다시 읽은 행으로 답한다. 그림의 실패는 저장의 실패가 아니다. */
+  const withMade = (s: ScenarioDbRow, made: BriefMade[]): ScenarioDbRow => ({ ...s, scenario_translations: s.scenario_translations.map(t =>
+    ({ ...t, ...Object.fromEntries(made.filter(m => m.lang === t.lang).map(m => [`${m.kind}_drawing`, m.slot])) })) });
+  /** 글이 저장된 뒤: 저장된 행의 빈 안내 그림 자리를 채우고(#211), 다시 읽은 행으로 답한다. 그림의 실패는 저장의 실패가 아니다.
+   *  다시 읽지 못하면 채우기 전의 행에 이 저장이 만든 그림을 넣어 답한다: 게시가 멈춰 그 그림을 보여 주고, 다시 누르면 함께 저장된다. */
   const filled = async (req: FastifyRequest, id: string, gone: AbortSignal) => {
     const s = await load(req, id), todo = S.briefTodo(toInput(s));
-    await fillSaved(deps, req.log, id, todo, gone);
-    const now = todo.length ? await load(req, id) : s;
+    const made = await fillSaved(deps, req.log, id, todo, gone);
+    const now = !todo.length ? s : await load(req, id).catch(err => {
+      if (err instanceof ApiFail) throw err;   // 그새 삭제됐다
+      req.log.warn({ code: 'unexpected' }, 'scenario reload failed');
+      return withMade(s, made);
+    });
     return { ...toAdmin(now), brief_drawings: S.briefOutcomes(todo, toInput(now)) };
   };
 
