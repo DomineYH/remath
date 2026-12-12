@@ -276,6 +276,7 @@ test('public texts: labels and hint, fill draft fills only empty fields, languag
   await expect(solution).toHaveValue('');
   await expect(page.locator('.field').filter({ has: situation }).locator('.hint')).toContainText('Teachers see this');
   await expect(page.locator('.field').filter({ has: solution }).locator('.hint')).toContainText('Teachers see this');
+  await expect(page.locator('.field').filter({ has: solution }).locator('.hint')).toContainText("The analysis bot also reads it to tell whether a teacher's utterance restates the student's solution.");
   await expect(page.locator('.panel .lead')).toContainText('Fill draft');
 
   // fill draft: the written situation stays, the empty solution takes the trimmed baseline with its lines
@@ -320,6 +321,7 @@ test('public texts: labels and hint, fill draft fills only empty fields, languag
   await expect(page.getByLabel('학생의 풀이')).toHaveValue(seoyeon.translations.ko.student_solution);
   await expect(page.getByRole('button', { name: '초안 채우기' })).toBeVisible();
   await expect(page.locator('.field').filter({ has: page.getByLabel('학생의 풀이') }).locator('.hint')).toContainText('예비교사에게 보입니다');
+  await expect(page.locator('.field').filter({ has: page.getByLabel('학생의 풀이') }).locator('.hint')).toContainText('분석 챗봇도 이 내용을 읽고, 예비교사의 발화가 학생의 풀이를 되말하는 것인지 판단합니다.');
 });
 
 // #131: a scenario saved before the human-face presets keeps its emojis. The wizard shows the stored value as the selected option,
