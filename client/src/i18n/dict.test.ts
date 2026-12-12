@@ -52,3 +52,13 @@ describe('MOCK notices (#162)', () => {
     expect(dict.aiNotice.en).not.toContain('The raw key never appears in responses');
   });
 });
+
+// #202: the student's solution also feeds the analysis prompt, so its hint says so after the #110 sentences.
+describe('hStudentSolution (#202)', () => {
+  it('keeps the #110 sentences and adds that the analysis bot reads the solution (ko and en)', () => {
+    expect(dict.hStudentSolution).toEqual({
+      ko: '예비교사에게 보입니다. 풀이 과정과 학생이 말한 답만 적고, 오개념 진단·도달점은 넣지 않습니다. 분석 챗봇도 이 내용을 읽고, 예비교사의 발화가 학생의 풀이를 되말하는 것인지 판단합니다.',
+      en: "Teachers see this. Write only the student's steps and stated answer, no diagnosis of the misconception and no goal. The analysis bot also reads it to tell whether a teacher's utterance restates the student's solution.",
+    });
+  });
+});

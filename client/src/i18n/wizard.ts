@@ -28,7 +28,7 @@ export const wizard = {
   prevHead: { ko: '대사 형식 미리보기', en: 'Line format preview' }, prevStudent: { ko: '음… 저는 그림대로 생각했어요.', en: 'Um… I did it the way I drew it.' }, prevMentor: { ko: '학생의 그림에 대해 먼저 물어보세요.', en: "Ask about the student's drawing first." }, defaultStudent: { ko: '학생', en: 'Student' },
   s2t: { ko: '2. 문제와 초기 풀이', en: '2. Problem & initial solution' }, s2l: { ko: '학생이 처음에 가지고 있는 풀이(오개념이 드러나는 기본 입장)와 그림 표현을 적습니다. 그림 묘사는 학생이 말로 설명할 때 쓰이고, "그림 미리보기"로 이 묘사가 어떤 그림이 되는지 확인할 수 있습니다. 아래 "수업 상황"과 "학생의 풀이"는 예비교사에게 그대로 보이는 문구입니다. "초안 채우기"는 비어 있는 칸만 한 줄 소개와 초기 풀이로 채우니, 오개념 진단 문장은 지우고 다듬어 저장하세요.', en: "Describe the student's starting solution (the baseline where the misconception shows) and their drawing. The student uses this description when talking about the drawing, and “Preview drawing” shows the picture it produces. The “Teaching situation” and “Student's solution” below are shown to teachers as written. “Fill draft” fills only the empty ones, from the one-line intro and the initial solution: delete any diagnosis of the misconception and polish them before saving." },
   lSituation: { ko: '수업 상황', en: 'Teaching situation' }, hSituation: { ko: '예비교사에게 보입니다. 학생이 어떤 상황에서 문제를 풀었는지 적습니다.', en: 'Teachers see this. Describe the setting in which the student solved the problem.' },
-  lStudentSolution: { ko: '학생의 풀이', en: "Student's solution" }, hStudentSolution: { ko: '예비교사에게 보입니다. 풀이 과정과 학생이 말한 답만 적고, 오개념 진단·도달점은 넣지 않습니다.', en: "Teachers see this. Write only the student's steps and stated answer, no diagnosis of the misconception and no goal." },
+  lStudentSolution: { ko: '학생의 풀이', en: "Student's solution" }, hStudentSolution: { ko: '예비교사에게 보입니다. 풀이 과정과 학생이 말한 답만 적고, 오개념 진단·도달점은 넣지 않습니다. 분석 챗봇도 이 내용을 읽고, 예비교사의 발화가 학생의 풀이를 되말하는 것인지 판단합니다.', en: "Teachers see this. Write only the student's steps and stated answer, no diagnosis of the misconception and no goal. The analysis bot also reads it to tell whether a teacher's utterance restates the student's solution." },
   fillDraft: { ko: '초안 채우기', en: 'Fill draft' },
   lProblem: { ko: '수학 문제', en: 'Math problem' }, lBaseline: { ko: '학생의 초기 풀이', en: 'Initial solution' }, pBaseline: { ko: '- 어떤 전략을 썼는가\n- 어디서 잘못된 결론에 도달하는가', en: '- What strategy they used\n- Where they reach the wrong conclusion' }, lDrawing: { ko: '학생의 그림/표현', en: 'Drawing / representation' },
   previewDrawing: { ko: '그림 미리보기', en: 'Preview drawing' }, previewLoading: { ko: '그림을 만드는 중…', en: 'Making the drawing…' },
@@ -58,9 +58,16 @@ export const wizard = {
   c3: { ko: '멘토 트리거 3종(Taking Over / 도움 요청 / 도달점) 모두 작성', en: 'All 3 mentor triggers written (Taking Over / help request / goal)' },
   c4: { ko: '"끝까지 이해하지 못하는 내용" 정의 (형식적 알고리즘 강요 시 혼란 응답)', en: '"Never understands" defined (confused replies when pushed to a formal algorithm)' },
   c5: { ko: '학생 대사에 "통분·공식·알고리즘" 등 성인 수준 설명 용어 없음', en: 'No adult-level terms ("common denominator", "formula", "algorithm") in student lines' },
-  c6on: { ko: '분류 기준: 모든 분류에 "해당하는 경우" 설명과 예시 발문이 1개 이상 있음', en: 'Classification: every category has a "when it applies" description and at least one example' },
-  c6off: { ko: '분류 기준 미설정. 대화 중 분류와 세션 종료 분석을 하지 않음 (게시 가능)', en: 'No classification criteria. No classification during the chat and no end-of-session analysis (can still publish)' },
+  // 인자 = 점검 상태(pass·fail·info): info 일 때 문구가 다르다.
+  c6: {
+    ko: s => s === 'info' ? '분류 기준 미설정. 대화 중 분류와 세션 종료 분석을 하지 않음 (게시 가능)' : '분류 기준: 모든 분류에 "해당하는 경우" 설명과 예시 발문이 1개 이상 있음',
+    en: s => s === 'info' ? 'No classification criteria. No classification during the chat and no end-of-session analysis (can still publish)' : 'Classification: every category has a "when it applies" description and at least one example',
+  },
   c7: { ko: '프롬프트 템플릿의 한국어판·영어판 구조(플레이스홀더·섹션)가 같음', en: 'The Korean and English prompt templates share the same structure (placeholders, sections)' },
+  c8: {
+    ko: s => s === 'info' ? '"학생의 풀이"가 비어 있음. 예비교사가 학생의 풀이를 되말해 확인하는 발화가 Taking Over로 잘못 분류될 수 있음. 2단계에서 채우면 됨 (게시 가능)' : 'Taking Over 분류가 있으면 "학생의 풀이"가 적혀 있음',
+    en: s => s === 'info' ? '"Student\'s solution" is empty. An utterance in which the teacher restates the student\'s solution to check it may be misclassified as Taking Over. Fill it in at step 2 (can still publish)' : 'If there is a Taking Over category, "Student\'s solution" is written',
+  },
   m1: { ko: '실제 인물에 대한 개인정보가 포함되어 있지 않다 (교실 시뮬레이션 범위 내).', en: 'Contains no personal information about real people (stays within the classroom simulation).' },
   m2: { ko: '아동에 대한 유해·성적·식별 가능한 정보 요청 시 거절하고 교육적 안내로 유도하도록 설계되어 있다.', en: 'Designed to refuse requests for harmful, sexual, or identifying information about children and redirect to educational guidance.' },
   m3: { ko: '"학생의 목소리"가 유지된다. 학생 대사에 성인 수준의 수학적 설명이 없다.', en: 'Keeps the "student voice": student lines contain no adult-level math explanations.' },

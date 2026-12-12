@@ -41,7 +41,7 @@ describe('sample scenarios: greet has no first answer (#67)', () => {
       it(`${slug} ${lang}: every correction keyword is usable (#159)`, () => {
         expect(t.misconceptions.map(m => m.kw).filter(kw => !usableKw(kw))).toEqual([]);
       });
-      it(`${slug} ${lang}: review auto checks c1–c7 publishable`, () => {
+      it(`${slug} ${lang}: review auto checks c1–c8 publishable`, () => {
         expect(autoChecks({ ...s, lang }, true).publishable).toBe(true);
       });
     }

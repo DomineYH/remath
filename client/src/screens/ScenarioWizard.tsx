@@ -106,7 +106,7 @@ export function ScenarioWizard() {
         <WizardSteps current={step} onSelect={setStep} />
         <div>
           {[() => <StepProfile e={e} />, () => <StepProblem e={e} slug={slug} />, () => <StepReasoning e={e} />, () => <StepMentorTriggers e={e} />, () => <StepClassification e={e} />,
-            () => <StepReview review={review} hasCls={clean.classification.leverage.length > 0} confirmed={confirmed} onConfirm={setConfirmed} />,
+            () => <StepReview review={review} confirmed={confirmed} onConfirm={setConfirmed} />,
             () => <StepPreview compiled={compileScenario(clean, clean.translations[clean.lang], clean.lang, TEMPLATES)} auto={review.publishable} manual={confirmed.length === MANUAL.length} />][step]()}
           <ErrorLine message={errMsg} />
           <WizardNav step={step} busy={busy} canPublish={canPublish} onPrev={() => setStep(step - 1)} onNext={() => setStep(step + 1)} onSaveDraft={saveDraft} onPublish={publish} />

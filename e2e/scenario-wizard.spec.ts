@@ -1,4 +1,4 @@
-// #26 · B-1: admin → /admin/scenarios/new → "Fill example" (Seoyeon) → 7 steps → review 7 PASS + 4 confirmations → publish
+// #26 · B-1: admin → /admin/scenarios/new → "Fill example" (Seoyeon) → 7 steps → review 8 PASS + 4 confirmations → publish
 // → add user → group (member, scenario) → the teacher sees only that scenario; no group / no scenario notices on the way.
 // Then Edit → Save draft takes it off the teacher screen (user story 52).
 // The bot language is switched to English, so the new scenario ("Seoyeon") is told apart from the seeded Korean "서연".
@@ -71,8 +71,8 @@ test('B-1: wizard → fill example → review → publish → user and group →
   }
   for (const [i, name] of STEPS.entries()) await expect(steps.nth(i)).toHaveAccessibleName(name);
 
-  // step 6: seven automatic checks pass, four confirmations
-  await expect(page.getByRole('list', { name: 'Automatic checks' }).locator('.st')).toHaveText(Array(7).fill('PASS'));
+  // step 6: eight automatic checks pass, four confirmations
+  await expect(page.getByRole('list', { name: 'Automatic checks' }).locator('.st')).toHaveText(Array(8).fill('PASS'));
   const manual = page.getByRole('group', { name: 'Admin confirmation' }).getByRole('checkbox');
   await expect(manual).toHaveCount(4);
   for (const c of await manual.all()) await c.check();
@@ -134,6 +134,33 @@ test('B-1: wizard → fill example → review → publish → user and group →
   await expect(card.locator('.pill').first()).toHaveText('Draft');
   await teacherHome(page);
   await expect(page.getByText("No scenarios are assigned to Bora's groups.")).toBeVisible();
+});
+
+// #202: a blank student solution next to a Taking Over category warns at step 6 (c8 INFO) and does not block publishing.
+test('a blank student solution → step 6 shows the c8 warning in both screen languages → publish still works', async ({ page }) => {
+  await adminLogin(page);
+  await page.getByRole('button', { name: '＋ New scenario' }).click();
+  await page.getByRole('group', { name: 'Bot language' }).getByRole('button', { name: 'English' }).click();
+  await page.getByRole('button', { name: 'Fill example (Seoyeon)' }).click();
+  const steps = page.getByRole('navigation', { name: 'Wizard steps' }).getByRole('button');
+  await steps.nth(1).click();
+  await page.getByLabel("Student's solution").fill('   ');
+  await steps.nth(5).click();
+  const checks = page.getByRole('list', { name: 'Automatic checks' });
+  await expect(checks.locator('.st')).toHaveText([...Array(7).fill('PASS'), 'INFO']);
+  await expect(checks.getByRole('listitem').nth(7)).toContainText('"Student\'s solution" is empty. An utterance in which the teacher restates the student\'s solution to check it may be misclassified as Taking Over. Fill it in at step 2 (can still publish)');
+
+  await page.getByRole('group', { name: 'Interface language' }).getByRole('button', { name: '한' }).click();
+  await expect(page.getByRole('list', { name: '자동 점검' }).getByRole('listitem').nth(7))
+    .toContainText('"학생의 풀이"가 비어 있음. 예비교사가 학생의 풀이를 되말해 확인하는 발화가 Taking Over로 잘못 분류될 수 있음. 2단계에서 채우면 됨 (게시 가능)');
+  await page.getByRole('group', { name: '화면 언어' }).getByRole('button', { name: 'EN' }).click();
+
+  for (const c of await page.getByRole('group', { name: 'Admin confirmation' }).getByRole('checkbox').all()) await c.check();
+  await page.getByRole('button', { name: 'Next →' }).click();
+  await expect(page.locator('.notice.ok')).toContainText('Review complete');
+  await page.getByRole('button', { name: 'Publish', exact: true }).click();
+  await expect(page).toHaveURL('/admin/scenarios');
+  await expect(page.getByRole('article').filter({ has: page.getByRole('heading', { name: 'Seoyeon' }) }).locator('.pill').first()).toHaveText('Published');
 });
 
 // #31: a scenario made from scratch has no elicit lines; the wizard save fills the mockup defaults,
@@ -249,6 +276,7 @@ test('public texts: labels and hint, fill draft fills only empty fields, languag
   await expect(solution).toHaveValue('');
   await expect(page.locator('.field').filter({ has: situation }).locator('.hint')).toContainText('Teachers see this');
   await expect(page.locator('.field').filter({ has: solution }).locator('.hint')).toContainText('Teachers see this');
+  await expect(page.locator('.field').filter({ has: solution }).locator('.hint')).toContainText("The analysis bot also reads it to tell whether a teacher's utterance restates the student's solution.");
   await expect(page.locator('.panel .lead')).toContainText('Fill draft');
 
   // fill draft: the written situation stays, the empty solution takes the trimmed baseline with its lines
@@ -293,6 +321,7 @@ test('public texts: labels and hint, fill draft fills only empty fields, languag
   await expect(page.getByLabel('학생의 풀이')).toHaveValue(seoyeon.translations.ko.student_solution);
   await expect(page.getByRole('button', { name: '초안 채우기' })).toBeVisible();
   await expect(page.locator('.field').filter({ has: page.getByLabel('학생의 풀이') }).locator('.hint')).toContainText('예비교사에게 보입니다');
+  await expect(page.locator('.field').filter({ has: page.getByLabel('학생의 풀이') }).locator('.hint')).toContainText('분석 챗봇도 이 내용을 읽고, 예비교사의 발화가 학생의 풀이를 되말하는 것인지 판단합니다.');
 });
 
 // #131: a scenario saved before the human-face presets keeps its emojis. The wizard shows the stored value as the selected option,
