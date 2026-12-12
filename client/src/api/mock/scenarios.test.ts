@@ -316,6 +316,43 @@ describeMock('#110 stored mock DB', () => {
   });
 });
 
+// #211 (ADR-0007): one slot per picture and edition, null | {spec, source} | {removed: true}.
+const SPEC: S.DrawingSpec = { v: 1, w: 200, h: 100, shapes: [{ kind: 'text', x: 10, y: 20, text: 'stored' }] };
+const REMOVED = { removed: true as const };
+/** A drawn slot pair for an edition's current texts. */
+const drawnSlots = (t: { problem: string; student_solution: string }) => ({ problem_drawing: { spec: SPEC, source: { problem: t.problem } },
+  solution_drawing: { spec: SPEC, source: { problem: t.problem, student_solution: t.student_solution } } });
+const slotsOf = (s: Pick<Input, 'translations'>) => Object.fromEntries((['ko', 'en'] as const).map(l => [l, [s.translations[l].problem_drawing, s.translations[l].solution_drawing]]));
+
+describe('#211 brief drawing slots in storage', () => {
+  it('a drawn and a removed slot come back unchanged per edition; the teacher row has only the spec of the active edition', async () => {
+    const { admin, teacher } = await env();
+    const input: Input = { ...SEO, translations: { ko: { ...SEO.translations.ko, ...drawnSlots(SEO.translations.ko), solution_drawing: REMOVED }, en: { ...SEO.translations.en, ...drawnSlots(SEO.translations.en) } } };
+    const { id } = await admin.createScenario(input);
+    expect(slotsOf(await admin.getScenario(id))).toEqual(slotsOf(input));
+    await admin.publishScenario(id, { confirmed: [...ALL] });
+    const me = await teacher.signup({ nickname: 'Haneul', password: PW });
+    await admin.createGroup({ name: 'A', member_ids: [me.id], scenario_ids: [id] });
+    expect((await teacher.getPractice()).scenarios.find(x => x.id === id)).toMatchObject({ lang: 'ko', problem_drawing: SPEC, solution_drawing: null });
+  });
+});
+
+describeMock('#211 stored mock DB', () => {
+  it('a store saved before the brief drawings loads every slot as null', async () => {
+    const storage = memoryStorage(), old = seedDb(T0);
+    for (const s of old.scenarios) for (const t of [s.translations.ko, s.translations.en]) {
+      delete (t as Partial<typeof t>).problem_drawing; delete (t as Partial<typeof t>).solution_drawing;
+    }
+    storage.setItem(STORAGE_KEY, JSON.stringify(old));
+    const { admin } = await env(mockTarget({ store: new Store(storage, () => seedDb(T0)) }));
+    for (const { id } of await admin.listScenarios()) {
+      const s = await admin.getScenario(id);
+      expect(S.ScenarioAdmin.strict().parse(s)).toEqual(s);
+      expect(slotsOf(s)).toEqual({ ko: [null, null], en: [null, null] });
+    }
+  });
+});
+
 describeMock('A-4 stored compiled prompt, template injection', () => {
   it('PUT on a published scenario stores null; create stamps the injected clock; publish stores compileScenario of the active edition', async () => {
     const t = mockTarget(), { admin } = await env(t), row = (id: string) => t.store.db.scenarios.find(x => x.id === id)!;

@@ -2,8 +2,11 @@
 // 서버(Fastify + fastify-type-provider-zod)와 클라이언트(client/src/api/ HTTP·목 구현)가 같은 타입을 본다.
 // 키는 DB 컬럼과 같은 snake_case: scenarios_public 뷰의 컬럼 집합이 곧 예비교사 응답 타입이다(ADR-0003). 매핑 계층 없음.
 import { z } from 'zod';
+import { briefSpec, DRAWING_DESCRIPTION_MAX } from '../brief.ts';
 import { DrawingSpec } from '../drawing/spec.ts';
 import { TRIGGER } from '../leverage.ts';
+
+export { DRAWING_DESCRIPTION_MAX };
 
 // ---- 공통 ---------------------------------------------------------------------
 export const Lang = z.enum(['ko', 'en']);
@@ -43,6 +46,9 @@ export const Internal = z.object({
   never: z.string().default(''), goal: z.string().default(''), prog: z.string().default(''),
   misconceptions: z.array(z.object({ text: z.string() })).default([]),
 });
+/** 안내 그림 자리 하나(#211, ADR-0007): null = 아직 없음, {spec, source} = 그림 + 그 그림을 만든 글, {removed: true} = 관리자가 뺌. */
+const drawingSlot = <T extends z.ZodRawShape>(source: T) =>
+  z.union([z.strictObject({ spec: DrawingSpec, source: z.strictObject(source) }), z.strictObject({ removed: z.literal(true) })]).nullable().default(null);
 /** scenario_translations 한 언어판. `desc`→`description`(티켓 11). */
 export const Translation = z.object({
   name: z.string().default(''), description: z.string().default(''), problem: z.string().default(''), chars: z.string().default(''),
@@ -50,6 +56,7 @@ export const Translation = z.object({
   confused: z.array(z.string()).default([]), elicit: z.array(z.string()).default([]),
   misconceptions: z.array(z.object({ kw: z.string(), h: z.string(), c: z.string() })).default([]),
   situation: z.string().default(''), student_solution: z.string().default(''),   // 수업 상황·학생 풀이: 예비교사에게 보이는 문구(#110). situation 은 어느 프롬프트에도 넣지 않고, student_solution 은 분석 프롬프트에만 넣는다(#166)
+  problem_drawing: drawingSlot({ problem: z.string() }), solution_drawing: drawingSlot({ problem: z.string(), student_solution: z.string() }),   // 키가 없는 입력(이전 클라이언트·시드 파일)은 null
 });
 /** 위자드 저장 본문(초안 저장·게시 전 상태). 두 언어판을 항상 함께 보낸다(SCN-2). */
 const ScenarioBase = z.object({
@@ -88,6 +95,7 @@ export const ScenarioPublic = z.object({
   classification: Classification,     // [CLASSIFICATION] 토글·분석 여부 표시용. 분류명·설명·예시는 공개 정보(목업과 동일)
   name: z.string(), description: z.string(), problem: z.string(), chars: z.string(), greet: z.string(), elicit: z.array(z.string()),
   created_at: Iso, updated_at: Iso, situation: z.string(), student_solution: z.string(),
+  problem_drawing: DrawingSpec.nullable(), solution_drawing: DrawingSpec.nullable(),   // 안내 그림의 spec 만(#211). 뺀 자리와 빈 자리는 둘 다 null
 });
 type ScenarioCols = z.infer<typeof ScenarioBase> & { id: string; slug: string; created_at: string; updated_at: string };
 /** scenarios_public 뷰의 한 행: 시나리오 열 + 한 언어판의 공개 문구(기본은 활성 언어판). 내부 설정·나머지 대사는 빠진다. status 는 뷰가 게시본만 담아 상수. */
@@ -95,7 +103,7 @@ export function scenarioPublic(s: ScenarioCols, lang: z.infer<typeof Lang> = s.l
   const t = s.translations[lang];
   return { id: s.id, slug: s.slug, status: 'published', lang, student_prefix: s.student_prefix, mentor_prefix: s.mentor_prefix, grade: s.grade, classification: s.classification,
     name: t.name, description: t.description, problem: t.problem, chars: t.chars, greet: t.greet, elicit: t.elicit, created_at: s.created_at, updated_at: s.updated_at,
-    situation: t.situation, student_solution: t.student_solution };
+    situation: t.situation, student_solution: t.student_solution, problem_drawing: briefSpec(t.problem_drawing), solution_drawing: briefSpec(t.solution_drawing) };
 }
 export const PracticeHome = z.object({
   groups: z.array(z.object({ id: Uuid, name: z.string() })),              // 0개면 "그룹 없음" 안내
@@ -195,8 +203,6 @@ export const AiRoleInput = z.object({
   model: z.string().min(1), effort: Effort.nullable(),
 }).refine(b => !modelHoldsKey(b.model, b.api_key), { message: 'the model must not be an API key', path: ['model'] });
 
-/** 미리보기 요청의 묘사 상한(앞뒤 공백 제외). 저장되는 묘사에는 걸지 않는다: 위자드가 넘는 묘사는 보내지 않고 안내한다. */
-export const DRAWING_DESCRIPTION_MAX = 2000;
 /** 그림 미리보기(#117): 저장하지 않는 묘사 → 스펙. slug 는 목 픽스처를 고르는 데만 쓴다. 생성 실패 = drawing null(오류 아님). */
 export const DrawingPreviewBody = z.object({ description: z.string().trim().min(1).max(DRAWING_DESCRIPTION_MAX), lang: Lang, slug: z.string().max(100).optional() });
 export const DrawingPreview = z.object({ drawing: DrawingSpec.nullable() });
