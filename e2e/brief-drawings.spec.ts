@@ -164,7 +164,9 @@ test('the panel shows the stored pictures above the texts in both chats, inside 
 
   await page.goto('/admin/scenarios');
   await testChat(page, '가브리엘');
-  expect(await look()).toMatchObject(shown(PROBLEM, SOLUTION));
+  const seen = await look();
+  expect(seen).toMatchObject(shown(PROBLEM, SOLUTION));
+  for (const s of seen) expect(s.width).toBe(360);   // the wide panel above the test chat does not stretch them
 });
 
 test('a seeded scenario that was never saved shows its texts only', async ({ page }) => {
