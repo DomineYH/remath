@@ -145,3 +145,70 @@ test('the control keeps its exact name and expanded state, works with Enter and 
   await expect(brief(page)).toHaveAttribute('open');
   expect(await layout(page)).toMatchObject({ panel: 300, chat: 828 });
 });
+
+const LINES = ['한 친구가 받는 걸 모두 합치면 얼마야?', '그러면 한 사람이 받는 게 전부 얼마인지 하나로 말해 볼래?', '4분의 1 조각을 반으로 자르면 어떻게 될까?', '그 조각을 더 작게 자르면 8분의 1이 몇 개야?', '8분의 1 조각이 다 해서 몇 개야?'];
+
+/** Talks until the log scrolls by a good margin. */
+async function talk(page: Page) {
+  const students = page.getByRole('log').locator('.msg.student');
+  for (const [i, line] of LINES.entries()) {
+    await page.getByRole('textbox', { name: 'Message' }).fill(line);
+    await page.getByRole('button', { name: 'Send' }).click();
+    await expect(students).toHaveCount(i + 2);
+  }
+  await expect(page.getByRole('textbox', { name: 'Message' })).toBeEnabled();
+  expect(await page.getByRole('log').evaluate(l => l.scrollHeight - l.clientHeight)).toBeGreaterThan(200);
+}
+const fromBottom = (page: Page) => page.getByRole('log').evaluate(l => l.scrollHeight - l.scrollTop - l.clientHeight);
+/** Scrolls by the wheel, as a teacher does: after a scroll from script the browser keeps the bottom by itself, which would hide a lost bottom. */
+async function wheel(page: Page, up: number) {
+  const log = page.getByRole('log');
+  await log.hover();
+  await page.mouse.wheel(0, -400);
+  await expect.poll(() => fromBottom(page)).toBeGreaterThan(100);
+  await page.mouse.wheel(0, 5000);
+  await expect.poll(() => fromBottom(page)).toBeLessThanOrEqual(1);
+  if (up) {
+    await page.mouse.wheel(0, -up);
+    await expect.poll(() => fromBottom(page)).toBeGreaterThanOrEqual(up - 1);
+  }
+  await settled(page);
+}
+
+for (const reducedMotion of ['no-preference', 'reduce'] as const) {
+  test(`901px, motion ${reducedMotion}: a log at the bottom is still at the bottom after collapsing and expanding`, async ({ page }) => {
+    await page.setViewportSize({ width: 901, height: 800 });
+    await page.emulateMedia({ reducedMotion });
+    await teacherChat(page);
+    await talk(page);
+    for (const step of ['collapse', 'expand', 'collapse again', 'expand again']) {
+      await wheel(page, 0);
+      await toggle(page);
+      expect.soft(Math.abs(await fromBottom(page)), step).toBeLessThanOrEqual(1);
+    }
+    // and with no scrolling in between
+    for (const step of ['collapse', 'expand']) {
+      await toggle(page);
+      expect.soft(Math.abs(await fromBottom(page)), `${step}, untouched log`).toBeLessThanOrEqual(1);
+    }
+  });
+
+  test(`901px, motion ${reducedMotion}: a log that is not at the bottom is not moved to it`, async ({ page }) => {
+    await page.setViewportSize({ width: 901, height: 800 });
+    await page.emulateMedia({ reducedMotion });
+    await teacherChat(page);
+    await talk(page);
+    await wheel(page, 300);
+    for (const step of ['collapse', 'expand']) {
+      await toggle(page);
+      expect(await fromBottom(page), step).toBeGreaterThan(100);
+    }
+    await page.getByRole('log').hover();
+    await page.mouse.wheel(0, -5000);
+    await expect.poll(() => page.getByRole('log').evaluate(l => l.scrollTop)).toBe(0);
+    for (const step of ['collapse', 'expand']) {
+      await toggle(page);
+      expect(await page.getByRole('log').evaluate(l => l.scrollTop), `${step}, log at the top`).toBe(0);
+    }
+  });
+}

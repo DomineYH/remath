@@ -47,17 +47,26 @@ export function ChatHeader({ avatar, name, description, showCls, onShowCls, onEn
   );
 }
 
-/** 처음부터, 그리고 로그 내용이 바뀔 때마다(발화 추가·스트리밍 문장·분류 블록 표시 등) 맨 아래로 스크롤한다(#102). */
+/** 처음부터, 그리고 로그 내용이 바뀔 때마다(발화 추가·스트리밍 문장·분류 블록 표시 등) 맨 아래로 스크롤한다(#102).
+ * 로그의 크기가 바뀌어 줄바꿈이 달라질 때는(시나리오 안내 접기, #203) 맨 아래에 있던 로그만 맨 아래에 둔다. */
 export function TurnLog({ children }: { children: ReactNode }) {
   const t = useT(), ref = useRef<HTMLDivElement>(null);
   useEffect(() => {
     const el = ref.current;
     if (!el) return;
-    const bottom = () => { el.scrollTop = el.scrollHeight; };
+    const widthNow = () => el.getBoundingClientRect().width;
+    let atBottom = true, width = widthNow();
+    const bottom = () => { el.scrollTop = el.scrollHeight; atBottom = true; };
+    const measure = () => { atBottom = el.scrollHeight - el.scrollTop - el.clientHeight <= 1; };
     bottom();
     const obs = new MutationObserver(bottom);
     obs.observe(el, { childList: true, subtree: true, characterData: true, attributes: true, attributeFilter: ['hidden'] });
-    return () => obs.disconnect();
+    // 폭이 바뀌면 브라우저가 스크롤을 스스로 맞추며 낸 scroll 이 ResizeObserver 보다 먼저 온다. 그때의 위치는 사용자가 옮긴 것이 아니므로 재지 않는다.
+    const onScroll = () => { if (widthNow() === width) measure(); };
+    el.addEventListener('scroll', onScroll);
+    const size = new ResizeObserver(() => { width = widthNow(); if (atBottom) bottom(); else measure(); });
+    size.observe(el);
+    return () => { obs.disconnect(); size.disconnect(); el.removeEventListener('scroll', onScroll); };
   }, []);
   return <div className="log" ref={ref} role="log" aria-label={t('logAria')}>{children}</div>;
 }
