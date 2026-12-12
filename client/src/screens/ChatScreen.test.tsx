@@ -576,7 +576,7 @@ describe('ChatScreen start over (#212)', () => {
   }
   function Where() {
     const l = useLocation(), how = useNavigationType(), go = useNavigate();
-    return <><output data-testid="where" data-how={how}>{l.pathname + l.search}</output><button data-testid="leave" onClick={() => go('/elsewhere')} /><button data-testid="sc2" onClick={() => go('/practice/sc2')} /></>;
+    return <><output data-testid="where" data-how={how}>{l.pathname + l.search}</output><button data-testid="leave" onClick={() => go('/elsewhere')} /><button data-testid="sc2" onClick={() => go('/practice/sc2')} /><button data-testid="back" onClick={() => go(-1)} /></>;
   }
   const where = () => screen.getByTestId('where');
   async function enter(url = '/practice/sc1?session=s1', o: { strict?: boolean } = {}) {
@@ -596,6 +596,7 @@ describe('ChatScreen start over (#212)', () => {
   const press = () => fireEvent.click(button('Start over'));
   const dialog = () => screen.queryByRole('dialog', { name: 'Start over?' });
   const confirm = () => fireEvent.click(within(dialog()!).getByRole('button', { name: 'Start over' }));
+  const NOTICE = /^A practice session is already in progress\./;
   const WAIT = 'Saving this session and starting a new one…', WAIT_ENDED = 'Starting a new session…';
   /** The new session s2 is on screen, and nothing of the old one is. */
   const showsNew = () => waitFor(() => {
@@ -925,14 +926,13 @@ describe('ChatScreen start over (#212)', () => {
 
   it('a change of scenario in the address afterwards does not bring the old session back', async () => {
     await enter();
-    api.getSession.mockImplementation(async (id: string) => id === 's2' ? fresh() : over());
     press(); confirm();
     await showsNew();
+    api.getCurrentSession.mockResolvedValue(fresh());
     fireEvent.click(screen.getByTestId('sc2'));
-    await waitFor(() => expect(api.getPractice).toHaveBeenCalledTimes(3));
-    await act(async () => {});
-    expect(log().queryByText('old question')).toBeNull();
-    expect(bubbles()).toHaveLength(1);
+    await screen.findByText(NOTICE);
+    expect(screen.queryByText('old question')).toBeNull();
+    expect(where().textContent).toBe('/practice/sc2');
   });
 
   it('leaving during the end: no session is started', async () => {
@@ -956,5 +956,40 @@ describe('ChatScreen start over (#212)', () => {
     await start.resolve(fresh());
     await act(async () => { await new Promise(r => setTimeout(r, 20)); });
     expect(where().textContent).toBe('/elsewhere');
+  });
+
+  /** Enters sc2 while sc1/s1 is in progress and goes to s1 by the notice: the same route, so Back leads to another scenario on the same screen. */
+  async function enterByNotice() {
+    api.getCurrentSession.mockResolvedValue(running());
+    render(<MemoryRouter initialEntries={['/practice/sc2']}><Where /><Routes><Route path="/practice/:id" element={<ChatScreen isAdminTest={false} />} /></Routes></MemoryRouter>);
+    fireEvent.click(await screen.findByRole('button', { name: 'Go to the session in progress' }));
+    await waitFor(() => expect(where().textContent).toBe('/practice/sc1?session=s1'));
+  }
+  const settled = () => act(async () => { await new Promise(r => setTimeout(r, 20)); });
+
+  it('Back to another scenario during the end: no session is started, and that page is a fresh entry', async () => {
+    const end = pending<typeof REPORT>();
+    api.endSession.mockReturnValue(end.p);
+    await enterByNotice();
+    press(); confirm();
+    fireEvent.click(screen.getByTestId('back'));
+    await end.resolve(REPORT); await settled();
+    expect(api.startSession).not.toHaveBeenCalled();
+    expect(where().textContent).toBe('/practice/sc2');
+    expect(screen.queryByText(NOTICE)).not.toBeNull();
+    expect(screen.queryByText('old question')).toBeNull();
+  });
+
+  it('Back to another scenario during the start: the address of that page is left alone', async () => {
+    const start = pending<ReturnType<typeof fresh>>();
+    api.startSession.mockReturnValue(start.p);
+    await enterByNotice();
+    press(); confirm();
+    await waitFor(() => expect(api.startSession).toHaveBeenCalledTimes(1));
+    fireEvent.click(screen.getByTestId('back'));
+    await start.resolve(fresh()); await settled();
+    expect(where().textContent).toBe('/practice/sc2');
+    expect(screen.queryByText(NOTICE)).not.toBeNull();
+    expect(screen.queryByText('old question')).toBeNull();
   });
 });

@@ -65,10 +65,16 @@ const startOrAdopt = (api: Api | AdminApi, scenarioId: string): Promise<{ d: Det
   throw e;
 });
 
+/** 주소의 시나리오가 바뀌면 새 화면이다: 같은 라우트 안의 이동(뒤로 가기)도 이전 화면의 상태와 진행 중인 일을 끝낸다(#212). */
 export function ChatScreen({ isAdminTest }: { isAdminTest: boolean }) {
+  const { id = '' } = useParams();
+  return <ScenarioChat key={id} scenarioId={id} isAdminTest={isAdminTest} />;
+}
+
+function ScenarioChat({ scenarioId, isAdminTest }: { scenarioId: string; isAdminTest: boolean }) {
   const t = useT(), me = useMe(), navigate = useNavigate(), narrow = useNarrow();
   const api: Api | AdminApi = isAdminTest ? adminApi : teacherApi;
-  const { id: scenarioId = '' } = useParams(), [params, setParams] = useSearchParams();
+  const [params, setParams] = useSearchParams(), [sid0] = useState(() => params.get('session'));
   const [detail, setDetail] = useState<Detail>(), [view, setView] = useState<View>(), [state, setState] = useState<AdminState>();
   // busy: 'end' = 종료(버튼 또는 END SESSION)가 리포트를 기다린다, 'restart' = 새로 시작(종료 → 시작, #212), 'turn' = 그 밖의 턴(#167).
   const [live, setLive] = useState<Live | null>(null), [busy, setBusy] = useState<false | 'turn' | 'end' | 'restart'>(false), [draft, setDraft] = useState('');
@@ -76,8 +82,6 @@ export function ChatScreen({ isAdminTest }: { isAdminTest: boolean }) {
   const [err, setErr] = useState<{ text: (t: T) => string; back?: true } | null>(null), [loadErr, setLoadErr] = useState<unknown>(), [showCls, setShowCls] = useState(false);
   const [activeElsewhere, setActiveElsewhere] = useState<string>();   // 진행 중 세션의 시나리오 id
   const [confirm, setConfirm] = useState(false);   // 새로 시작 확인 창
-  // 초기화가 읽는 세션 id. 새로 시작이 바꿔도 초기화를 다시 돌리지 않게 ref 로 든다(#212).
-  const entrySid = useRef(params.get('session'));
   // 새로 시작: overLock = 렌더 전에 온 두 번째 누름을 막는다, overFocus = busy 가 풀리면 포커스를 옮긴다, mounted = 기다리는 동안 화면을 떠났는지.
   const overLock = useRef(false), overFocus = useRef(false), overRef = useRef<HTMLButtonElement>(null), mounted = useRef(false);
   useEffect(() => { mounted.current = true; return () => { mounted.current = false; }; }, []);
@@ -88,7 +92,6 @@ export function ChatScreen({ isAdminTest }: { isAdminTest: boolean }) {
 
   useEffect(() => {
     let alive = true;
-    const sid0 = entrySid.current;
     (async () => {
       const d = sid0 ? await api.getSession(sid0) : (await api.getCurrentSession()) ?? (await startOrAdopt(api, scenarioId)).d;
       if (!isAdminTest && !sid0 && d.session.scenario_id !== scenarioId) { if (alive) setActiveElsewhere(d.session.scenario_id); return; }
@@ -99,7 +102,7 @@ export function ChatScreen({ isAdminTest }: { isAdminTest: boolean }) {
       if (!sid0) setParamsRef.current({ session: d.session.id }, { replace: true });
     })().catch(e => alive && setLoadErr(e));
     return () => { alive = false; };
-  }, [api, isAdminTest, scenarioId]);
+  }, [api, isAdminTest, scenarioId, sid0]);
 
   // 턴이 끝나면(busy 해제) 입력란에 포커스를 돌려준다. 종료·턴 한도로 계속 잠겨 있으면(disabled) 옮기지 않는다(#101).
   useEffect(() => {
@@ -183,15 +186,11 @@ export function ChatScreen({ isAdminTest }: { isAdminTest: boolean }) {
       if (!ended_at && !await endSession()) { await refetch().catch(() => {}); return; }
       if (!mounted.current) return;
       const { d, adopted } = await startOrAdopt(api, scenario_id);
-      if (!isAdminTest && adopted && d.session.scenario_id !== scenarioId) {
-        entrySid.current = null; setDetail(undefined); setDraft(''); setActiveElsewhere(d.session.scenario_id);   // 안내의 버튼이 진행 중 세션을 새로 읽는다
-        return;
-      }
+      if (!isAdminTest && adopted && d.session.scenario_id !== scenarioId) { setActiveElsewhere(d.session.scenario_id); return; }
       const v = await loadView(isAdminTest, d.session.scenario_id, d.session.lang);
       const st = isAdminTest ? (await adminApi.getAdminSession(d.session.id)).state : undefined;
       if (!mounted.current) return;
       setDetail(d); setView(v); setState(st); setLive(null); setDraft('');
-      entrySid.current = d.session.id;
       setParamsRef.current({ session: d.session.id }, { replace: true });
     } catch (e) {
       const gone = e instanceof ApiError && (e.code === 'forbidden' || e.code === 'not_found');
@@ -206,7 +205,7 @@ export function ChatScreen({ isAdminTest }: { isAdminTest: boolean }) {
     <AppShell account={account}>
       <Notice tone="warn">{t('err.session_active')} {t('endFirst')}</Notice>
       <div className="head-tools">
-        <Button variant="primary" onClick={() => { setActiveElsewhere(undefined); navigate(`/practice/${activeElsewhere}`); }}>{t('toActive')}</Button>
+        <Button variant="primary" onClick={() => navigate(`/practice/${activeElsewhere}`)}>{t('toActive')}</Button>
         <Button onClick={() => navigate('/practice')}>{t('otherStudent')}</Button>
       </div>
     </AppShell>
