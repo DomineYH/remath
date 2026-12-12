@@ -41,13 +41,18 @@ const L = { ko: { student: '학생', teacher: '예비교사', trig: (n: number) 
 export function studentMessages(history: Turn[], text: string): Message[] {
   return [...history.filter(t => t.speaker !== 'mentor').map(t => ({ role: t.speaker === 'teacher' ? 'user' as const : 'assistant' as const, content: t.text })), { role: 'user', content: text }];
 }
-export function analysisTurnMessage(lang: Lang, lastStudent: string, text: string): Message[] {
-  return [{ role: 'user', content: `[TURN]\n${L[lang].student}: ${lastStudent}\n${L[lang].teacher}: ${text}` }];
-}
-/** 이번 예비교사 문장까지 멘토를 뺀 최근 6발화, 한 줄에 하나(`학생: …`/`예비교사: …`). 멘토와 그림 입력이 같이 쓴다. */
-function recentLines(lang: Lang, history: Turn[], text: string): string {
+/** 이번 예비교사 문장까지 멘토를 뺀 최근 6발화, 한 발화에 하나(`학생: …`/`예비교사: …`). 분석·멘토·그림 입력이 같이 쓴다. */
+function recentTurns(lang: Lang, history: Turn[], text: string): string[] {
   const recent = [...history.filter(t => t.speaker !== 'mentor'), { speaker: 'teacher' as const, text }].slice(-6);
-  return recent.map(t => `${t.speaker === 'teacher' ? L[lang].teacher : L[lang].student}: ${t.text}`).join('\n');
+  return recent.map(t => `${t.speaker === 'teacher' ? L[lang].teacher : L[lang].student}: ${t.text}`);
+}
+const recentLines = (lang: Lang, history: Turn[], text: string) => recentTurns(lang, history, text).join('\n');
+/** #166 분석 턴 메시지에서 분류할 예비교사 발화 바로 위에 오는 줄. 분석 템플릿 B절이 이 이름을 쓴다. */
+export const TURN_TARGET = '[TARGET]';
+/** #166 `[TURN]`, 맥락 줄들, TURN_TARGET, 분류할 이번 예비교사 발화. */
+export function analysisTurnMessage(lang: Lang, history: Turn[], text: string): Message[] {
+  const recent = recentTurns(lang, history, text);
+  return [{ role: 'user', content: ['[TURN]', ...recent.slice(0, -1), TURN_TARGET, ...recent.slice(-1)].join('\n') }];
 }
 export function mentorMessage(lang: Lang, trigger: Trigger, history: Turn[], text: string): Message[] {
   return [{ role: 'user', content: `${L[lang].trig(trigger)}\n${recentLines(lang, history, text)}` }];
@@ -71,13 +76,12 @@ async function* speak<T extends 'student' | 'mentor'>(type: T, bot: BotCfg, stre
 
 export async function* runTurn(p: { bots: Bots; compiled: Compiled; criteria: Criteria | null; tr: Translation; lang: Lang; state: SessionState; history: Turn[]; text: string; drawing?: DrawingInput | null }): AsyncGenerator<TurnEvent> {
   const { bots, compiled, criteria, tr, lang, history, text } = p;
-  const lastStudent = [...history].reverse().find(t => t.speaker === 'student')?.text ?? '';
   // 1) 분석: 기준이 없거나 종료 명령이면 호출 없음(#158: 종료 턴은 분류를 쓰지 않는다, 요약 호출만). 파싱 실패 시 1회 재요청, 그래도 실패면 Other(PRD 8절). 재요청은 어댑터가 아니라 여기.
   // show_drawing(#118)·help_request(#156)는 분류가 읽힌 응답에서만 읽는다: 그 값 때문에 재요청하지 않고, Other 로 떨어지면 false.
   // help_request 는 분석 프롬프트가 그 키를 요구할 때만 읽는다(#156 R1-01): 다시 게시하기 전 저장본은 닫힌 목록만.
   let cls: Classification | null = null, showDrawing = false, helpRequest = false;
   if (criteria && compiled.analysis && !isEndSession(text)) {
-    const req = { system: compiled.analysis, messages: analysisTurnMessage(lang, lastStudent, text), ...call(bots.analysis), context: { role: 'analysis' as const, lang, purpose: 'turn' as const, teacherText: text, criteria, name: tr.name } };
+    const req = { system: compiled.analysis, messages: analysisTurnMessage(lang, history, text), ...call(bots.analysis), context: { role: 'analysis' as const, lang, purpose: 'turn' as const, teacherText: text, criteria, name: tr.name } };
     for (let i = 0; i < 2 && !cls; i++) {
       const out = (await collect(bots.analysis.provider.complete(req))).text;
       cls = parseClassification(out, criteria);
