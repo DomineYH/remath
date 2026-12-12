@@ -39,6 +39,11 @@ describe('prompts that #211 must not change', () => {
       expect(await Promise.all([c.student, c.analysis, c.mentor].map(sha))).toEqual(COMPILED[`${slug}.${lang}`]);
     });
   }
+  it.each(LANGS)('neither depends on the brief templates (%s)', lang => {
+    const other = { ...TEMPLATES, brief_problem: { ko: 'x', en: 'y' }, brief_solution: { ko: 'x', en: 'y' } };
+    for (const s of Object.values(SEEDS)) expect(compileScenario(s, s.translations[lang], lang, other)).toEqual(compileScenario(s, s.translations[lang], lang, TEMPLATES));
+    expect(drawingPrompt(lang, other)).toBe(drawingPrompt(lang, TEMPLATES));
+  });
   it.each(LANGS)('the in-chat drawing prompt (%s) is the one of c090af4', async lang => {
     expect(await sha(drawingPrompt(lang, TEMPLATES))).toBe(DRAWING[lang]);
   });
