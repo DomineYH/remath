@@ -4,6 +4,7 @@
 // Student and mentor are compared with the same seed compiled without its Taking Over row (B5), so other PRs may change their templates.
 // #166 reworded section B's input sentence and added a fifth boundary (restating what the student already said). The base values stay as
 // they were: the sentence is put back before hashing (EDITS_166), and the block without its fifth bullet must hash to BLOCK_183.
+// The student's solution (student_solution of the compiled edition) follows the fifth boundary under SOLUTION_HEADING, with the same condition.
 import gabriel from '@remath/seed/scenarios/gabriel.json';
 import hajun from '@remath/seed/scenarios/hajun.json';
 import jiwoo from '@remath/seed/scenarios/jiwoo.json';
@@ -67,10 +68,10 @@ const BOUNDARIES: Record<Lang, { has: string[]; not?: string }[]> = {
     { has: ['힌트 줄까?', '수학 내용', 'Other', '힌트 내용'], not: 'Taking Over' },
     { has: ['질문 꼴이어도', '방법이나 추론 단계를 넣어 주거나', '결론을 이미 정해진 것처럼', 'Taking Over입니다', '"분모를 같게 통분해 볼까?"', '"3/4이 반 컵보다 크고 3/6은 딱 반 컵이니까 합치면 당연히 1컵보다 많지 않을까?"',
       '근거나 방법은 주지 않고', '두 양이 같은지, 어느 쪽이 더 큰지', '따져 보게 묻기만 하는 질문은 Taking Over가 아닙니다', 'Eliciting', 'Extending'], not: 'Taking Over' },
-    { has: ['학생이 이 대화에서 이미 한 말을 새 내용을 보태지 않고 되말하거나 요약해서 확인하는 발화는 Taking Over가 아닙니다.',
+    { has: ['학생이 이 대화에서 이미 한 말이나 대화 전에 풀이에 적어 둔 내용을, 새 내용을 보태지 않고 되말하거나 요약해서 확인하는 발화는 Taking Over가 아닙니다.',
       '학생이 그 말을 직전 대사가 아니라 더 앞의 대사에서 했어도, "~라는 거지?"처럼 예/아니오로 답하는 꼴이어도 같습니다.',
       '학생 자신의 추론, 답, 결론을 되말하는 것은 교사가 그것을 말해 주거나 정해 주는 것이 아닙니다.', 'Eliciting으로 분류합니다.',
-      '반면 되말하면서 학생이 말하지 않은 수, 추론, 방법을 보태면 Taking Over입니다.', '"색종이를 반으로 접고 또 반으로 접었더니 네 칸이 됐어요"',
+      '반면 되말하면서 학생이 말하지도 풀이에 적지도 않은 수, 추론, 방법을 보태면 Taking Over입니다.', '"색종이를 반으로 접고 또 반으로 접었더니 네 칸이 됐어요"',
       '"그러니까 반으로 두 번 접어서 네 칸이 됐다는 거지?"는 Taking Over가 아니지만', '"그러니까 한 번 더 접으면 여덟 칸이 된다는 뜻이지?"는 Taking Over입니다.'], not: 'Taking Over' },
   ],
   en: [
@@ -81,10 +82,10 @@ const BOUNDARIES: Record<Lang, { has: string[]; not?: string }[]> = {
     { has: ['"Do you need help?"', 'math content', 'Other', "hint's content"], not: 'Taking Over' },
     { has: ['puts in a method or reasoning steps', 'states the conclusion as already settled', 'is Taking Over even in question form', '"Shall we find a common denominator?"', '"3/4 is more than half a cup and 3/6 is exactly half a cup',
       'only asks the student to judge whether two amounts are equal or which is larger', 'without giving the reasoning or a method, is not Taking Over', 'Eliciting', 'Extending'], not: 'Taking Over' },
-    { has: ['An utterance that restates or summarizes something the student has already said in this conversation, without adding anything new, to check it, is not Taking Over.',
+    { has: ['An utterance that restates or summarizes something the student has already said in this conversation or wrote in their solution before it, without adding anything new, to check it, is not Taking Over.',
       'This holds even when the student said it in an earlier line rather than the previous one, and even in yes/no form ("So you mean …?").',
       "Restating the student's own reasoning, answer or conclusion is not the teacher stating it or settling it.", 'Classify it as Eliciting',
-      'But if the restatement adds a number, an inference or a method the student has not said, it is Taking Over.', '"I folded the paper in half and then in half again, and got four parts"',
+      'But if the restatement adds a number, an inference or a method the student has neither said nor written, it is Taking Over.', '"I folded the paper in half and then in half again, and got four parts"',
       '"So you folded it in half twice and got four parts?" is not Taking Over', '"So one more fold would make eight parts, right?" is Taking Over.'], not: 'Taking Over' },
   ],
 };
@@ -93,6 +94,12 @@ const BOUNDARIES: Record<Lang, { has: string[]; not?: string }[]> = {
 const CAMPAIGN = ['2/3', '4/6', '6/10', '10칸', '100칸', '65칸', '0.65', '8조각', 'Table A', 'Table B', '빨간 네모', '영점'];
 /** A boundary bullet says its leverage is not Taking Over, so "not" checks the phrase is negated, not absent. */
 const NEGATION: Record<Lang, RegExp> = { ko: /Taking Over(가|이)? 아닙니다/, en: /not Taking Over/ };
+
+/** The line above the student's solution, as the work order T166-I3 decided it. */
+const SOLUTION_HEADING: Record<Lang, string> = {
+  ko: '학생의 풀이(학생이 대화 전에 적어 둔 것으로, 예비 교사 화면에도 보입니다. 틀릴 수 있으며 분류 대상이 아닙니다. 발화가 학생의 생각을 되말하는지 볼 때만 참고합니다):',
+  en: "The student's solution (written by the student before the conversation and also shown to the teacher; it may be wrong and is not classified; use it only to see whether an utterance restates the student's own thinking):",
+};
 
 type Seed = typeof gabriel;
 const analysisOf = (s: Seed, lang: Lang) => compileScenario(s, s.translations[lang], lang, TEMPLATES).analysis;
@@ -104,6 +111,12 @@ const split = (a: string, s: Seed) => {
   const next = Math.min(...['\n\n대상 영역(Object)', '\n\nObject (choose', '\n\n====='].map(m => a.indexOf(m, end)).filter(i => i >= 0));
   return { added: a.slice(end, next), rest: a.slice(0, end) + a.slice(next) };
 };
+/** `split().added` cut where the solution block starts; solution is '' when there is no block. */
+const cut = (added: string, lang: Lang) => {
+  const at = added.indexOf(`\n\n${SOLUTION_HEADING[lang]}`);
+  return at < 0 ? { boundaries: added, solution: '' } : { boundaries: added.slice(0, at), solution: added.slice(at) };
+};
+const withSolution = (s: Seed, lang: Lang, student_solution: string): Seed => ({ ...s, translations: { ...s.translations, [lang]: { ...s.translations[lang], student_solution } } });
 const withoutLastLine = (block: string) => block.slice(0, block.lastIndexOf('\n'));
 
 describe('Taking Over boundaries in the compiled analysis prompt (#183, #166)', () => {
@@ -113,28 +126,33 @@ describe('Taking Over boundaries in the compiled analysis prompt (#183, #166)', 
         const a = analysisOf(s, lang)!;
         const { added, rest } = split(a, s);
         expect(await sha(beforeEdits(rest, lang))).toBe(BASE[`${slug}.${lang}`]);
-        expect(await sha(withoutLastLine(added))).toBe(BLOCK_183[lang]);
-        const bullets = added.split('\n').filter(l => l.startsWith('- '));
+        const { boundaries, solution } = cut(added, lang);
+        expect(solution).toBe(`\n\n${SOLUTION_HEADING[lang]}\n${s.translations[lang].student_solution}`);
+        expect(await sha(withoutLastLine(boundaries))).toBe(BLOCK_183[lang]);
+        const bullets = boundaries.split('\n').filter(l => l.startsWith('- '));
         expect(bullets).toHaveLength(5);
         expect(bullets[4].match(/"[^"]*"/g), 'boundary 5 quotes the same four strings in ko and en').toHaveLength(4);
         BOUNDARIES[lang].forEach((b, n) => {
           for (const p of b.has) expect(bullets[n], `boundary ${n + 1}: ${p}`).toContain(p);
           if (b.not) expect(bullets[n], `boundary ${n + 1} negates Taking Over`).toMatch(NEGATION[lang]);
         });
-        for (const q of CAMPAIGN) expect(added, `no campaign test sentence: ${q}`).not.toContain(q);
+        for (const q of CAMPAIGN) expect(boundaries, `no campaign test sentence: ${q}`).not.toContain(q);
       });
     }
     it(`B2 ${lang}: leverage-only criteria (no Object list) still get the boundaries, before the section bar`, async () => {
       const s = { ...gabriel, classification: { ...gabriel.classification, object: [] } };
       const { added, rest } = split(analysisOf(s, lang)!, s);
       expect(await sha(beforeEdits(rest, lang))).toBe(BASE_LEVERAGE_ONLY[lang]);
-      expect(await sha(withoutLastLine(added))).toBe(BLOCK_183[lang]);
-      expect(added.split('\n').filter(l => l.startsWith('- '))).toHaveLength(5);
+      const { boundaries, solution } = cut(added, lang);
+      expect(solution).toBe(`\n\n${SOLUTION_HEADING[lang]}\n${s.translations[lang].student_solution}`);
+      expect(await sha(withoutLastLine(boundaries))).toBe(BLOCK_183[lang]);
+      expect(boundaries.split('\n').filter(l => l.startsWith('- '))).toHaveLength(5);
     });
     it(`B3 ${lang}: leverage without a row named exactly "Taking Over" gets no rule naming it; the prompt is the base prompt`, async () => {
       const s = { ...gabriel, classification: { ...gabriel.classification, leverage: gabriel.classification.leverage.filter(r => r.name !== 'Taking Over') } };
       const a = analysisOf(s, lang)!;
       expect(a).not.toContain('Taking Over');
+      expect(a).not.toContain(s.translations[lang].student_solution);
       expect(await sha(beforeEdits(a, lang))).toBe(BASE_NO_TAKING_OVER[lang]);
     });
     it(`B3b ${lang}: a row whose name only resembles "Taking Over" (other case, trailing space, a Korean name) gets no boundary block`, () => {
@@ -171,6 +189,17 @@ describe('Taking Over boundaries in the compiled analysis prompt (#183, #166)', 
       expect(sectionB).toContain(TURN_TARGET);
       for (const l of [lines[1], lines.at(-1)!]) expect(sectionB).toContain(`"${l.slice(0, -1)}…"`);
       expect(sectionB).not.toMatch(/직전 학생 대사|previous student line/);
+    });
+    it(`B9 ${lang}: the solution is trimmed; a blank one leaves the five boundaries with no heading, blank tail or missing-field text (#166)`, () => {
+      const at = (solution: string) => { const s = withSolution(gabriel, lang, solution), a = analysisOf(s, lang)!; return { a, ...cut(split(a, s).added, lang) }; };
+      const written = at(' \n반으로 잘랐어요\n답: 2 \n');
+      expect(written.solution).toBe(`\n\n${SOLUTION_HEADING[lang]}\n반으로 잘랐어요\n답: 2`);
+      for (const blank of ['', ' \n\t ']) {
+        const { a, boundaries, solution } = at(blank);
+        expect(solution).toBe('');
+        expect(boundaries).toBe(written.boundaries);
+        expect(a).not.toMatch(/미입력|not provided/);
+      }
     });
   }
   it('B7 checkTemplates is ok for every template', () => {

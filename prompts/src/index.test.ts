@@ -43,16 +43,18 @@ describe('compileScenario', () => {
   });
 });
 
-// #110: situation and student_solution are for teachers only; no prompt reads them.
-describe('compileScenario ignores the public texts (#110)', () => {
+// #110: situation is for teachers only; no prompt reads it. student_solution goes only into the analysis prompt (#166, taking-over-boundary.test.ts).
+describe('compileScenario and the public texts (#110, #166)', () => {
   for (const [slug, s] of Object.entries({ gabriel, hajun, jiwoo, noah, seoyeon })) {
     for (const lang of ['ko', 'en'] as const) {
-      it(`${slug} ${lang}: the same prompts with the seed texts, with markers and with both blank`, () => {
-        const tr = s.translations[lang], none = { ...tr, situation: '', student_solution: '' };
-        const marked = { ...tr, situation: 'SITUATION-MARKER', student_solution: 'SOLUTION-MARKER' };
-        const blank = compileScenario(s, none, lang, TEMPLATES);
-        expect(compileScenario(s, tr, lang, TEMPLATES)).toEqual(blank);
-        expect(compileScenario(s, marked, lang, TEMPLATES)).toEqual(blank);
+      it(`${slug} ${lang}: situation changes no prompt; student_solution changes neither the student nor the mentor prompt`, () => {
+        const tr = s.translations[lang], seeded = compileScenario(s, tr, lang, TEMPLATES);
+        for (const edited of [{ ...tr, situation: '' }, { ...tr, situation: 'SITUATION-MARKER' }]) expect(compileScenario(s, edited, lang, TEMPLATES)).toEqual(seeded);
+        for (const student_solution of ['', 'SOLUTION-MARKER']) {
+          const out = compileScenario(s, { ...tr, student_solution }, lang, TEMPLATES);
+          expect([out.student, out.mentor]).toEqual([seeded.student, seeded.mentor]);
+          if (slug === 'hajun') expect(out.analysis).toBeNull();
+        }
       });
     }
   }
