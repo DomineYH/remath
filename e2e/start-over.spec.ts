@@ -45,7 +45,8 @@ async function confirmAndCheck(page: Page) {
   return session();
 }
 
-test('teacher chat: start over saves the conversation in My history and opens a new session, kept over a reload', async ({ page }) => {
+/** Signs in as a teacher whose group has the given students. */
+async function teacherLogin(page: Page, students: string[]) {
   await adminLogin(page);
   await page.goto('/admin/users');
   await page.getByRole('button', { name: '＋ Add user' }).click();
@@ -59,13 +60,17 @@ test('teacher chat: start over saves the conversation in My history and opens a 
   await page.getByRole('button', { name: '＋ New group' }).click();
   const group = page.getByRole('dialog');
   await group.getByLabel('Group name').fill('A반');
-  for (const name of [NICK, '🧑 가브리엘']) await group.getByRole('checkbox', { name }).check();
+  for (const name of [NICK, ...students]) await group.getByRole('checkbox', { name }).check();
   await group.getByRole('button', { name: 'Save' }).click();
   await expect(group).toBeHidden();
   await page.goto('/');
   await page.getByLabel('Nickname').fill(NICK);
   await page.getByLabel('Password', { exact: true }).fill(PW);
   await page.locator('form').getByRole('button', { name: 'Sign in' }).click();
+}
+
+test('teacher chat: start over saves the conversation in My history and opens a new session, kept over a reload', async ({ page }) => {
+  await teacherLogin(page, ['🧑 가브리엘']);
   await page.locator('.pick button').filter({ hasText: '가브리엘' }).click();
 
   const { students, own, over, dialog, session } = chat(page);
@@ -184,4 +189,43 @@ test('400px: a start that fails leaves focus on the visible menu button, and the
   await more.press('Enter');
   await item.click();
   await expect(students).toHaveCount(1);
+});
+
+test('teacher chat: Back and Forward while the session is being saved end on the new session, started once', async ({ page }) => {
+  await teacherLogin(page, ['🧑 가브리엘', '👦 하준']);
+  const pick = (name: string) => page.locator('.pick button').filter({ hasText: name }).click();
+  const { students, own, input, over, dialog, session } = chat(page);
+  await pick('가브리엘');
+  await ask(page);
+  const first = session(), path = new URL(page.url()).pathname;
+  await page.goto('/practice');
+  await pick('하준');
+  await page.getByRole('button', { name: 'Go to the session in progress' }).click();
+  await expect(students).toHaveCount(2);
+  await expect.poll(session).toBe(first);
+  // the end request is slow, and starts are counted
+  await page.evaluate(async path => {
+    const { teacherApi } = await import(path), end = teacherApi.endSession, start = teacherApi.startSession, seen = Object.assign(globalThis, { starts: 0, letEnd: () => {} });
+    teacherApi.endSession = async (id: string) => { await new Promise<void>(r => { seen.letEnd = r; }); return end(id); };
+    teacherApi.startSession = (body: unknown) => { seen.starts++; return start(body); };
+  }, '/src/apis.ts');
+  await over.click();
+  await dialog.getByRole('button', { name: 'Start over' }).click();
+  const wait = page.getByText('Saving this session and starting a new one…');
+  await expect(wait).toBeVisible();
+
+  await page.goBack();
+  await expect(page).not.toHaveURL(new RegExp(path));
+  await expect(wait).toBeVisible();
+  await expect(input).toBeDisabled();
+  await page.goForward();
+  await expect(page).toHaveURL(`${path}?session=${first}`);
+  await expect(input).toBeDisabled();
+  await page.evaluate(() => (globalThis as unknown as { letEnd: () => void }).letEnd());
+  await expect(own).toHaveCount(0);
+  await expect(students).toHaveCount(1);
+  await expect(input).toBeFocused();
+  await expect.poll(session).not.toBe(first);
+  expect(new URL(page.url()).pathname).toBe(path);
+  expect(await page.evaluate(() => (globalThis as unknown as { starts: number }).starts)).toBe(1);
 });

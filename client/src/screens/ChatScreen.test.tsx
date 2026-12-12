@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 // #101: after a turn the message input gets focus back, unless the session is locked (ended / turn limit).
 import { readFileSync } from 'node:fs';
-import { StrictMode } from 'react';
+import { StrictMode, useLayoutEffect, type ReactNode } from 'react';
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { MemoryRouter, Route, Routes, useLocation, useNavigate, useNavigationType } from 'react-router';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -959,9 +959,9 @@ describe('ChatScreen start over (#212)', () => {
   });
 
   /** Enters sc2 while sc1/s1 is in progress and goes to s1 by the notice: the same route, so Back leads to another scenario on the same screen. */
-  async function enterByNotice() {
+  async function enterByNotice(sibling?: ReactNode) {
     api.getCurrentSession.mockResolvedValue(running());
-    render(<MemoryRouter initialEntries={['/practice/sc2']}><Where /><Routes><Route path="/practice/:id" element={<ChatScreen isAdminTest={false} />} /></Routes></MemoryRouter>);
+    render(<MemoryRouter initialEntries={['/practice/sc2']}><Where /><Routes><Route path="/practice/:id" element={<ChatScreen isAdminTest={false} />} /></Routes>{sibling}</MemoryRouter>);
     fireEvent.click(await screen.findByRole('button', { name: 'Go to the session in progress' }));
     await waitFor(() => expect(where().textContent).toBe('/practice/sc1?session=s1'));
   }
@@ -999,6 +999,13 @@ describe('ChatScreen start over (#212)', () => {
     await screen.findByText(NOTICE);
     expect(where().textContent).toBe('/practice/sc2');
   }
+  /** Back to sc2 while a start-over runs: that page waits for it, so the old conversation stays, locked. */
+  async function backWhileStarting() {
+    fireEvent.click(screen.getByTestId('back')); await settled();
+    expect(where().textContent).toBe('/practice/sc2');
+    expect(log().queryByText('old question')).not.toBeNull();
+    expect(input().disabled).toBe(true);
+  }
   const goToActive = () => fireEvent.click(screen.getByRole('button', { name: 'Go to the session in progress' }));
 
   it('Back and return during an ordinary turn: the controls stay locked and the reply appears', async () => {
@@ -1029,38 +1036,24 @@ describe('ChatScreen start over (#212)', () => {
     expect(input().disabled).toBe(true);
   });
 
-  it('Back and return during a start-over, the re-read first: the old session waits locked, then the new one shows', async () => {
+  it('Back and return during a start-over: nothing is read meanwhile, then the new session shows, address included', async () => {
     const end = pending<typeof REPORT>();
     api.endSession.mockReturnValue(end.p);
     await enterByNotice();
+    api.getCurrentSession.mockClear();
     press(); confirm();
-    await goBack(); goToActive(); await settled();
-    expect(log().queryByText('old question')).not.toBeNull();
+    await backWhileStarting();
+    fireEvent.click(screen.getByTestId('forward')); await settled();
     expect(log().queryByText(WAIT)).not.toBeNull();
     expect(input().disabled).toBe(true);
+    expect(api.getCurrentSession).not.toHaveBeenCalled();
+    expect(api.getSession).not.toHaveBeenCalled();
     await end.resolve(REPORT);
     await showsNew(); await settled();
     expect(where().textContent).toBe('/practice/sc1?session=s2');
-    expect(api.startSession.mock.calls).toEqual([[{ scenario_id: 'sc1' }]]);
-  });
-
-  it.each([
-    ['the notice', () => { const read = pending<ReturnType<typeof running>>(); api.getCurrentSession.mockReturnValue(read.p); goToActive(); return read; }],
-    ['Forward', () => { const read = pending<ReturnType<typeof running>>(); api.getSession.mockReturnValue(read.p); fireEvent.click(screen.getByTestId('forward')); return read; }],
-  ])('Back and return by %s during a start-over, the re-read last: the new session stays, address included', async (_, comeBack) => {
-    const end = pending<typeof REPORT>();
-    api.endSession.mockReturnValue(end.p);
-    await enterByNotice();
-    press(); confirm();
-    await goBack();
-    const read = comeBack();
-    await end.resolve(REPORT);
-    await showsNew();
-    await read.resolve(running()); await settled();
-    await showsNew();
-    expect(where().textContent).toBe('/practice/sc1?session=s2');
     expect(log().queryByText('old question')).toBeNull();
-    expect(api.startSession).toHaveBeenCalledTimes(1);
+    expect(document.activeElement).toBe(input());
+    expect(api.startSession.mock.calls).toEqual([[{ scenario_id: 'sc1' }]]);
   });
 
   it.each([
@@ -1073,12 +1066,13 @@ describe('ChatScreen start over (#212)', () => {
     await enterByNotice();
     press(); confirm();
     await waitFor(() => expect(api.startSession).toHaveBeenCalledTimes(1));
-    await goBack();
+    await backWhileStarting();
     api.getPractice.mockClear(); api.getSession.mockClear();
     await settle(start); await settled();
     expect(api.getPractice).not.toHaveBeenCalled();
     expect(api.getSession).not.toHaveBeenCalled();
     expect(where().textContent).toBe('/practice/sc2');
+    expect(screen.queryByText(NOTICE)).not.toBeNull();
   });
 
   it('an end rejected after Back shows nothing, and the conversation can be used again on return', async () => {
@@ -1086,8 +1080,8 @@ describe('ChatScreen start over (#212)', () => {
     api.endSession.mockReturnValue(end.p);
     await enterByNotice();
     press(); confirm();
-    await goBack();
-    await end.reject(rejected(409, 'turn_in_progress')); await settled();
+    await backWhileStarting();
+    await end.reject(rejected(409, 'turn_in_progress')); await screen.findByText(NOTICE);
     expect(screen.queryByRole('alert')).toBeNull();
     goToActive(); await settled();
     expect(alert()).toBeUndefined();
@@ -1126,9 +1120,10 @@ describe('ChatScreen start over (#212)', () => {
     api.getPractice.mockReturnValue(load.p);
     press(); confirm();
     await waitFor(() => expect(api.startSession).toHaveBeenCalledTimes(1));
-    await goBack();
+    await backWhileStarting();
     await load.resolve({ groups: [], scenarios: [scenario] }); await settled();
     expect(where().textContent).toBe('/practice/sc2');
+    expect(screen.queryByText(NOTICE)).not.toBeNull();
   });
 
   it('Back while a failed start-over reads the old session again: the other student’s chat shows nothing of it and keeps its focus', async () => {
@@ -1140,32 +1135,256 @@ describe('ChatScreen start over (#212)', () => {
     api.getPractice.mockResolvedValue({ groups: [], scenarios: [scenario, { ...scenario, id: 'sc2', name: 'Jun' }] });
     press(); confirm();
     await waitFor(() => expect(alert()).toBe(FAILED));
-    fireEvent.click(screen.getByTestId('back'));
+    await backWhileStarting();
+    act(() => button('Other students').focus());
+    await reread.resolve(over());
     await waitFor(() => expect(log().queryByText('hi, I am Jun')).not.toBeNull());
     expect(log().queryByText(WAIT)).toBeNull();
-    act(() => button('Other students').focus());
-    await reread.resolve(over()); await settled();
-    expect(log().queryByText('hi, I am Jun')).not.toBeNull();
     expect(log().queryByText('old question')).toBeNull();
     expect(alert()).toBeUndefined();
     expect(input().disabled).toBe(false);
     expect(document.activeElement).toBe(button('Other students'));
   });
 
-  it('return during a start-over that meets another scenario’s session: a late re-read does not put the old conversation behind the notice', async () => {
-    const end = pending<typeof REPORT>(), read = pending<ReturnType<typeof running>>();
+  it('return during a start-over that meets another scenario’s session: the notice, with no old conversation behind it', async () => {
+    const end = pending<typeof REPORT>();
     api.endSession.mockReturnValue(end.p);
     await enterByNotice();
     press(); confirm();
-    await goBack();
-    api.getSession.mockReturnValueOnce(read.p).mockResolvedValue(session('s9', 0, [turn(1, 'student', 'hi, I am Jun')], { scenario_id: 'sc2' }));
+    await backWhileStarting();
+    api.getSession.mockResolvedValue(session('s9', 0, [turn(1, 'student', 'hi, I am Jun')], { scenario_id: 'sc2' }));
     api.startSession.mockRejectedValue(rejected(409, 'session_active', { session_id: 's9' }));
-    fireEvent.click(screen.getByTestId('forward'));
+    fireEvent.click(screen.getByTestId('forward')); await settled();
     await end.resolve(REPORT);
-    await screen.findByText(NOTICE);
-    await read.resolve(running()); await settled();
+    await screen.findByText(NOTICE); await settled();
     api.getCurrentSession.mockReturnValue(new Promise(() => {}));
     goToActive();
     expect(screen.queryByText('old question')).toBeNull();
+  });
+
+  /** Returns to sc1/s1: by Forward, or by the notice's button if the other page did not wait for the start-over and shows it. */
+  const comeBack = async (by: string) => {
+    if (by === 'notice' && screen.queryByText(NOTICE)) goToActive(); else fireEvent.click(screen.getByTestId('forward'));
+    await settled();
+  };
+
+  it.each(['notice', 'Forward'])('return by %s during a start-over whose start fails: nothing read for the return takes the ended session off the screen', async by => {
+    const end = pending<typeof REPORT>(), load = pending<object>();
+    api.endSession.mockReturnValue(end.p);
+    await enterByNotice();
+    press(); confirm();
+    fireEvent.click(screen.getByTestId('back')); await settled();
+    api.getPractice.mockReturnValue(load.p);
+    await comeBack(by);
+    api.getSession.mockResolvedValue(over());
+    api.startSession.mockRejectedValueOnce(rejected(500, 'internal'));
+    await end.resolve(REPORT);
+    await showsOldEnded();
+    await load.resolve({ groups: [], scenarios: [scenario] }); await settled();
+    await showsOldEnded();
+    expect(alert()).toBe(FAILED);
+    expect(document.activeElement).toBe(button('Start over'));
+    expect(input().disabled).toBe(true);
+    press();
+    expect(dialog()).toBeNull();
+    expect(api.startSession).toHaveBeenCalledTimes(2);
+  });
+
+  it.each([
+    ['fails', () => api.startSession.mockRejectedValueOnce(rejected(500, 'internal')), 's1'],
+    ['succeeds', () => api.startSession.mockResolvedValueOnce(fresh()), 's2'],
+  ])('return during a start-over whose start %s: the return finds no session in progress and still starts none', async (_, firstStart, sid) => {
+    const end = pending<typeof REPORT>(), current = pending<null>();
+    api.endSession.mockReturnValue(end.p);
+    await enterByNotice();
+    press(); confirm();
+    fireEvent.click(screen.getByTestId('back')); await settled();
+    api.getCurrentSession.mockReturnValue(current.p);
+    await comeBack('notice');
+    api.getSession.mockResolvedValue(over());
+    api.startSession.mockRejectedValue(rejected(409, 'session_active', { session_id: sid }));
+    firstStart();
+    await end.resolve(REPORT); await settled();
+    await current.resolve(null); await settled();
+    expect(api.startSession).toHaveBeenCalledTimes(1);
+    expect(where().textContent).toBe(`/practice/sc1?session=${sid}`);
+  });
+
+  it.each([
+    ['returns', 'forward', '/practice/sc1?session=s1'],
+    ['leaves', 'back', '/practice/sc2'],
+  ])('the new session arrives as the user %s, after the page is drawn and before its effects: page and address agree', async (_, way, drawn) => {
+    let load!: (v: object) => void, atCommit = () => {};
+    /** A commit that takes longer than React's time slice, so its effects run in a later task, and the answer that arrives in between. */
+    function SlowCommit() {
+      const { pathname, search } = useLocation();
+      useLayoutEffect(() => {
+        if (pathname + search !== drawn) return;
+        for (const t0 = performance.now(); performance.now() - t0 < 10;);
+        atCommit();
+      }, [pathname, search]);
+      return null;
+    }
+    await enterByNotice(<SlowCommit />);
+    api.getPractice.mockReturnValueOnce(new Promise(r => { load = r; }));
+    press(); confirm();
+    await waitFor(() => expect(api.startSession).toHaveBeenCalledTimes(1));
+    if (way === 'forward') await backWhileStarting();
+    api.getSession.mockResolvedValue(over());
+    api.getCurrentSession.mockResolvedValue(fresh());
+    const env = globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean };
+    env.IS_REACT_ACT_ENVIRONMENT = false;   // act would run the effects with the commit
+    atCommit = () => load({ groups: [], scenarios: [scenario] });
+    try { screen.getByTestId(way).click(); await new Promise(r => setTimeout(r, 100)); } finally { env.IS_REACT_ACT_ENVIRONMENT = true; }
+    if (way === 'back') { expect(where().textContent).toBe('/practice/sc2'); expect(screen.queryByText(NOTICE)).not.toBeNull(); return; }
+    // either session may be the one shown, as long as it is the one in the address
+    if (where().textContent === '/practice/sc1?session=s2') await showsNew(); else { expect(where().textContent).toBe('/practice/sc1?session=s1'); await showsOldEnded(); }
+  });
+
+  it('admin test chat: leaving during the scenario load or the state read of the new session: no further read, and the next page keeps its address', async () => {
+    const load = pending<typeof adminScenario>(), state = pending<object>(), first = { ...running(), state: { mis: [0], counts: {}, goal_reached: false, last_trigger: null } };
+    api.getAdminSession.mockResolvedValue(first);
+    await enter('/admin/scenarios/sc1/test?session=s1');
+    api.getScenario.mockReturnValueOnce(load.p);
+    press(); confirm();
+    await waitFor(() => expect(api.getScenario).toHaveBeenCalledTimes(2));
+    fireEvent.click(screen.getByTestId('leave'));
+    await load.resolve(adminScenario); await settled();
+    expect(api.getAdminSession.mock.calls).toEqual([['s1']]);
+
+    cleanup();
+    await enter('/admin/scenarios/sc1/test?session=s1');
+    api.getAdminSession.mockClear().mockReturnValue(state.p);
+    press(); confirm();
+    await waitFor(() => expect(api.getAdminSession.mock.calls).toEqual([['s2']]));
+    fireEvent.click(screen.getByTestId('leave'));
+    await state.resolve(first); await settled();
+    expect(where().textContent).toBe('/elsewhere');
+  });
+
+  it('Back and return while a failed start-over reads the old session again: the failure is still said', async () => {
+    const reread = pending<ReturnType<typeof over>>();
+    await enterByNotice();
+    api.startSession.mockRejectedValueOnce(new TypeError('network error'));
+    api.getSession.mockReturnValueOnce(reread.p);
+    press(); confirm();
+    await waitFor(() => expect(alert()).toBe(FAILED));
+    await backWhileStarting();
+    fireEvent.click(screen.getByTestId('forward')); await settled();
+    await reread.resolve(over());
+    await showsOldEnded();
+    expect(alert()).toBe(FAILED);
+    expect(document.activeElement).toBe(button('Start over'));
+  });
+
+  it('Back, return and Back during a start-over: only the last page reads, once', async () => {
+    const end = pending<typeof REPORT>();
+    api.endSession.mockReturnValue(end.p);
+    await enterByNotice();
+    api.getCurrentSession.mockClear();
+    press(); confirm();
+    for (const way of ['back', 'forward', 'back']) { fireEvent.click(screen.getByTestId(way)); await settled(); }
+    await end.resolve(REPORT);
+    await screen.findByText(NOTICE); await settled();
+    expect(api.getCurrentSession).toHaveBeenCalledTimes(1);
+    expect(api.getSession).not.toHaveBeenCalled();
+  });
+
+  it('Start over waits for the read of the address on screen', async () => {
+    await enterByNotice(); await settled();
+    expect(button('Start over').disabled).toBe(false);
+    api.getCurrentSession.mockReturnValue(new Promise(() => {}));
+    fireEvent.click(screen.getByTestId('back')); await settled();
+    expect(button('Start over').disabled).toBe(true);
+  });
+
+  it('the read for a page left behind answers during a start-over: it starts nothing', async () => {
+    const current = pending<null>(), start = pending<ReturnType<typeof fresh>>();
+    await enterByNotice();
+    api.getCurrentSession.mockReturnValue(current.p);
+    api.startSession.mockReturnValue(start.p);
+    fireEvent.click(screen.getByTestId('back')); await settled();
+    fireEvent.click(screen.getByTestId('forward')); await settled();
+    press(); confirm(); await settled();
+    await current.resolve(null); await settled();
+    expect(api.startSession.mock.calls).toEqual([[{ scenario_id: 'sc1' }]]);
+    await start.resolve(fresh());
+    await showsNew();
+  });
+
+  // The invariant behind the single cases: one pretend server, every request held, settled in either order, with the user moving at every step.
+  const PATHS = { stays: [], 'goes Back': ['back'], 'goes Back and Forward': ['back', 'forward'], 'goes Back, Forward and Back': ['back', 'forward', 'back'] };
+  const OUTCOMES = ['the start succeeds', 'the start fails', 'another tab started the same scenario', 'another tab started another scenario', 'the end is refused'] as const;
+  it.each(OUTCOMES.flatMap(o => (Object.keys(PATHS) as (keyof typeof PATHS)[]).map(path => [o, path] as const)))('whatever settles first: %s, the user %s', async (outcome, path) => {
+    const scenarios = [scenario, { ...scenario, id: 'sc2', name: 'Jun' }];
+    for (const order of ['oldest', 'newest']) for (const answered of ['on arrival', 'on reply']) for (let moveAt = 0; moveAt < (PATHS[path].length ? 7 : 1); moveAt++) {
+      const at = `${order} first, answered ${answered}, moves from step ${moveAt}`;
+      const db: Record<string, ReturnType<typeof session>> = { s1: running() };
+      const active = () => Object.values(db).find(d => !d.session.ended_at) ?? null;
+      const jun = () => session('s9', 0, [turn(1, 'student', 'hi, I am Jun')], { scenario_id: 'sc2' });
+      const queue: (() => void)[] = [], sent: { name: string; arg: unknown; from: string }[] = [];
+      const serve = (name: string, answer: (arg: never) => unknown, write = false) => (arg: unknown) => {
+        sent.push({ name, arg, from: screen.queryByTestId('where')?.textContent ?? '' });
+        const run = () => { try { const v = answer(arg as never); return () => v; } catch (e) { return () => { throw e; }; } };
+        const early = !write && answered === 'on arrival' ? run() : undefined;
+        return new Promise((resolve, reject) => queue.push(() => { try { resolve((early ?? run())()); } catch (e) { reject(e); } }));
+      };
+      let firstStart = true;
+      api.getCurrentSession.mockImplementation(serve('current', active));
+      api.getSession.mockImplementation(serve('get', (id: string) => db[id]));
+      api.getPractice.mockImplementation(serve('practice', () => ({ groups: [], scenarios })));
+      api.endSession.mockImplementation(serve('end', (id: string) => {
+        if (outcome === 'the end is refused') throw rejected(409, 'turn_in_progress');
+        db[id] = over(); return REPORT;
+      }, true));
+      api.startSession.mockImplementation(serve('start', ({ scenario_id }: { scenario_id: string }) => {
+        if (firstStart && scenario_id === 'sc1') {
+          firstStart = false;
+          if (outcome === 'the start fails') throw rejected(500, 'internal');
+          if (outcome === 'another tab started the same scenario') db.s2 = fresh();
+          if (outcome === 'another tab started another scenario') db.s9 = jun();
+        }
+        const a = active();
+        if (a) throw rejected(409, 'session_active', { session_id: a.session.id });
+        const d = scenario_id === 'sc1' ? fresh() : jun();
+        return db[d.session.id] = d;
+      }, true));
+      const settleOne = () => act(async () => { (order === 'oldest' ? queue.shift() : queue.pop())?.(); await new Promise(r => setTimeout(r, 0)); });
+      const settleAll = async () => { while (queue.length) await settleOne(); };
+
+      render(<MemoryRouter initialEntries={['/practice/sc2']}><Where /><Routes><Route path="/practice/:id" element={<ChatScreen isAdminTest={false} />} /></Routes></MemoryRouter>);
+      await settleAll(); goToActive(); await settleAll();
+      press(); confirm();
+      sent.length = 0;   // the end request went out with the press; from here on every request is checked
+      const moves = [...PATHS[path]];
+      for (let step = 0; queue.length || moves.length; step++) {
+        if (moves.length && (step >= moveAt || !queue.length)) { fireEvent.click(screen.getByTestId(moves.shift()!)); await act(async () => {}); }
+        await settleOne();
+      }
+
+      const address = new URL(where().textContent!, 'http://x'), shownId = address.searchParams.get('session');
+      const starts = (id: string) => sent.filter(x => x.name === 'start' && (x.arg as { scenario_id: string }).scenario_id === id).length;
+      expect(starts('sc1'), `${at}: starts of the pressed scenario`).toBeLessThanOrEqual(1);
+      expect(starts('sc2'), `${at}: starts of the other scenario, one a visit`).toBeLessThanOrEqual(PATHS[path].filter(m => m === 'back').length);
+      for (const x of sent) if (x.from.startsWith('/practice/sc2')) {
+        expect(['get:s1', 'get:s2', 'start:sc1'], `${at}: a request for the student just left`).not.toContain(`${x.name}:${x.name === 'start' ? (x.arg as { scenario_id: string }).scenario_id : x.arg}`);
+      }
+      const a = active();
+      if (screen.queryByText(NOTICE)) {
+        expect(a && a.session.scenario_id !== address.pathname.split('/').at(-1), `${at}: the notice is true`).toBe(true);
+      } else {
+        const d = db[shownId!];
+        expect(d, `${at}: the address names a session`).toBeTruthy();
+        expect(`/practice/${d.session.scenario_id}`, `${at}: its scenario is the one in the address`).toBe(address.pathname);
+        expect([...screen.getByRole('log').querySelectorAll('.msg .bub')].map(b => b.textContent), `${at}: its conversation`).toEqual(d.turns.map(x => x.text));
+        expect(!!log().queryByText('Session analysis · question types'), `${at}: its report`).toBe(!!d.report);
+        expect(input().disabled, `${at}: locked only when ended`).toBe(!!d.session.ended_at);
+        expect(button('Start over').disabled, `${at}: Start over`).toBe(!d.session.ended_at && d.session.turn_count === 0);
+        expect(screen.getByRole('log').querySelector('.sys.wait'), `${at}: nothing is waiting`).toBeNull();
+        if (alert()) expect(shownId, `${at}: an error only on the session pressed`).toBe('s1');
+        if (path === 'stays' && shownId === 's1') expect(alert(), `${at}: the failure is said`).toBeTruthy();
+      }
+      cleanup();
+    }
   });
 });
