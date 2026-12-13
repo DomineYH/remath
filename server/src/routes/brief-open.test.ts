@@ -14,13 +14,14 @@ const config = loadConfig({ SUPABASE_URL: 'https://example.supabase.co', SUPABAS
 const NOAH = ScenarioInput.parse(JSON.parse(read('db/seed/scenarios/noah.json')));
 const AT = '2026-12-12T00:00:00.000Z', SC = crypto.randomUUID(), SE = crypto.randomUUID(), GR = crypto.randomUUID();
 const en = NOAH.translations.en, spec = SEED_DRAWINGS.noah;
+const materials = [{ kind: 'image', section: 'problem', url: 'https://example.org/a.png', text: 'Two bars' }];
 
 const scenario = { id: SC, slug: 'noah', status: 'published', lang: 'en', student_prefix: NOAH.student_prefix, mentor_prefix: NOAH.mentor_prefix, grade: NOAH.grade, internal: NOAH.internal,
   classification: NOAH.classification, compiled_prompt: null, created_at: AT, updated_at: AT, group_scenarios: [], sessions: [{ count: 0 }], test_sessions: [{ count: 0 }],
   scenario_translations: [{ lang: 'ko', ...NOAH.translations.ko }, { lang: 'en', ...en, problem_drawing: { spec, source: { problem: en.problem } }, solution_drawing: { removed: true } }] };
 /** A teacher_scenarios row: the view's columns, a picture as its spec and a removed one as null. */
 const publicRow = { id: SC, slug: 'noah', status: 'published', created_at: AT, updated_at: AT, lang: 'en', student_prefix: NOAH.student_prefix, mentor_prefix: NOAH.mentor_prefix, grade: NOAH.grade, name: en.name, description: en.description, problem: en.problem,
-  chars: en.chars, greet: en.greet, classification: NOAH.classification, elicit: en.elicit, situation: en.situation, student_solution: en.student_solution, problem_drawing: spec, solution_drawing: null };
+  chars: en.chars, greet: en.greet, classification: NOAH.classification, elicit: en.elicit, situation: en.situation, student_solution: en.student_solution, problem_drawing: spec, solution_drawing: null, brief_materials: materials };
 const session = { id: SE, user_id: crypto.randomUUID(), scenario_id: SC, lang: 'en', started_at: AT, ended_at: null, goal_reached: false, report: null, user: { nickname: 'kim' }, scenario: { scenario_translations: [{ lang: 'en', name: en.name }] },
   turns: [{ seq: 1, speaker: 'student', text: en.greet, leverage: null, object: null, trigger: null, drawing: null, created_at: AT }], progress: { mis: [0, 0, 0, 0] }, counts: {} };
 
@@ -54,7 +55,7 @@ it('every route a chat opens with reads the stored picture and reaches neither a
     return r.json();
   };
   const practice = PracticeHome.parse(await open('teacher', 'GET', '/api/practice'));
-  expect(practice.scenarios[0]).toMatchObject({ problem_drawing: spec, solution_drawing: null });
+  expect(practice.scenarios[0]).toMatchObject({ problem_drawing: spec, solution_drawing: null, brief_materials: materials });
   for (let i = 0; i < 2; i++) {   // the first session and a later one
     await open('teacher', 'POST', '/api/sessions');
     await open('teacher', 'GET', '/api/sessions/current');

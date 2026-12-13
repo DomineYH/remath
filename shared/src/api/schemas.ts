@@ -5,6 +5,7 @@ import { z } from 'zod';
 import { BRIEF_KINDS, BRIEF_NOTE_MAX, briefInput, briefSpec, DRAWING_DESCRIPTION_MAX } from '../brief.ts';
 import { DrawingSpec } from '../drawing/spec.ts';
 import { TRIGGER } from '../leverage.ts';
+import { BriefMaterials } from '../materials.ts';
 
 export { DRAWING_DESCRIPTION_MAX };
 
@@ -57,6 +58,7 @@ export const Translation = z.object({
   misconceptions: z.array(z.object({ kw: z.string(), h: z.string(), c: z.string() })).default([]),
   situation: z.string().default(''), student_solution: z.string().default(''),   // 수업 상황·학생 풀이: 예비교사에게 보이는 문구(#110). situation 은 어느 프롬프트에도 넣지 않고, student_solution 은 분석 프롬프트(#166)와 풀이 그림의 생성 요청(#211)에만 넣는다
   problem_drawing: drawingSlot({ problem: z.string() }), solution_drawing: drawingSlot({ problem: z.string(), student_solution: z.string() }),   // 키가 없는 입력(이전 클라이언트)은 null
+  brief_materials: BriefMaterials.default([]),   // 안내 자료(#213, ADR-0008): 예비교사에게 보이는 그림·영상 링크. 어느 프롬프트에도 넣지 않는다. 키가 없는 입력은 빈 목록
 });
 /** 위자드 저장 본문(초안 저장·게시 전 상태). 두 언어판을 항상 함께 보낸다(SCN-2). */
 const ScenarioBase = z.object({
@@ -113,6 +115,7 @@ export const ScenarioPublic = z.object({
   name: z.string(), description: z.string(), problem: z.string(), chars: z.string(), greet: z.string(), elicit: z.array(z.string()),
   created_at: Iso, updated_at: Iso, situation: z.string(), student_solution: z.string(),
   problem_drawing: DrawingSpec.nullable(), solution_drawing: DrawingSpec.nullable(),   // 안내 그림의 spec 만(#211). 뺀 자리와 빈 자리는 둘 다 null
+  brief_materials: BriefMaterials,   // 활성 언어판의 안내 자료 목록 그대로(#213)
 });
 type ScenarioCols = z.infer<typeof ScenarioBase> & { id: string; slug: string; created_at: string; updated_at: string };
 /** scenarios_public 뷰의 한 행: 시나리오 열 + 한 언어판의 공개 문구(기본은 활성 언어판). 내부 설정·나머지 대사는 빠진다. status 는 뷰가 게시본만 담아 상수. */
@@ -120,7 +123,7 @@ export function scenarioPublic(s: ScenarioCols, lang: z.infer<typeof Lang> = s.l
   const t = s.translations[lang];
   return { id: s.id, slug: s.slug, status: 'published', lang, student_prefix: s.student_prefix, mentor_prefix: s.mentor_prefix, grade: s.grade, classification: s.classification,
     name: t.name, description: t.description, problem: t.problem, chars: t.chars, greet: t.greet, elicit: t.elicit, created_at: s.created_at, updated_at: s.updated_at,
-    situation: t.situation, student_solution: t.student_solution, problem_drawing: briefSpec(t.problem_drawing), solution_drawing: briefSpec(t.solution_drawing) };
+    situation: t.situation, student_solution: t.student_solution, problem_drawing: briefSpec(t.problem_drawing), solution_drawing: briefSpec(t.solution_drawing), brief_materials: t.brief_materials };
 }
 export const PracticeHome = z.object({
   groups: z.array(z.object({ id: Uuid, name: z.string() })),              // 0개면 "그룹 없음" 안내

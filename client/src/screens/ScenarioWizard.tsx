@@ -6,7 +6,9 @@ import { checkTemplates, compileScenario, TEMPLATES } from '@remath/prompts';
 import seoyeon from '@remath/seed/scenarios/seoyeon.json';
 import * as S from '@remath/shared';
 import type { z } from 'zod';
+import { ApiError } from '../api/index.ts';
 import { adminApi } from '../apis.ts';
+import { materialErrors, materialReason, type MaterialError } from '../briefMaterialErrors.ts';
 import { withDefaultElicit } from '../elicit.ts';
 import { AccountMenu } from '../components/AccountMenu.tsx';
 import { AdminSubnav } from '../components/AdminSubnav.tsx';
@@ -34,12 +36,14 @@ const emptyDraft = (): Draft => {
   const tr = S.Translation.parse({ misconceptions: [{ kw: '', h: '', c: '' }] });
   return { lang: 'ko', student_prefix: firstEmoji('student'), mentor_prefix: firstEmoji('mentor'), grade: '', internal: S.Internal.parse({ misconceptions: [{ text: '' }] }), classification: { leverage: [], object: [] }, translations: { ko: tr, en: structuredClone(tr) } };
 };
-/** 아직 아무것도 쓰지 않은 언어판인가: 언어 전환 때 현재 판을 옮겨 오는 기준(목업 동작). 안내 그림이나 뺀 표시가 있으면 쓴 판이다(#211). */
-const blank = (t: Tr) => ![t.name, t.description, t.problem, t.chars, t.greet, t.aha, t.t1, t.t2, t.t3, t.situation, t.student_solution, t.problem_drawing, t.solution_drawing, ...t.confused, ...t.misconceptions.flatMap(m => [m.kw, m.h, m.c])].some(Boolean);
-/** 저장·판정 전 정리: 빈 혼란 대사 줄, 설명 없는 오개념(세 배열의 같은 자리), 이름 없는 분류 행을 버린다. */
+/** 아직 아무것도 쓰지 않은 언어판인가: 언어 전환 때 현재 판을 옮겨 오는 기준(목업 동작). 안내 그림이나 뺀 표시(#211), 안내 자료(#213)가 있으면 쓴 판이다. */
+const blank = (t: Tr) => ![t.name, t.description, t.problem, t.chars, t.greet, t.aha, t.t1, t.t2, t.t3, t.situation, t.student_solution, t.problem_drawing, t.solution_drawing, t.brief_materials.length, ...t.confused, ...t.misconceptions.flatMap(m => [m.kw, m.h, m.c])].some(Boolean);
+/** 주소도 설명 글도 쓰지 않은 안내 자료 줄: 저장하지 않는다. */
+const blankRow = (m: S.BriefMaterial) => !m.url.trim() && !m.text.trim();
+/** 저장·판정 전 정리: 빈 혼란 대사 줄, 빈 안내 자료 줄, 설명 없는 오개념(세 배열의 같은 자리), 이름 없는 분류 행을 버린다. */
 function cleanDraft(d: Draft): Draft {
   const keep = d.internal.misconceptions.map(m => !!m.text.trim());
-  const tr = (t: Tr): Tr => ({ ...t, confused: t.confused.map(x => x.trim()).filter(Boolean), misconceptions: t.misconceptions.filter((_, i) => keep[i]) });
+  const tr = (t: Tr): Tr => ({ ...t, confused: t.confused.map(x => x.trim()).filter(Boolean), misconceptions: t.misconceptions.filter((_, i) => keep[i]), brief_materials: t.brief_materials.filter(m => !blankRow(m)).map(m => ({ ...m, url: m.url.trim() })) });
   const rows = (r: Draft['classification']['leverage']) => r.filter(x => x.name.trim()).map(x => ({ ...x, name: x.name.trim() }));
   return { ...d, internal: { ...d.internal, misconceptions: d.internal.misconceptions.filter((_, i) => keep[i]) }, classification: { leverage: rows(d.classification.leverage), object: rows(d.classification.object) }, translations: { ko: tr(d.translations.ko), en: tr(d.translations.en) } };
 }
@@ -58,6 +62,7 @@ function Wizard({ id }: { id: string | undefined }) {
   // 안내 그림(#211): 자리별 생성 요청, 그리고 게시를 멈춘 저장이 새로 만든 자리(관리자가 아직 보지 못한 그림).
   const [runs, setRuns] = useState<BriefEdit['runs']>({}), [stop, setStop] = useState<Saved['brief_drawings']>(), stopRef = useRef<HTMLDivElement>(null);
   useEffect(() => { if (stop) stopRef.current?.focus(); }, [stop]);
+  const [badMaterials, setBadMaterials] = useState<MaterialError[]>([]);   // 마지막 저장이 거절한 안내 자료(#213), 번호는 화면의 줄
   // 이 편집 화면이 아직 떠 있는가. StrictMode 는 effect 를 두 번 걸므로 걸 때마다 true 로 되돌린다.
   const onScreen = useRef(false);
   useEffect(() => { onScreen.current = true; return () => { onScreen.current = false; }; }, []);
@@ -79,22 +84,31 @@ function Wizard({ id }: { id: string | undefined }) {
   };
   const setSlots = (lang: Lang, p: Partial<Pick<Tr, 'problem_drawing' | 'solution_drawing'>>) => setD(d => d && { ...d, translations: { ...d.translations, [lang]: { ...d.translations[lang], ...p } } });
   const brief: BriefEdit = { runs, setRun: (at, r) => setRuns(x => ({ ...x, [at]: r })), setSlot: (lang, kind, slot) => setSlots(lang, { [`${kind}_drawing`]: slot }) };
+  const materials = { errors: badMaterials.filter(x => x.lang === d.lang), onErrors: (xs: MaterialError[]) => setBadMaterials(all => [...all.filter(x => x.lang !== d.lang), ...xs]) };
   /** 그림을 만드는 중: 저장·게시와 "예시로 채우기"를 막는다. 늦게 온 그림이 바뀐 글의 자리에 들어가지 않게 한다. */
   const drawing = Object.values(runs).includes('running');
-  /** 언어별 필드만 바뀐다(내부 설정·분류는 그대로). 비어 있는 판으로 가면 지금 판의 폼 필드를 옮겨 오고 안내한다(elicit 은 폼에 없는 언어 대사라 비운다: 저장 때 그 언어 기본값. 안내 그림은 언어판마다 따로라 옮기지 않고, 그림을 만드는 중인 판은 비어 있어도 덮어쓰지 않는다). */
+  /** 언어별 필드만 바뀐다(내부 설정·분류는 그대로). 비어 있는 판으로 가면 지금 판의 폼 필드를 옮겨 오고 안내한다(elicit 은 폼에 없는 언어 대사라 비운다: 저장 때 그 언어 기본값. 안내 그림과 안내 자료는 언어판마다 따로라 옮기지 않고, 그림을 만드는 중인 판은 비어 있어도 덮어쓰지 않는다). */
   const switchLang = (l: Lang) => {
     if (l === d.lang) return;
     const fresh = blank(d.translations[l]) && !S.BRIEF_KINDS.some(kind => runs[`${l} ${kind}`] === 'running');
-    setD({ ...d, lang: l, translations: fresh ? { ...d.translations, [l]: { ...structuredClone(tr), elicit: [], problem_drawing: null, solution_drawing: null } } : d.translations });
+    setD({ ...d, lang: l, translations: fresh ? { ...d.translations, [l]: { ...structuredClone(tr), elicit: [], problem_drawing: null, solution_drawing: null, brief_materials: [] } } : d.translations });
     setCopied(fresh);
   };
   const fillExample = () => { setD({ ...S.ScenarioInput.parse(seoyeon), lang: d.lang }); setCopied(false); setConfirmed([]); setStop(undefined); };
   const canPublish = review.publishable && confirmed.length === MANUAL.length;
 
+  /** 거절된 안내 자료를 2단계에 표시하고 첫 번째 것을 오류 줄에 적는다. 보낸 목록에는 빈 줄이 없으므로 번호를 화면의 줄로 되돌린다. */
+  const refuseMaterials = (sent: MaterialError[]) => {
+    const bad = sent.map(x => x.index === null ? x : { ...x, index: d.translations[x.lang].brief_materials.flatMap((m, i) => blankRow(m) ? [] : [i])[x.index] });
+    const [{ lang, index, reason }] = bad, why = materialReason(t, reason);
+    setBadMaterials(bad); setStep(1);
+    setErr(index === null ? t('materialErrList', `${LANG_NAME[lang]}|${why}`) : t('materialErrAt', `${LANG_NAME[lang]}|${index + 1}|${why}`));
+  };
   /** 지금 판 elicit 이 비었으면 기본값을 채워 보낸다(#31). 새 시나리오는 한 번만 만들고, 그 뒤로는 같은 id 에 PUT(게시 실패 뒤 다시 눌러도 중복 생성 없음). */
   const save = async () => {
     if (!clean.translations[clean.lang].name.trim()) { setStep(0); setErr(t('nameRequired')); return null; }
-    const body = withDefaultElicit(clean);
+    const body = withDefaultElicit(clean), bad = materialErrors(S.ScenarioInput.safeParse(body).error?.issues);
+    if (bad.length) { refuseMaterials(bad); return null; }
     const s = savedId ? await adminApi.updateScenario(savedId, body) : await adminApi.createScenario(body);
     setSavedId(s.id); setPublished(false);
     return s;
@@ -102,8 +116,11 @@ function Wizard({ id }: { id: string | undefined }) {
   /** 저장·게시의 끝. 그림을 만드느라 2분쯤 걸려 그사이 떠날 수 있다: 떠났으면 지금 화면은 그대로 두고 결과를 토스트 하나로만 알린다. */
   const settle = (gone: string, here: () => void) => { if (onScreen.current) here(); else toast(gone); };
   const run = (fn: () => Promise<unknown>) => async () => {
-    setErr(undefined); setStop(undefined); setBusy(true);
-    try { await fn(); } catch (x) { settle(errorText(t, x), () => setErr(x)); } finally { setBusy(false); }
+    setErr(undefined); setStop(undefined); setBadMaterials([]); setBusy(true);
+    try { await fn(); } catch (x) {
+      const bad = x instanceof ApiError && x.code === 'validation_failed' ? materialErrors(x.body.error.details) : [];
+      settle(errorText(t, x), () => { if (bad.length) refuseMaterials(bad); else setErr(x); });
+    } finally { setBusy(false); }
   };
   const count = (s: Saved, outcome: Saved['brief_drawings'][number]['outcome']) => s.brief_drawings.filter(b => b.outcome === outcome).length;
   const savedText = (s: Saved) => { const made = count(s, 'generated'); return t('draftSaved') + (made ? t('briefMade', String(made)) : ''); };
@@ -158,7 +175,7 @@ function Wizard({ id }: { id: string | undefined }) {
                 return spec && <figure key={name}><figcaption>{name}</figcaption><StudentDrawing spec={spec} label={name} /></figure>;
               })}</div>
             </Notice></div>}
-            {[() => <StepProfile e={e} />, () => <StepProblem e={e} brief={brief} slug={slug} />, () => <StepReasoning e={e} />, () => <StepMentorTriggers e={e} />, () => <StepClassification e={e} />,
+            {[() => <StepProfile e={e} />, () => <StepProblem e={e} brief={brief} materials={materials} slug={slug} />, () => <StepReasoning e={e} />, () => <StepMentorTriggers e={e} />, () => <StepClassification e={e} />,
               () => <StepReview review={review} confirmed={confirmed} onConfirm={setConfirmed} />,
               () => <StepPreview compiled={compileScenario(clean, clean.translations[clean.lang], clean.lang, TEMPLATES)} auto={review.publishable} manual={confirmed.length === MANUAL.length} />][step]()}
             <ErrorLine message={errMsg} />

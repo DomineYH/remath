@@ -26,7 +26,7 @@ const DATA: Record<string, Row[]> = {
     { id: u(20), slug: 'draft', status: 'draft', lang: 'ko', student_prefix: '🙂', mentor_prefix: '', grade: '3', internal: '{"a":[1,"둘",{"b":null}],"t":"x\\ty\\\\z"}', classification: '{"leverage":[],"object":[]}', compiled_prompt: null, created_at: T1, updated_at: T3 },
     { id: u(21), slug: 'pub', status: 'published', lang: 'en', student_prefix: '', mentor_prefix: '', grade: '', internal: '{}', classification: '{"leverage":["a"],"object":["b"]}', compiled_prompt: '{"student":"s\\n","analysis":null,"mentor":"m"}', created_at: T2, updated_at: T2 },
   ],
-  scenario_translations: [{ id: u(30), scenario_id: u(21), lang: 'en', name: TRICKY, description: '', problem: 'p', chars: '', greet: 'hi', aha: '', t1: '', t2: '', t3: '', confused: '["?"]', elicit: '[]', misconceptions: '[{"id":1,"text":"x"}]', created_at: T1, updated_at: T1, situation: TRICKY, student_solution: '풀이\n답: 6/10' }],
+  scenario_translations: [{ id: u(30), scenario_id: u(21), lang: 'en', name: TRICKY, description: '', problem: 'p', chars: '', greet: 'hi', aha: '', t1: '', t2: '', t3: '', confused: '["?"]', elicit: '[]', misconceptions: '[{"id":1,"text":"x"}]', created_at: T1, updated_at: T1, situation: TRICKY, student_solution: '풀이\n답: 6/10', brief_materials: '[]' }],
   group_scenarios: [{ group_id: u(10), scenario_id: u(21), created_at: T3 }],
   sessions: [
     { id: u(40), user_id: u(2), scenario_id: u(21), lang: 'en', started_at: T1, ended_at: T3, goal_reached: 1, counts: '{"a":2}', progress: '{"mis":[0,2]}', report: '{"summary":"한글\\n"}', turn_started_at: null, created_at: T1, updated_at: T3, turn_claim: null },
@@ -106,6 +106,9 @@ describe('backup file checks (before any project is created)', () => {
   it('accepts a backup made before 0009 (no scenario_translations.situation / student_solution, #110)', () => {
     expect(backupCounts(sqliteFile(DATA, { table: 'scenario_translations', cols: PUBLIC_TEXTS })).scenario_translations).toBe(1);
   });
+  it('accepts a backup made before 0012 (no scenario_translations.brief_materials, #213)', () => {
+    expect(backupCounts(sqliteFile(DATA, { table: 'scenario_translations', cols: ['brief_materials'] })).scenario_translations).toBe(1);
+  });
 });
 
 describe('restore into a migrated database (PGlite, 0001~)', () => {
@@ -176,6 +179,18 @@ describe('restore into a migrated database (PGlite, 0001~)', () => {
     await apply(restoreSteps(file));
     expect((await pg.query(`select problem_drawing is null and solution_drawing is null as empty, name from scenario_translations`)).rows)
       .toEqual([{ empty: true, name: TRICKY }, { empty: true, name: TRICKY }]);
+  });
+
+  const MATERIALS = [{ kind: 'image', section: 'problem', url: 'https://example.org/a.png?x=1&y=2', text: TRICKY }, { kind: 'video', section: 'situation', url: 'https://youtu.be/dQw4w9WgXcQ', text: '' }];
+  const attached: Record<string, Row[]> = { ...DATA, scenario_translations: [{ ...base, brief_materials: JSON.stringify(MATERIALS) }, { ...base, id: u(31), lang: 'ko' }] };
+  const restoredLists = async () => Object.fromEntries((await all('scenario_translations')).map(r => [r.lang, r.brief_materials]));
+  it('a backup with brief materials restores the same list per edition (#213)', async () => {
+    await apply(restoreSteps(sqliteFile(attached)));
+    expect(await restoredLists()).toEqual({ en: MATERIALS, ko: [] });
+  });
+  it('a backup made before 0012 (without the column) restores every edition with an empty list (#213)', async () => {
+    await apply(restoreSteps(sqliteFile(attached, { table: 'scenario_translations', cols: ['brief_materials'] })));
+    expect(await restoredLists()).toEqual({ en: [], ko: [] });
   });
 
   it('there are no sequences or identity columns to move forward', async () => {

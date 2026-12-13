@@ -227,6 +227,14 @@ pre.prompt{font-family:var(--mono);font-size:12px;line-height:1.6;background:var
 .brief-text{margin:0 0 10px;font-size:14px;line-height:1.55;color:var(--fg-2);white-space:pre-line;overflow-wrap:anywhere}
 .brief section>.brief-text:last-child{margin-bottom:0}
 .brief .drawing{max-width:360px;margin:0 0 10px}
+/* brief materials (#213): one item, in the panel and in the wizard preview; never wider than its box */
+.brief-material{margin:0 0 10px}
+.brief-material img{display:block;max-width:100%;height:auto}
+.brief-material iframe{display:block;width:100%;aspect-ratio:16/9;border:0}
+.brief-material a{overflow-wrap:anywhere}
+.problem .brief-material{margin:10px 0 0}
+.problem .brief-material p{font-family:inherit;font-size:14px;line-height:1.55;color:var(--fg-2)}
+.problem .brief-material .hint{font-size:12px;color:var(--fg-3)}
 /* beside the chat the panel collapses sideways to a 44px handle (#203). The sections keep the open width, so nothing re-wraps while the panel moves;
    the thin scrollbar fits in the 16px side padding. Closed, the summary carries the border, so the whole 44px is the target */
 @media (min-width:901px){
@@ -343,6 +351,8 @@ fieldset.field legend{font-weight:600;font-size:13.5px;padding:0;margin-bottom:6
 .mis .mh{display:flex;justify-content:space-between;align-items:center;margin-bottom:8px}
 .mis .mh b{font-family:var(--display);font-size:14px;color:var(--orange)}
 .mis .field{margin-bottom:8px}
+.material-preview{font-size:13px}
+.material-preview .brief-material{max-width:360px;margin:6px 0}
 .wiz-nav{display:flex;justify-content:space-between;gap:10px;margin-top:20px;flex-wrap:wrap}
 .checks{display:flex;flex-direction:column;gap:8px}
 fieldset.checks{border:0;padding:0;margin:10px 0 0;min-width:0}

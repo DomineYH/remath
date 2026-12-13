@@ -9,7 +9,7 @@ const T = '2026-10-28T00:00:00.000Z';
 const tr = (lang: 'ko' | 'en', name: string) => ({
   lang, name, description: '', problem: `${name} problem`, chars: '', greet: '', aha: '', t1: '', t2: '', t3: '',
   confused: [], elicit: [], misconceptions: [{ kw: 'x', h: 'h', c: 'c' }], situation: `${name} situation`, student_solution: `${name} solution`,
-  problem_drawing: null, solution_drawing: null,
+  problem_drawing: null, solution_drawing: null, brief_materials: [],
 });
 const row: ScenarioDbRow = {
   id: SA, slug: 'scenario-aaaaaaaa', status: 'published', lang: 'ko', student_prefix: '🙂', mentor_prefix: '', grade: '3',
