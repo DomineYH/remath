@@ -11,7 +11,7 @@ import { ApiError } from '../api/index.ts';
 import { LangProvider } from '../i18n/index.tsx';
 import { ScenarioWizard } from './ScenarioWizard.tsx';
 
-const api = vi.hoisted(() => ({ getScenario: vi.fn(), createScenario: vi.fn(), updateScenario: vi.fn(), publishScenario: vi.fn(), generateBriefDrawing: vi.fn() }));
+const api = vi.hoisted(() => ({ getScenario: vi.fn(), createScenario: vi.fn(), updateScenario: vi.fn(), publishScenario: vi.fn(), generateBriefDrawing: vi.fn(), uploadAttachment: vi.fn(), getAttachment: vi.fn() }));
 vi.mock('../apis.ts', () => ({ teacherApi: api, adminApi: api }));
 vi.mock('../session.tsx', () => ({ useMe: () => ({ nickname: 'admin' }), useHomePath: () => '/admin/scenarios' }));
 
@@ -222,4 +222,197 @@ it('the edition notice names the brief materials among what is kept per edition'
   cleanup();
   await mount(SEO, 'ko');
   expect(document.querySelector('.notice.info')!.textContent).toContain('학생의 풀이·안내 자료·학생 대사');
+});
+
+// #215: the picture of a material is an uploaded file instead of an address.
+describe('a picture file', () => {
+  const ID1 = '0b8f6a52-3c1d-4e7f-9a2b-5d6c7e8f9012.png', ID2 = 'f3a1c9d4-7b26-4c58-8e90-1a2b3c4d5e6f.gif';
+  const PNG = new File([new Uint8Array([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 1, 2])], 'bars.png', { type: 'image/png' }), GIF = new File(['GIF89a....'], 'bars.gif', { type: 'image/gif' });
+  const file = (id = ID1, text = 'Two bars'): S.BriefMaterial => ({ kind: 'image_file', section: 'problem', file: id, text });
+  const TYPE = 'Only picture files (PNG, JPEG, WebP, GIF) can be uploaded.';
+  const shown = new Map<string, Blob>();
+  beforeEach(() => {
+    shown.clear();
+    URL.createObjectURL = vi.fn((b: Blob) => { const url = `blob:test/${shown.size + 1}`; shown.set(url, b); return url; });
+    URL.revokeObjectURL = vi.fn();
+  });
+  const input = (n: number) => row(n).getByLabelText(/^(Choose a picture file|Replace with another file)$/) as HTMLInputElement;
+  const choose = (n: number, f: File) => act(async () => { fireEvent.change(input(n), { target: { files: [f] } }); });
+  const source = (n: number, name: 'Use an address' | 'Upload a file') => act(async () => { fireEvent.click(row(n).getByRole('button', { name })); });
+  const picture = (n: number) => { const img = screen.getByRole('group', { name: `Material ${n}` }).querySelector('img'); return img && shown.get(img.getAttribute('src')!); };
+  /** A hand-answered upload. */
+  const pending = () => { let ok!: (id: string) => Promise<void>, fail!: (e: unknown) => Promise<void>;
+    api.uploadAttachment.mockImplementationOnce(() => new Promise((y, n) => { ok = id => act(async () => y({ id })); fail = e => act(async () => n(e)); }));
+    return { ok: (id: string) => ok(id), fail: (e: unknown) => fail(e) }; };
+  const button = (name: string) => screen.getByRole('button', { name }) as HTMLButtonElement;
+  async function newFileRow() {
+    await mount(SEO); await problemStep(); await click('Add material');
+    pick(1, 'Section', 'problem'); pick(1, 'Description', 'Two bars'); await source(1, 'Upload a file');
+  }
+
+  it('is shown before the upload answers, then sent with its section and text', async () => {
+    const up = pending();
+    await newFileRow();
+    expect([input(1).type, input(1).accept, row(1).queryByLabelText('Address (https)')]).toEqual(['file', 'image/png,image/jpeg,image/webp,image/gif', null]);
+    expect(row(1).getByText(/^PNG, JPEG, WebP or GIF, up to 4 MB each\./)).toBeTruthy();
+    await choose(1, PNG);
+    expect(api.uploadAttachment.mock.calls).toEqual([[PNG]]);
+    expect(picture(1)).toBe(PNG);
+    expect(row(1).getByText('Uploading…')).toBeTruthy();
+    await up.ok(ID1);
+    expect([picture(1), row(1).queryByText('Uploading…')]).toEqual([PNG, null]);
+    await click('Save draft');
+    expect(sent()).toEqual([[], [file()]]);
+    expect(api.getAttachment).not.toHaveBeenCalled();
+  });
+
+  it('saving, publishing and the example wait for the upload', async () => {
+    const up = pending();
+    await newFileRow();
+    await choose(1, PNG);
+    expect([button('Save draft').disabled, button('Fill example (Seoyeon)').disabled]).toEqual([true, true]);
+    await click('Safety review');
+    for (const c of screen.getAllByRole('checkbox')) fireEvent.click(c);
+    await click('Preview & publish');
+    expect(button('Publish').disabled).toBe(true);
+    await up.ok(ID1);
+    expect(['Save draft', 'Fill example (Seoyeon)', 'Publish'].map(name => button(name).disabled)).toEqual([false, false, false]);
+    await click('Save draft');
+    expect(sent()).toEqual([[], [file()]]);
+  });
+
+  it.each([
+    ['an SVG named .png', new File(['<svg xmlns="http://www.w3.org/2000/svg"/>'], 'a.png', { type: 'image/png' }), TYPE],
+    ['a file over 4 MB', new File([PNG, new Uint8Array(4 * 1024 * 1024 - 9)], 'a.png', { type: 'image/png' }), 'The file is larger than 4 MB.'],
+    ['an empty file', new File([], 'a.png', { type: 'image/png' }), 'The file is empty.'],
+  ])('%s is refused next to the field and not sent', async (_, f, why) => {
+    await mount(lists([], [file()]));
+    api.getAttachment.mockResolvedValue(PNG);
+    await problemStep();
+    await choose(1, f);
+    expect(inRow(1)).toEqual([why]);
+    expect(api.uploadAttachment).not.toHaveBeenCalled();
+    await click('Save draft');
+    expect(sent()).toEqual([[], [file()]]);
+  });
+
+  it('a refused upload says why and leaves the list as it was; the same row can try again', async () => {
+    api.getAttachment.mockResolvedValue(PNG);
+    await mount(lists([], [file()]));
+    await problemStep();
+    api.uploadAttachment.mockRejectedValueOnce(new ApiError(503, { error: { code: 'storage_unavailable', message: 'm' } })).mockResolvedValueOnce({ id: ID2 });
+    await choose(1, GIF);
+    expect(inRow(1)).toEqual(['The file store is unavailable.']);
+    expect(picture(1)).toBe(PNG);
+    await choose(1, GIF);
+    expect([inRow(1), picture(1)]).toEqual([[], GIF]);
+    await click('Save draft');
+    expect(sent()).toEqual([[], [file(ID2)]]);
+    expect(api.getAttachment.mock.calls).toEqual([[ID1]]);   // nothing is deleted or read again from the screen
+  });
+
+  it('a saved file is loaded and shown; removing the row takes the item out of the save', async () => {
+    api.getAttachment.mockResolvedValue(PNG);
+    await mount(lists([], [file(), image('b')]));
+    await problemStep();
+    expect(api.getAttachment.mock.calls).toEqual([[ID1]]);
+    expect([picture(1), row(1).getByRole('img', { name: 'Two bars' }).tagName]).toEqual([PNG, 'IMG']);
+    await click('Delete · Material 1');
+    await click('Save draft');
+    expect(sent()).toEqual([[], [image('b')]]);
+  });
+
+  it('a saved file that is gone shows its text and the line, and can be replaced', async () => {
+    api.getAttachment.mockRejectedValue(new ApiError(404, { error: { code: 'not_found', message: 'attachment not found' } }));
+    await mount(lists([], [file()]));
+    await problemStep();
+    expect(row(1).getByText('The picture could not be loaded.')).toBeTruthy();
+    expect(row(1).getByText('Two bars')).toBeTruthy();
+    api.uploadAttachment.mockResolvedValue({ id: ID2 });
+    await choose(1, GIF);
+    expect(picture(1)).toBe(GIF);
+    await click('Save draft');
+    expect(sent()).toEqual([[], [file(ID2)]]);
+  });
+
+  it('a late answer lands in its own row and edition, with what was typed meanwhile', async () => {
+    const up = pending();
+    await mount(lists([image('ko')], [image('a'), image('b')]));
+    await problemStep();
+    await source(2, 'Upload a file');
+    await choose(2, PNG);
+    await click('Delete · Material 1');
+    pick(1, 'Description', 'Typed meanwhile');
+    await click('한국어');
+    await click('Student profile');
+    await up.ok(ID1);
+    await click('Save draft');
+    expect(sent()).toEqual([[image('ko')], [file(ID1, 'Typed meanwhile')]]);
+  });
+
+  it.each([
+    ['the row is deleted', () => click('Delete · Material 1'), []],
+    ['the row goes back to an address', async () => { await source(1, 'Use an address'); pick(1, 'Address (https)', image('a').url); }, [image('a', { text: 'Two bars' })]],
+    ['the row becomes a video', async () => { pick(1, 'Type', 'video'); pick(1, 'Address (https)', 'https://youtu.be/dQw4w9WgXcQ'); }, [{ kind: 'video', section: 'problem', url: 'https://youtu.be/dQw4w9WgXcQ', text: 'Two bars' }]],
+  ] as const)('an answer after %s changes nothing', async (_, act_, left) => {
+    const up = pending();
+    await newFileRow();
+    await choose(1, PNG);
+    await act_();
+    expect(button('Save draft').disabled).toBe(false);
+    await up.ok(ID1);
+    await click('Save draft');
+    expect(sent()).toEqual([[], left]);
+  });
+
+  it('of two files chosen for one row the last one wins', async () => {
+    const first = pending(), second = pending();
+    await newFileRow();
+    await choose(1, PNG);
+    await choose(1, GIF);
+    await second.ok(ID2);
+    await first.ok(ID1);
+    await click('Save draft');
+    expect(sent()).toEqual([[], [file(ID2)]]);
+  });
+
+  it('switching between address and file clears the other one', async () => {
+    api.getAttachment.mockResolvedValue(PNG);
+    await mount(lists([], [file(), image('b')]));
+    await problemStep();
+    await source(1, 'Use an address');
+    expect((row(1).getByLabelText('Address (https)') as HTMLInputElement).value).toBe('');
+    pick(1, 'Address (https)', 'https://pictures.example/a.png');
+    await source(2, 'Upload a file');
+    expect(picture(2)).toBeNull();
+    await source(2, 'Use an address');
+    expect((row(2).getByLabelText('Address (https)') as HTMLInputElement).value).toBe('');
+  });
+
+  it('a row with a text but no file yet stops the save and asks for the file; a file answers it', async () => {
+    api.uploadAttachment.mockResolvedValue({ id: ID1 });
+    await newFileRow();
+    await click('Save draft');
+    expect(api.updateScenario).not.toHaveBeenCalled();
+    expect([general(), inRow(1)]).toEqual([['English edition, brief material 1: Choose a picture file'], ['Choose a picture file']]);
+    await choose(1, PNG);
+    expect([general(), inRow(1)]).toEqual([[], []]);
+    await click('Save draft');
+    expect(sent()).toEqual([[], [file()]]);
+  });
+
+  it('a row set to file and otherwise left blank is not sent', async () => {
+    await mount(SEO); await problemStep(); await click('Add material'); await source(1, 'Upload a file');
+    await click('Save draft');
+    expect(sent()).toEqual([[], []]);
+  });
+
+  it('Korean wording', async () => {
+    await mount({ ...lists([file()], []), lang: 'ko' }, 'ko');
+    api.getAttachment.mockResolvedValue(PNG);
+    await click('문제·초기 풀이');
+    const ko = within(screen.getByRole('group', { name: '자료 1' }));
+    expect([ko.getByRole('button', { name: '주소로 넣기' }), ko.getByRole('button', { name: '파일 올리기' }), ko.getByLabelText('다른 파일로 바꾸기'),
+      ko.getByText('PNG, JPEG, WebP, GIF, 파일당 4 MB 이하. 고르면 바로 올라가고, 저장해야 시나리오에 붙습니다.')]).toHaveLength(4);
+  });
 });
