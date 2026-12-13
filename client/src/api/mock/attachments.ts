@@ -19,10 +19,15 @@ export function attachments(c: Ctx, storage: Storage): Pick<Api, 'uploadAttachme
       const id = `${c.uuid()}.${S.IMAGE_TYPES[type]}`;
       let binary = '';
       for (const b of bytes) binary += String.fromCharCode(b);
-      try { storage.setItem(fileKey(id), btoa(binary)); }
-      catch { storage.removeItem(fileKey(id)); fail('storage_unavailable', 'the file could not be stored'); }
-      audit(c.db, c.now(), { actor_id: a.id, action: 'attachment.upload', target: id, meta: { content_type: type, size: bytes.length } });
-      c.save();
+      try {
+        storage.setItem(fileKey(id), btoa(binary));
+        audit(c.db, c.now(), { actor_id: a.id, action: 'attachment.upload', target: id, meta: { content_type: type, size: bytes.length } });
+        c.save();
+      } catch {
+        storage.removeItem(fileKey(id));
+        c.db.audit_log = c.db.audit_log.filter(e => e.target !== id);
+        fail('storage_unavailable', 'the file could not be stored');
+      }
       return { id };
     },
   };
