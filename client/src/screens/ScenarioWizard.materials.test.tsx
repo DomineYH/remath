@@ -401,6 +401,22 @@ describe('a picture file', () => {
     expect(sent()).toEqual([[], [file()]]);
   });
 
+  it('changing the source or the type of a refused row drops the reason about its address or file, and keeps the one about its text', async () => {
+    const TEXT = 'A picture needs a description (alternative text).';
+    await mount(lists([], [image('a'), image('b')]));
+    await problemStep();
+    pick(1, 'Description', ''); pick(2, 'Address (https)', 'http://pictures.example/b.png');
+    await click('Save draft');
+    expect([inRow(1), inRow(2)]).toEqual([[TEXT], [expect.stringMatching(/^Only a valid address/)]]);
+    await source(1, 'Upload a file');
+    await source(2, 'Upload a file');
+    expect([inRow(1), inRow(2)]).toEqual([[TEXT], []]);
+    await click('Save draft');
+    expect(inRow(2)).toEqual(['Choose a picture file']);
+    await source(2, 'Use an address');
+    expect(inRow(2)).toEqual([]);
+  });
+
   it('a row set to file and otherwise left blank is not sent', async () => {
     await mount(SEO); await problemStep(); await click('Add material'); await source(1, 'Upload a file');
     await click('Save draft');
