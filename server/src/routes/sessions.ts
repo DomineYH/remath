@@ -99,16 +99,23 @@ export function sessionHandlers({ db, config, now, providersFor }: Deps): Handle
       waitUntil(turn.catch(() => {}));
       return turn;
     },
-    /** F-25: 종료 버튼 = END SESSION 발화와 같은 함수·같은 SessionReport|null. 재열람은 sessions.report 저장본. */
+    /**
+     * F-25: 종료 버튼 = END SESSION 발화와 같은 함수·같은 SessionReport|null. 재열람은 sessions.report 저장본.
+     * #221: 끊김을 듣지 않는다. 핸들러가 시작된 뒤에는 클라이언트가 가도 끝까지 간다: 종료를 기록하거나, 실패하면 withTurn 의 finally 가 턴을 푼다.
+     */
     'POST /api/sessions/:id/end': async req => {
-      return withTurn({ ...turnOpts, log: req.log }, await sessionOf(req, 'light'), 'END SESSION', async events => {
+      const end = sessionOf(req, 'light').then(s => withTurn({ ...turnOpts, log: req.log }, s, 'END SESSION', async events => {
         for await (const ev of events) {
           if (ev.type === 'error') throw new ApiFail(ev.code === 'provider_rejected' ? 'provider_rejected' : 'provider_unavailable', ev.message);   // Q7 코드 유지(둘 다 502)
           if (ev.type === 'done' && ev.ended) return ev.report;
         }
         // 결과를 모른다(이벤트 없이 끝남): 리포트를 지어내지 않는다. 화면의 end() 는 오류를 보이고 finally 에서 GET 으로 맞춘다.
         throw new ApiFail('provider_unavailable', 'turn outcome unknown: reload');
-      });
+      }));
+      // #221: 끊긴 뒤 waitUntil 에 맡기지 않은 일은 Vercel 이 보장하지 않는다(문서). 첫 await 전에, 소유자 읽기부터 기록·해제까지 핸들러가 하는 일 전체를 맡긴다.
+      // 거부하지 않는 promise 를 넘긴다(응답과 오류는 아래 return 이 그대로 처리). Vercel 밖(dev·vitest·e2e)에서는 아무것도 하지 않는다.
+      waitUntil(end.catch(() => {}));
+      return end;
     },
   };
 }
