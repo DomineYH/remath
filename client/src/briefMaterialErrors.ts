@@ -3,7 +3,8 @@
 import { BRIEF_MATERIALS_MAX, BRIEF_TEXT_MAX, BRIEF_URL_MAX } from '@remath/shared';
 import type { T } from './i18n/index.tsx';
 
-type Reason = 'address' | 'address_long' | 'text_required' | 'text_long' | 'too_many' | 'other';
+/** file_required = 파일로 넣기로 했는데 아직 파일이 없는 줄(#215). 보낸 항목만 보고는 빈 주소와 구별되지 않아 위저드가 정한다. */
+type Reason = 'address' | 'address_long' | 'file_required' | 'text_required' | 'text_long' | 'too_many' | 'other';
 /** index = 보낸 목록에서의 자리(0부터), null = 목록 전체의 문제. */
 export interface MaterialError { lang: 'ko' | 'en'; index: number | null; reason: Reason }
 
@@ -32,6 +33,7 @@ export function materialReason(t: T, reason: Reason): string {
   switch (reason) {
     case 'address': return t('materialErrAddress');
     case 'address_long': return t('materialErrAddressLong', String(BRIEF_URL_MAX));
+    case 'file_required': return t('materialFileChoose');
     case 'text_required': return t('materialErrTextRequired');
     case 'text_long': return t('materialErrTextLong', String(BRIEF_TEXT_MAX));
     case 'too_many': return t('materialErrTooMany', String(BRIEF_MATERIALS_MAX));

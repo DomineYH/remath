@@ -351,6 +351,13 @@ fieldset.field legend{font-weight:600;font-size:13.5px;padding:0;margin-bottom:6
 .mis .mh{display:flex;justify-content:space-between;align-items:center;margin-bottom:8px}
 .mis .mh b{font-family:var(--display);font-size:14px;color:var(--orange)}
 .mis .field{margin-bottom:8px}
+.material-source{margin-bottom:8px}
+/* a picture file (#215): the label is the button, the browser's own control (and its "no file chosen") is hidden */
+.material-file{align-items:flex-start}
+.material-file .btn{position:relative;cursor:pointer}
+.material-file input{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
+.material-file .btn:focus-within{outline:2px solid var(--accent);outline-offset:1px}
+.material-file .btn:has(input:disabled){opacity:.45;cursor:not-allowed}
 .material-preview{font-size:13px}
 .material-preview .brief-material{max-width:360px;margin:6px 0}
 .wiz-nav{display:flex;justify-content:space-between;gap:10px;margin-top:20px;flex-wrap:wrap}

@@ -16,7 +16,7 @@ function mount(start: BriefMaterial[] = [], startErrors: MaterialError[] = []) {
   const now = { items: start };
   function Harness() {
     const [items, setItems] = useState(start), [errors, setErrors] = useState(startErrors);
-    return <LangProvider><BriefMaterialsField items={items} errors={errors} onChange={x => { now.items = x; setItems(x); }} onErrors={setErrors} /></LangProvider>;
+    return <LangProvider><BriefMaterialsField items={items} errors={errors} onChange={x => { now.items = x; setItems(x); }} onErrors={setErrors} files={[]} onFiles={() => {}} onFile={() => {}} loadFile={() => Promise.reject(new Error('no file here'))} /></LangProvider>;
   }
   render(<Harness />);
   return now;

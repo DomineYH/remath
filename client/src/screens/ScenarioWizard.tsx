@@ -1,6 +1,6 @@
 // 시나리오 위자드(I-44) `/admin/scenarios/new`·`/admin/scenarios/:id`. 폼 상태는 ScenarioInput 하나: 두 언어판을 모두 들고 있다가 저장 본문에 함께 보낸다.
 // 6단계 점검·7단계 미리보기는 저장 전 폼을 클라이언트에서 판정·컴파일한다(F-31). 게시 때 목/서버가 같은 함수로 다시 판정한다.
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useNavigate, useParams } from 'react-router';
 import { checkTemplates, compileScenario, TEMPLATES } from '@remath/prompts';
 import seoyeon from '@remath/seed/scenarios/seoyeon.json';
@@ -8,6 +8,7 @@ import * as S from '@remath/shared';
 import type { z } from 'zod';
 import { ApiError } from '../api/index.ts';
 import { adminApi } from '../apis.ts';
+import { checkFile, FILE_PROBLEM, type FileRow } from '../attachment.ts';
 import { materialErrors, materialReason, type MaterialError } from '../briefMaterialErrors.ts';
 import { withDefaultElicit } from '../elicit.ts';
 import { AccountMenu } from '../components/AccountMenu.tsx';
@@ -63,6 +64,9 @@ function Wizard({ id }: { id: string | undefined }) {
   const [runs, setRuns] = useState<BriefEdit['runs']>({}), [stop, setStop] = useState<Saved['brief_drawings']>(), stopRef = useRef<HTMLDivElement>(null);
   useEffect(() => { if (stop) stopRef.current?.focus(); }, [stop]);
   const [badMaterials, setBadMaterials] = useState<MaterialError[]>([]);   // 마지막 저장이 거절한 안내 자료(#213), 번호는 화면의 줄
+  // 안내 자료의 그림 파일(#215). fileRows = 파일로 넣는 줄의 상태이고, 늦게 온 답이 지금의 줄을 찾도록 최신 값을 ref 로도 든다. chosen = 이 화면에서 고른 파일(올리기 이름과 파일 id 로).
+  const [fileRows, setFileRows] = useState<FileRow[]>([]), files = useRef<FileRow[]>([]), chosen = useRef(new Map<string, Blob>());
+  const loadFile = useCallback(async (file: string) => chosen.current.get(file) ?? adminApi.getAttachment(file), []);
   // 이 편집 화면이 아직 떠 있는가. StrictMode 는 effect 를 두 번 걸므로 걸 때마다 true 로 되돌린다.
   const onScreen = useRef(false);
   useEffect(() => { onScreen.current = true; return () => { onScreen.current = false; }; }, []);
@@ -90,7 +94,30 @@ function Wizard({ id }: { id: string | undefined }) {
   };
   const setSlots = (lang: Lang, p: Partial<Pick<Tr, 'problem_drawing' | 'solution_drawing'>>) => setD(d => d && { ...d, translations: { ...d.translations, [lang]: { ...d.translations[lang], ...p } } });
   const brief: BriefEdit = { runs, setRun: (at, r) => setRuns(x => ({ ...x, [at]: r })), setSlot: (lang, kind, slot) => setSlots(lang, { [`${kind}_drawing`]: slot }) };
-  const materials = { errors: badMaterials.filter(x => x.lang === d.lang), onErrors: (xs: MaterialError[]) => setBadMaterials(all => (['ko', 'en'] as const).flatMap(l => l === d.lang ? xs : all.filter(x => x.lang === l))) };
+  const changeFiles = (next: (all: FileRow[]) => FileRow[]) => { files.current = next(files.current); setFileRows(files.current); };
+  /** 고르면 바로 올린다. 답이 오면 그 줄이 지금 있는 자리의 항목만 바꾼다: 그새 고친 글은 남고, 지웠거나 다른 파일이나 주소로 바꾼 줄에는 아무것도 하지 않는다. */
+  const uploadFile = async (index: number, file: File) => {
+    const { lang } = d, upload = crypto.randomUUID();
+    const mark = (p: Partial<FileRow>) => changeFiles(all => all.map(x => x.upload === upload ? { lang: x.lang, index: x.index, ...p } : x));
+    changeFiles(all => [...all.filter(x => x.lang !== lang || x.index !== index), { lang, index, upload }]);
+    try {
+      const problem = await checkFile(file);
+      if (problem) { mark({ error: t => t(FILE_PROBLEM[problem]) }); return; }
+      chosen.current.set(upload, file); mark({ upload, preview: true });
+      const { id } = await adminApi.uploadAttachment(file), row = files.current.find(x => x.upload === upload);
+      if (!row) return;
+      const here = (x: { lang: Lang; index: number | null }) => x.lang === row.lang && x.index === row.index;
+      chosen.current.set(id, file);
+      setD(d => d && { ...d, translations: { ...d.translations, [row.lang]: { ...d.translations[row.lang],
+        brief_materials: d.translations[row.lang].brief_materials.map((m, i): S.BriefMaterial => i === row.index ? { kind: 'image_file', section: m.section, file: id, text: m.text } : m) } } });
+      changeFiles(all => all.filter(x => x !== row));
+      setBadMaterials(all => all.filter(x => !here(x) || x.reason !== 'file_required'));
+    } catch (x) { mark({ error: t => errorText(t, x) }); }
+  };
+  const uploading = fileRows.some(x => x.upload);
+  const materials = { loadFile, onFile: uploadFile, files: fileRows.filter(x => x.lang === d.lang),
+    onFiles: (xs: Omit<FileRow, 'lang'>[]) => changeFiles(all => [...all.filter(x => x.lang !== d.lang), ...xs.map(x => ({ ...x, lang: d.lang }))]),
+    errors: badMaterials.filter(x => x.lang === d.lang), onErrors: (xs: MaterialError[]) => setBadMaterials(all => (['ko', 'en'] as const).flatMap(l => l === d.lang ? xs : all.filter(x => x.lang === l))) };
   /** 그림을 만드는 중: 저장·게시와 "예시로 채우기"를 막는다. 늦게 온 그림이 바뀐 글의 자리에 들어가지 않게 한다. */
   const drawing = Object.values(runs).includes('running');
   /** 언어별 필드만 바뀐다(내부 설정·분류는 그대로). 비어 있는 판으로 가면 지금 판의 폼 필드를 옮겨 오고 안내한다(elicit 은 폼에 없는 언어 대사라 비운다: 저장 때 그 언어 기본값. 안내 그림과 안내 자료는 언어판마다 따로라 옮기지 않고, 그림을 만드는 중인 판은 비어 있어도 덮어쓰지 않는다). */
@@ -100,12 +127,16 @@ function Wizard({ id }: { id: string | undefined }) {
     setD({ ...d, lang: l, translations: fresh ? { ...d.translations, [l]: { ...structuredClone(tr), elicit: [], problem_drawing: null, solution_drawing: null, brief_materials: [] } } : d.translations });
     setCopied(fresh);
   };
-  const fillExample = () => { setD({ ...S.ScenarioInput.parse(seoyeon), lang: d.lang }); setCopied(false); setConfirmed([]); setStop(undefined); setBadMaterials([]); };
+  const fillExample = () => { setD({ ...S.ScenarioInput.parse(seoyeon), lang: d.lang }); setCopied(false); setConfirmed([]); setStop(undefined); setBadMaterials([]); changeFiles(() => []); };
   const canPublish = review.publishable && confirmed.length === MANUAL.length;
 
   /** 거절된 안내 자료를 2단계에 표시한다(첫 번째 것은 오류 줄에도). 보낸 목록에는 빈 줄이 없으므로 번호를 화면의 줄로 되돌린다. */
   const refuseMaterials = (sent: MaterialError[]) => {
-    setBadMaterials(sent.map(x => x.index === null ? x : { ...x, index: d.translations[x.lang].brief_materials.flatMap((m, i) => blankRow(m) ? [] : [i])[x.index] }));
+    setBadMaterials(sent.map(x => {
+      if (x.index === null) return x;
+      const index = d.translations[x.lang].brief_materials.flatMap((m, i) => blankRow(m) ? [] : [i])[x.index];
+      return { ...x, index, reason: x.reason === 'address' && fileRows.some(f => f.lang === x.lang && f.index === index) ? 'file_required' : x.reason };
+    }));
     setStep(1);
   };
   /** 지금 판 elicit 이 비었으면 기본값을 채워 보낸다(#31). 새 시나리오는 한 번만 만들고, 그 뒤로는 같은 id 에 PUT(게시 실패 뒤 다시 눌러도 중복 생성 없음). */
@@ -164,7 +195,7 @@ function Wizard({ id }: { id: string | undefined }) {
         <PageHead eyebrow={t('wizEyebrow')} title={loadedName ? t('wizEdit', loadedName) : t('wizNew')} lead={t('wizLead')} actions={
           <div className="wiz-tools head-tools">
             <SegmentedToggle ariaLabel={t('botLang')} label={t('botLang')} value={d.lang} onChange={switchLang} options={[{ value: 'ko', label: '한국어' }, { value: 'en', label: 'English' }]} />
-            <Button onClick={fillExample} disabled={drawing}>{t('exampleBtn')}</Button>
+            <Button onClick={fillExample} disabled={drawing || uploading}>{t('exampleBtn')}</Button>
             <Button onClick={() => navigate('/admin/scenarios')}>{t('backBtn')}</Button>
           </div>} />
         <Notice tone="info">{t('langNotice', L) + (copied ? t('langCopied', `${L}|${O}`) : blank(d.translations[d.lang === 'ko' ? 'en' : 'ko']) ? '' : t('langKept', O))}</Notice>
@@ -184,7 +215,7 @@ function Wizard({ id }: { id: string | undefined }) {
               () => <StepPreview compiled={compileScenario(clean, clean.translations[clean.lang], clean.lang, TEMPLATES)} auto={review.publishable} manual={confirmed.length === MANUAL.length} />][step]()}
             <ErrorLine message={errMsg} />
             <p className="hint" role="status">{busy && t('briefSaveWait')}</p>
-            <WizardNav step={step} busy={drawing} canPublish={canPublish} onPrev={() => setStep(step - 1)} onNext={() => setStep(step + 1)} onSaveDraft={saveDraft} onPublish={publish} />
+            <WizardNav step={step} busy={drawing || uploading} canPublish={canPublish} onPrev={() => setStep(step - 1)} onNext={() => setStep(step + 1)} onSaveDraft={saveDraft} onPublish={publish} />
           </div>
         </div>
       </fieldset>
@@ -206,7 +237,7 @@ function WizardSteps({ current, onSelect }: { current: number; onSelect: (i: num
   );
 }
 
-/** 이전 · 초안 저장 · 다음, 7단계에서만 게시(canPublish). busy = 안내 그림을 만드는 중이라 저장할 수 없다. */
+/** 이전 · 초안 저장 · 다음, 7단계에서만 게시(canPublish). busy = 안내 그림을 만들거나 파일을 올리는 중이라 저장할 수 없다. */
 function WizardNav({ step, busy, canPublish, onPrev, onNext, onSaveDraft, onPublish }: { step: number; busy: boolean; canPublish: boolean; onPrev: () => void; onNext: () => void; onSaveDraft: () => void; onPublish: () => void }) {
   const t = useT(), last = step === STEPS.length - 1;
   return (
