@@ -270,6 +270,10 @@ export const dict = {
   briefSolution: { ko: '학생의 풀이', en: 'Student’s solution' },
   briefProblemAlt: { ko: '수학 문제 그림', en: 'Picture of the math problem' },
   briefSolutionAlt: { ko: '학생의 풀이 그림', en: 'Picture of the student’s solution' },
+  briefPictureFailed: { ko: '그림을 불러오지 못했습니다.', en: 'The picture could not be loaded.' },
+  briefPictureOpen: { ko: '원본 그림 열기 (새 탭)', en: 'Open the original picture (new tab)' },
+  briefVideoDefault: { ko: '안내 영상', en: 'Brief video' },
+  briefVideoOpen: { ko: n => `${n} (새 탭에서 열기)`, en: n => `${n} (opens in a new tab)` },
   me: { ko: '나', en: 'You' },
   mentor: { ko: '멘토', en: 'Mentor' },
   // 학생 발화 옆 감정 이모지의 스크린리더 이름 (#131)
