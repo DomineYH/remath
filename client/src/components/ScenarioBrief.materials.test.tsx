@@ -11,7 +11,7 @@ const drawing = (text: string) => ({ v: 1 as const, w: 200, h: 100, shapes: [{ k
 type Props = Parameters<typeof ScenarioBrief>[0];
 const panel = (o: Partial<Props> = {}) =>
   <LangProvider><ScenarioBrief situation="Situation text" problem="Problem text" student_solution="Solution text" problem_drawing={drawing('P')} solution_drawing={drawing('S')} {...o} /></LangProvider>;
-const image = (section: BriefMaterial['section'], name: string): BriefMaterial => ({ kind: 'image', section, url: `https://pictures.example/${name}.png`, text: `alt ${name}` });
+const image = (section: BriefMaterial['section'], name: string): Extract<BriefMaterial, { kind: 'image' }> => ({ kind: 'image', section, url: `https://pictures.example/${name}.png`, text: `alt ${name}` });
 const video = (section: BriefMaterial['section'], url: string, text = ''): BriefMaterial => ({ kind: 'video', section, url, text });
 
 const region = (name: string) => screen.queryByRole('region', { name });

@@ -1,5 +1,6 @@
-// 안내 자료(#213, ADR-0008): 관리자가 시나리오 안내 패널의 구역에 붙이는 그림 링크와 영상 링크. 항목 모양, 상한, 주소 규칙, 영상 삽입 주소를 여기서만 정한다.
+// 안내 자료(#213, ADR-0008): 관리자가 시나리오 안내 패널의 구역에 붙이는 그림 링크, 영상 링크, 올린 그림 파일(#215, ADR-0009). 항목 모양, 상한, 주소 규칙, 영상 삽입 주소를 여기서만 정한다.
 import { z } from 'zod';
+import { AttachmentId } from './attachment.ts';
 
 export const BRIEF_MATERIALS_MAX = 5;   // items per language edition
 export const BRIEF_URL_MAX = 2048;      // characters of the address as typed
@@ -18,16 +19,21 @@ export function briefUrlOk(s: string): boolean {
 
 const section = z.enum(BRIEF_SECTIONS);
 const url = z.string().max(BRIEF_URL_MAX).refine(briefUrlOk, 'must be an https address');
-const text = z.string().max(BRIEF_TEXT_MAX);
-/** One brief material. #215 adds a third member (a stored-file picture); the two members here do not change. */
+const text = z.string().max(BRIEF_TEXT_MAX), pictureText = text.regex(/\S/, 'a picture needs a description');
+/** One brief material. image_file names an uploaded picture by its file id and has no address. */
 export const BriefMaterial = z.discriminatedUnion('kind', [
-  z.strictObject({ kind: z.literal('image'), section, url, text: text.regex(/\S/, 'a picture needs a description') }),
+  z.strictObject({ kind: z.literal('image'), section, url, text: pictureText }),
   z.strictObject({ kind: z.literal('video'), section, url, text }),
+  z.strictObject({ kind: z.literal('image_file'), section, file: AttachmentId, text: pictureText }),
 ]);
 export type BriefMaterial = z.infer<typeof BriefMaterial>;
 export const BriefMaterials = z.array(BriefMaterial).max(BRIEF_MATERIALS_MAX);
-/** Kinds that are a picture: such an item hides the stored brief drawing of its section. #215 adds its kind here. */
-export const isBriefPicture = (m: BriefMaterial): boolean => m.kind === 'image';
+/** Kinds that are a picture: such an item hides the stored brief drawing of its section. */
+export const isBriefPicture = (m: BriefMaterial): boolean => m.kind !== 'video';
+type Edition = { brief_materials: BriefMaterial[] };
+/** Ids of the uploaded files that either language edition names. */
+export const materialFiles = ({ translations: { ko, en } }: { translations: { ko: Edition; en: Edition } }): Set<string> =>
+  new Set([ko, en].flatMap(t => t.brief_materials.flatMap(m => m.kind === 'image_file' ? [m.file] : [])));
 
 export interface VideoEmbed { provider: 'youtube' | 'vimeo'; id: string; src: string }
 const YOUTUBE = [

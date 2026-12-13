@@ -15,7 +15,7 @@ export function ScenarioBrief({ situation, problem, student_solution, problem_dr
   const t = useT(), [open, setOpen] = useState(getBriefOpen), sitId = useId(), solId = useId();
   const toggle = (next: boolean) => { setOpen(next); setBriefOpen(next); };
   const of = (section: BriefSection) => brief_materials.filter(m => m.section === section);
-  const materials = (section: BriefSection) => of(section).map((m, i) => <BriefMaterialView key={`${i}:${m.kind}:${m.url}`} item={m} />);
+  const materials = (section: BriefSection) => of(section).map((m, i) => <BriefMaterialView key={`${i}:${m.kind}:${m.kind === 'image_file' ? m.file : m.url}`} item={m} />);
   const solution = student_solution.trim();
   // 클릭(Enter·Space 포함)은 그 자리에서 상태와 저장값을 바꾼다. toggle 이벤트는 한 태스크 뒤에 오므로 브라우저가 연 경우(페이지 내 찾기 등)만 따라간다.
   return (

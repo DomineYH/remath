@@ -22,7 +22,8 @@ const SEO = S.ScenarioInput.parse({ ...seoyeon, lang: 'en' });
 const edit = (p: { ko?: Partial<Tr>; en?: Partial<Tr> }): Input => ({ ...SEO, translations: { ko: { ...SEO.translations.ko, ...p.ko }, en: { ...SEO.translations.en, ...p.en } } });
 const lists = (ko: S.BriefMaterial[], en: S.BriefMaterial[]) => edit({ ko: { brief_materials: ko }, en: { brief_materials: en } });
 const stored = (b: Input) => ({ ...b, id: ID, slug: 'seoyeon', status: 'draft', created_at: AT, updated_at: AT, groups: [], session_count: 0, teacher_session_count: 0, brief_drawings: [] });
-const image = (name: string, o: Partial<S.BriefMaterial> = {}) => ({ kind: 'image', section: 'problem', url: `https://pictures.example/${name}.png`, text: `Picture ${name}`, ...o }) as S.BriefMaterial;
+type Picture = Extract<S.BriefMaterial, { kind: 'image' }>;
+const image = (name: string, o: Partial<Picture> = {}): Picture => ({ kind: 'image', section: 'problem', url: `https://pictures.example/${name}.png`, text: `Picture ${name}`, ...o });
 const BLANK = S.Translation.parse({ misconceptions: SEO.translations.ko.misconceptions.map(() => ({ kw: '', h: '', c: '' })) });
 
 async function mount(scenario: Input, lang: 'ko' | 'en' = 'en') {

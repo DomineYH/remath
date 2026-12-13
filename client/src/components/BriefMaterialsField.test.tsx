@@ -8,7 +8,7 @@ import type { MaterialError } from '../briefMaterialErrors.ts';
 import { LangProvider } from '../i18n/index.tsx';
 import { BriefMaterialsField } from './BriefMaterialsField.tsx';
 
-const picture = (n: number): BriefMaterial => ({ kind: 'image', section: 'problem', url: `https://pictures.example/${n}.png`, text: `Picture ${n}` });
+const picture = (n: number): Extract<BriefMaterial, { kind: 'image' }> => ({ kind: 'image', section: 'problem', url: `https://pictures.example/${n}.png`, text: `Picture ${n}` });
 const err = (index: number | null, reason: MaterialError['reason']): MaterialError => ({ lang: 'en', index, reason });
 
 /** The wizard's part: it owns the list and the errors of the last save. */

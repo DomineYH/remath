@@ -17,9 +17,9 @@ export function BriefMaterialsField({ items, errors, onChange, onErrors }: {
 }) {
   const t = useT(), id = useId();
   // 줄마다 미리 보는 주소 = 주소 칸을 마지막으로 벗어났을 때의 값. 입력하는 동안 외부에 요청하지 않는다.
-  const [shown, setShown] = useState(() => items.map(m => m.url));
+  const [shown, setShown] = useState(() => items.map(m => m.kind === 'image_file' ? '' : m.url));
   const full = items.length >= BRIEF_MATERIALS_MAX;
-  const edit = (i: number, p: Partial<BriefMaterial>) => onChange(items.map((m, j) => j === i ? { ...m, ...p } as BriefMaterial : m));
+  const edit = (i: number, next: BriefMaterial) => onChange(items.map((m, j) => j === i ? next : m));
   const add = () => {
     onChange([...items, NEW]);
     setShown([...shown.slice(0, items.length), '']);
@@ -31,6 +31,7 @@ export function BriefMaterialsField({ items, errors, onChange, onErrors }: {
     onErrors(errors.flatMap(x => x.index === null || x.index === i ? [] : [{ ...x, index: x.index > i ? x.index - 1 : x.index }]));
   };
   const preview = (m: BriefMaterial, url: string, refused: boolean) => {
+    if (m.kind === 'image_file') return <BriefMaterialView key={m.file} item={m} />;
     if (!url) return <p className="hint">{t('materialPreviewEmpty')}</p>;
     if (!briefUrlOk(url)) return refused ? null : <p className="err">{t('materialErrAddress')}</p>;
     return <>
@@ -49,21 +50,21 @@ export function BriefMaterialsField({ items, errors, onChange, onErrors }: {
             <div className="mh"><b id={at}>{head}</b><Button size="sm" onClick={() => remove(i)} aria-label={`${t('del')} · ${head}`}>{t('del')}</Button></div>
             <div className="row2">
               <Field label={t('materialKind')} htmlFor={`${at}-kind`}>
-                <select id={`${at}-kind`} value={m.kind} onChange={e => edit(i, { kind: e.target.value as BriefMaterial['kind'] })}>
+                <select id={`${at}-kind`} value={m.kind === 'video' ? 'video' : 'image'} onChange={e => edit(i, { kind: e.target.value as 'image' | 'video', section: m.section, url: m.kind === 'image_file' ? '' : m.url, text: m.text })}>
                   <option value="image">{t('materialKindImage')}</option><option value="video">{t('materialKindVideo')}</option>
                 </select>
               </Field>
               <Field label={t('materialSection')} htmlFor={`${at}-section`}>
-                <select id={`${at}-section`} value={m.section} onChange={e => edit(i, { section: e.target.value as BriefMaterial['section'] })}>
+                <select id={`${at}-section`} value={m.section} onChange={e => edit(i, { ...m, section: e.target.value as BriefMaterial['section'] })}>
                   {BRIEF_SECTIONS.map(s => <option key={s} value={s}>{t(SECTION[s])}</option>)}
                 </select>
               </Field>
             </div>
-            <Field label={t('materialUrl')} htmlFor={`${at}-url`}>
-              <input id={`${at}-url`} inputMode="url" value={m.url} onChange={e => edit(i, { url: e.target.value })} onBlur={() => setShown(items.map((_, j) => j === i ? m.url.trim() : shown[j] ?? ''))} />
-            </Field>
-            <Field label={t('materialText')} htmlFor={`${at}-text`} hint={t(m.kind === 'image' ? 'materialTextHintImage' : 'materialTextHintVideo')}>
-              <input id={`${at}-text`} value={m.text} onChange={e => edit(i, { text: e.target.value })} />
+            {m.kind !== 'image_file' && <Field label={t('materialUrl')} htmlFor={`${at}-url`}>
+              <input id={`${at}-url`} inputMode="url" value={m.url} onChange={e => edit(i, { ...m, url: e.target.value })} onBlur={() => setShown(items.map((_, j) => j === i ? m.url.trim() : shown[j] ?? ''))} />
+            </Field>}
+            <Field label={t('materialText')} htmlFor={`${at}-text`} hint={t(m.kind === 'video' ? 'materialTextHintVideo' : 'materialTextHintImage')}>
+              <input id={`${at}-text`} value={m.text} onChange={e => edit(i, { ...m, text: e.target.value })} />
             </Field>
             <div className="material-preview"><b>{t('materialPreview')}</b>{preview(m, shown[i] ?? '', errors.some(x => x.index === i && x.reason === 'address'))}</div>
             {errors.filter(x => x.index === i).map(x => <ErrorLine key={x.reason} message={materialReason(t, x.reason)} />)}

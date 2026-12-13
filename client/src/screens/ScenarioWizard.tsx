@@ -38,12 +38,12 @@ const emptyDraft = (): Draft => {
 };
 /** 아직 아무것도 쓰지 않은 언어판인가: 언어 전환 때 현재 판을 옮겨 오는 기준(목업 동작). 안내 그림이나 뺀 표시(#211), 안내 자료(#213)가 있으면 쓴 판이다. */
 const blank = (t: Tr) => ![t.name, t.description, t.problem, t.chars, t.greet, t.aha, t.t1, t.t2, t.t3, t.situation, t.student_solution, t.problem_drawing, t.solution_drawing, t.brief_materials.length, ...t.confused, ...t.misconceptions.flatMap(m => [m.kw, m.h, m.c])].some(Boolean);
-/** 주소도 설명 글도 쓰지 않은 안내 자료 줄: 저장하지 않는다. */
-const blankRow = (m: S.BriefMaterial) => !m.url.trim() && !m.text.trim();
+/** 주소도 설명 글도 쓰지 않은 안내 자료 줄: 저장하지 않는다. 올린 파일은 늘 파일 id 가 있어 빈 줄이 아니다. */
+const blankRow = (m: S.BriefMaterial) => m.kind !== 'image_file' && !m.url.trim() && !m.text.trim();
 /** 저장·판정 전 정리: 빈 혼란 대사 줄, 빈 안내 자료 줄, 설명 없는 오개념(세 배열의 같은 자리), 이름 없는 분류 행을 버린다. */
 function cleanDraft(d: Draft): Draft {
   const keep = d.internal.misconceptions.map(m => !!m.text.trim());
-  const tr = (t: Tr): Tr => ({ ...t, confused: t.confused.map(x => x.trim()).filter(Boolean), misconceptions: t.misconceptions.filter((_, i) => keep[i]), brief_materials: t.brief_materials.filter(m => !blankRow(m)).map(m => ({ ...m, url: m.url.trim() })) });
+  const tr = (t: Tr): Tr => ({ ...t, confused: t.confused.map(x => x.trim()).filter(Boolean), misconceptions: t.misconceptions.filter((_, i) => keep[i]), brief_materials: t.brief_materials.filter(m => !blankRow(m)).map(m => m.kind === 'image_file' ? m : { ...m, url: m.url.trim() }) });
   const rows = (r: Draft['classification']['leverage']) => r.filter(x => x.name.trim()).map(x => ({ ...x, name: x.name.trim() }));
   return { ...d, internal: { ...d.internal, misconceptions: d.internal.misconceptions.filter((_, i) => keep[i]) }, classification: { leverage: rows(d.classification.leverage), object: rows(d.classification.object) }, translations: { ko: tr(d.translations.ko), en: tr(d.translations.en) } };
 }
