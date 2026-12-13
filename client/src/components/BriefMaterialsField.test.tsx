@@ -112,6 +112,12 @@ describe('the reasons a save was refused', () => {
     expect(alerts()).toEqual([['Material 1', 'A picture needs a description (alternative text).'], ['Material 2', 'The address is longer than 2048 characters.'],
       ['Material 2', 'The description is longer than 300 characters.'], [null, 'At most 5 materials are allowed.']]);
   });
+  it('a refused address is explained once, not again in place of the preview', () => {
+    mount([{ ...picture(1), url: 'http://pictures.example/1.png' }], [err(0, 'address')]);
+    expect(row(1).getAllByText(BAD)).toHaveLength(1);
+    address(1, 'https://pictures.example/1.png'); leave(1);
+    expect(row(1).getByRole('img', { name: 'Picture 1' })).toBeTruthy();
+  });
   it('a reason goes with its row when a row is deleted, and does not land on a new one', () => {
     mount([1, 2, 3].map(picture), [err(0, 'text_required'), err(2, 'address')]);
     del(1);
