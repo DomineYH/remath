@@ -319,7 +319,9 @@ describeMock('opening a chat makes no picture (#211)', () => {
   it('home, start, recovery, detail, end and a second session call the provider for no drawing, and the stored pictures are there', async () => {
     const env = await setup(mockTarget());
     await teacherWith(env, 'gabriel');
-    const { id } = await env.admin.updateScenario(env.ids.gabriel, S.ScenarioInput.parse(await env.admin.getScenario(env.ids.gabriel)));   // draws the four slots
+    const body = S.ScenarioInput.parse(await env.admin.getScenario(env.ids.gabriel));
+    for (const t of [body.translations.ko, body.translations.en]) Object.assign(t, { problem_drawing: null, solution_drawing: null });   // the sample has its own (#214)
+    const { id } = await env.admin.updateScenario(env.ids.gabriel, body);   // draws the four slots
     await env.admin.publishScenario(id, { confirmed: ['m1', 'm2', 'm3', 'm4'] });
     const spy = vi.spyOn(mockProvider, 'complete');
     try {

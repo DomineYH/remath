@@ -227,8 +227,9 @@ describe('admin lists are not cut at the Data API max-rows (review: unpaged read
 
 describe('scenarios', () => {
   it('create is one save_scenario call, then one fill per empty brief drawing slot (#211): 201 draft with both translations, audited with the slug', async () => {
-    const s = await setup();
-    const r = await s.req('POST', '/api/admin/scenarios', NOAH);
+    const s = await setup(), body = structuredClone(NOAH);
+    for (const t of [body.translations.ko, body.translations.en]) Object.assign(t, { problem_drawing: null, solution_drawing: null });   // the sample has its own (#214)
+    const r = await s.req('POST', '/api/admin/scenarios', body);
     expect(r.statusCode).toBe(201);
     expect(r.json()).toMatchObject({ status: 'draft', translations: { ko: { name: NOAH.translations.ko.name } } });
     expect(r.json()).not.toHaveProperty('compiled_prompt');

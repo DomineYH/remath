@@ -74,8 +74,10 @@ describe('providers (A-10 part, D-20)', () => {
 });
 
 // ---- A-4 admin scenarios (#26): create/update → draft, review c1–c8, publish 422 ×2 / compiled, delete 409; A-8 scenario.* rows.
-const SEO = S.ScenarioInput.parse(seoyeon);
-type Input = typeof SEO;
+const SAMPLE = S.ScenarioInput.parse(seoyeon), EMPTY = { problem_drawing: null, solution_drawing: null };
+type Input = typeof SAMPLE;
+/** The sample without its own pictures (#214): every slot is empty. */
+const SEO: Input = { ...SAMPLE, translations: { ko: { ...SAMPLE.translations.ko, ...EMPTY }, en: { ...SAMPLE.translations.en, ...EMPTY } } };
 const PW = 'abcd1234';
 async function env(t: Target = target()) {
   const a = t.api('admin'), teacher = t.api('teacher');
