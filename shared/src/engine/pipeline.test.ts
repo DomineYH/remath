@@ -720,7 +720,7 @@ describe('the summary input and the MOCK summary leave out whether the goal was 
     expect(seen).toHaveLength(1);
     const [msg] = seen[0].messages, [head, json] = [msg.content.slice(0, msg.content.indexOf('\n')), msg.content.slice(msg.content.indexOf('\n') + 1)];
     expect([msg.role, head]).toEqual(['user', '[REPORT]']);
-    expect(JSON.parse(json)).toEqual({ names: ['Eliciting', 'Extending', 'Taking Over', 'Other'], counts, verdict: 'clean' });
+    expect(JSON.parse(json)).toEqual({ names: ['Eliciting', 'Extending', 'Taking Over'], counts: { Eliciting: 5, Extending: 2 }, verdict: 'clean' });
     expect(Object.keys((seen[0].context as Extract<CompleteRequest['context'], { purpose: 'report' }>).report).sort()).toEqual(['counts', 'names', 'verdict']);
   });
   it('a reached and an unreached session with the same counts send the same summary request', async () => {

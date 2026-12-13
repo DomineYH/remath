@@ -31,12 +31,21 @@ const DRAWING: Record<string, string> = {
   ko: '60f01f493b62bb3a8229ff485bf14cbb1c2d8e1f226e60940c58c83088292cbc',
   en: '5785a23a7c2a9479ecd6a23661e1653fa66cba3610d91d2ccbd389aa1740174b',
 };
+/** #229 took `Other` out of the summary rule's name list after these hashes were captured (pinned in 229.test.ts). The edit is undone before
+ *  hashing, so the hashes still show that nothing else changed. Every seed's leverage list ends with Other. */
+const EDIT_229 = { ko: [')에만 집중하여', ' | Other)에만 집중하여'], en: [') and write a 2 to 4 sentence summary', ' | Other) and write a 2 to 4 sentence summary'] } as const;
+const before229 = (a: string | null, lang: 'ko' | 'en') => {
+  if (a === null) return null;
+  const [now, base] = EDIT_229[lang];
+  expect(a.split(now)).toHaveLength(2);
+  return a.replace(now, base);
+};
 
 describe('prompts that #211 must not change', () => {
   for (const [slug, s] of Object.entries(SEEDS)) for (const lang of LANGS) {
     it(`the compiled prompts of ${slug} ${lang} are the ones of c090af4`, async () => {
       const c = compileScenario(s, s.translations[lang], lang, TEMPLATES);
-      expect(await Promise.all([c.student, c.analysis, c.mentor].map(sha))).toEqual(COMPILED[`${slug}.${lang}`]);
+      expect(await Promise.all([c.student, before229(c.analysis, lang), c.mentor].map(sha))).toEqual(COMPILED[`${slug}.${lang}`]);
     });
   }
   it.each(LANGS)('neither depends on the brief templates (%s)', lang => {
