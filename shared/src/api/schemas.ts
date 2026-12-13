@@ -58,7 +58,7 @@ export const Translation = z.object({
   misconceptions: z.array(z.object({ kw: z.string(), h: z.string(), c: z.string() })).default([]),
   situation: z.string().default(''), student_solution: z.string().default(''),   // 수업 상황·학생 풀이: 예비교사에게 보이는 문구(#110). situation 은 어느 프롬프트에도 넣지 않고, student_solution 은 분석 프롬프트(#166)와 풀이 그림의 생성 요청(#211)에만 넣는다
   problem_drawing: drawingSlot({ problem: z.string() }), solution_drawing: drawingSlot({ problem: z.string(), student_solution: z.string() }),   // 키가 없는 입력(이전 클라이언트)은 null
-  brief_materials: BriefMaterials.default([]),   // 안내 자료(#213, ADR-0008): 예비교사에게 보이는 그림·영상 링크. 어느 프롬프트에도 넣지 않는다. 키가 없는 입력은 빈 목록
+  brief_materials: BriefMaterials.default([]),   // 안내 자료(#213, ADR-0008): 예비교사에게 보이는 그림·영상 링크와 올린 그림 파일(#215, ADR-0009). 어느 프롬프트에도 넣지 않는다. 키가 없는 입력은 빈 목록
 });
 /** 위자드 저장 본문(초안 저장·게시 전 상태). 두 언어판을 항상 함께 보낸다(SCN-2). */
 const ScenarioBase = z.object({
