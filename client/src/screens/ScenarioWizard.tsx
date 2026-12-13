@@ -70,8 +70,14 @@ function Wizard({ id }: { id: string | undefined }) {
     if (id) adminApi.getScenario(id).then(s => { setD(S.ScenarioInput.parse(s)); setLoadedName(s.translations[s.lang].name); setPublished(s.status === 'published'); setSlug(s.slug); }, setErr);
   }, [id]);
 
+  /** 거절된 첫 안내 자료를 지금의 줄 번호로. 그 줄을 지우면 남은 것 가운데 첫 번째, 없으면 빈칸이다. */
+  const badMaterial = ([bad]: MaterialError[]) => {
+    if (!bad) return undefined;
+    const edition = LANG_NAME[bad.lang], why = materialReason(t, bad.reason);
+    return bad.index === null ? t('materialErrList', `${edition}|${why}`) : t('materialErrAt', `${edition}|${bad.index + 1}|${why}`);
+  };
   /** 문자열 = 화면이 만든 문구(이름 필수), 그 밖 = ApiError → 사전 문구. */
-  const errMsg = err === undefined ? undefined : typeof err === 'string' ? err : errorText(t, err);
+  const errMsg = err === undefined ? badMaterial(badMaterials) : typeof err === 'string' ? err : errorText(t, err);
   const clean = useMemo(() => d && cleanDraft(d), [d]);
   const review = useMemo(() => clean && S.autoChecks(clean, TEMPLATES_OK), [clean]);
   if (!d || !clean || !review) return <AppShell account={<AccountMenu kind="admin" nickname={me.nickname} />} subnav={<AdminSubnav />}><ErrorLine message={errMsg} /></AppShell>;
@@ -84,7 +90,7 @@ function Wizard({ id }: { id: string | undefined }) {
   };
   const setSlots = (lang: Lang, p: Partial<Pick<Tr, 'problem_drawing' | 'solution_drawing'>>) => setD(d => d && { ...d, translations: { ...d.translations, [lang]: { ...d.translations[lang], ...p } } });
   const brief: BriefEdit = { runs, setRun: (at, r) => setRuns(x => ({ ...x, [at]: r })), setSlot: (lang, kind, slot) => setSlots(lang, { [`${kind}_drawing`]: slot }) };
-  const materials = { errors: badMaterials.filter(x => x.lang === d.lang), onErrors: (xs: MaterialError[]) => setBadMaterials(all => [...all.filter(x => x.lang !== d.lang), ...xs]) };
+  const materials = { errors: badMaterials.filter(x => x.lang === d.lang), onErrors: (xs: MaterialError[]) => setBadMaterials(all => (['ko', 'en'] as const).flatMap(l => l === d.lang ? xs : all.filter(x => x.lang === l))) };
   /** 그림을 만드는 중: 저장·게시와 "예시로 채우기"를 막는다. 늦게 온 그림이 바뀐 글의 자리에 들어가지 않게 한다. */
   const drawing = Object.values(runs).includes('running');
   /** 언어별 필드만 바뀐다(내부 설정·분류는 그대로). 비어 있는 판으로 가면 지금 판의 폼 필드를 옮겨 오고 안내한다(elicit 은 폼에 없는 언어 대사라 비운다: 저장 때 그 언어 기본값. 안내 그림과 안내 자료는 언어판마다 따로라 옮기지 않고, 그림을 만드는 중인 판은 비어 있어도 덮어쓰지 않는다). */
@@ -94,15 +100,13 @@ function Wizard({ id }: { id: string | undefined }) {
     setD({ ...d, lang: l, translations: fresh ? { ...d.translations, [l]: { ...structuredClone(tr), elicit: [], problem_drawing: null, solution_drawing: null, brief_materials: [] } } : d.translations });
     setCopied(fresh);
   };
-  const fillExample = () => { setD({ ...S.ScenarioInput.parse(seoyeon), lang: d.lang }); setCopied(false); setConfirmed([]); setStop(undefined); };
+  const fillExample = () => { setD({ ...S.ScenarioInput.parse(seoyeon), lang: d.lang }); setCopied(false); setConfirmed([]); setStop(undefined); setBadMaterials([]); };
   const canPublish = review.publishable && confirmed.length === MANUAL.length;
 
-  /** 거절된 안내 자료를 2단계에 표시하고 첫 번째 것을 오류 줄에 적는다. 보낸 목록에는 빈 줄이 없으므로 번호를 화면의 줄로 되돌린다. */
+  /** 거절된 안내 자료를 2단계에 표시한다(첫 번째 것은 오류 줄에도). 보낸 목록에는 빈 줄이 없으므로 번호를 화면의 줄로 되돌린다. */
   const refuseMaterials = (sent: MaterialError[]) => {
-    const bad = sent.map(x => x.index === null ? x : { ...x, index: d.translations[x.lang].brief_materials.flatMap((m, i) => blankRow(m) ? [] : [i])[x.index] });
-    const [{ lang, index, reason }] = bad, why = materialReason(t, reason);
-    setBadMaterials(bad); setStep(1);
-    setErr(index === null ? t('materialErrList', `${LANG_NAME[lang]}|${why}`) : t('materialErrAt', `${LANG_NAME[lang]}|${index + 1}|${why}`));
+    setBadMaterials(sent.map(x => x.index === null ? x : { ...x, index: d.translations[x.lang].brief_materials.flatMap((m, i) => blankRow(m) ? [] : [i])[x.index] }));
+    setStep(1);
   };
   /** 지금 판 elicit 이 비었으면 기본값을 채워 보낸다(#31). 새 시나리오는 한 번만 만들고, 그 뒤로는 같은 id 에 PUT(게시 실패 뒤 다시 눌러도 중복 생성 없음). */
   const save = async () => {
