@@ -30,9 +30,9 @@ export function BriefMaterialsField({ items, errors, onChange, onErrors }: {
     setShown(shown.filter((_, j) => j !== i));
     onErrors(errors.flatMap(x => x.index === null || x.index === i ? [] : [{ ...x, index: x.index > i ? x.index - 1 : x.index }]));
   };
-  const preview = (m: BriefMaterial, url: string) => {
+  const preview = (m: BriefMaterial, url: string, refused: boolean) => {
     if (!url) return <p className="hint">{t('materialPreviewEmpty')}</p>;
-    if (m.url.trim() && !briefUrlOk(m.url.trim())) return <p className="err">{t('materialErrAddress')}</p>;
+    if (m.url.trim() && !briefUrlOk(m.url.trim())) return refused ? null : <p className="err">{t('materialErrAddress')}</p>;
     return <>
       <BriefMaterialView key={`${m.kind}:${url}`} item={{ ...m, url }} />
       {m.kind === 'video' && briefUrlOk(url) && !videoEmbed(url) && <p className="hint">{t('materialVideoLinkNote')}</p>}
@@ -65,7 +65,7 @@ export function BriefMaterialsField({ items, errors, onChange, onErrors }: {
             <Field label={t('materialText')} htmlFor={`${at}-text`} hint={t(m.kind === 'image' ? 'materialTextHintImage' : 'materialTextHintVideo')}>
               <input id={`${at}-text`} value={m.text} onChange={e => edit(i, { text: e.target.value })} />
             </Field>
-            <div className="material-preview"><b>{t('materialPreview')}</b>{preview(m, shown[i] ?? '')}</div>
+            <div className="material-preview"><b>{t('materialPreview')}</b>{preview(m, shown[i] ?? '', errors.some(x => x.index === i && x.reason === 'address'))}</div>
             {errors.filter(x => x.index === i).map(x => <ErrorLine key={x.reason} message={materialReason(t, x.reason)} />)}
           </div>
         );

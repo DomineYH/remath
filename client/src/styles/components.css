@@ -231,6 +231,9 @@ pre.prompt{font-family:var(--mono);font-size:12px;line-height:1.6;background:var
 .brief-material img{display:block;max-width:100%;height:auto}
 .brief-material iframe{display:block;width:100%;aspect-ratio:16/9;border:0}
 .brief-material a{overflow-wrap:anywhere}
+.problem .brief-material{margin:10px 0 0}
+.problem .brief-material p{font-family:inherit;font-size:14px;line-height:1.55;color:var(--fg-2)}
+.problem .brief-material .hint{font-size:12px;color:var(--fg-3)}
 /* beside the chat the panel collapses sideways to a 44px handle (#203). The sections keep the open width, so nothing re-wraps while the panel moves;
    the thin scrollbar fits in the 16px side padding. Closed, the summary carries the border, so the whole 44px is the target */
 @media (min-width:901px){
