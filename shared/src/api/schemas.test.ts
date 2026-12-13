@@ -82,12 +82,13 @@ describe('ScenarioInput misconception alignment', () => {
 
 describe('audit log (ticket 20)', () => {
   const entry = { id: uuid, actor_id: null, action: 'auth.login_failed', target: 'tester1', meta: { realm: 'teacher' }, created_at: now };
-  it('AuditAction is the ticket-20 list verbatim', () => {
+  it('AuditAction is the ticket-20 list verbatim, plus the attachment actions (#215)', () => {
     expect(S.AuditAction.options).toEqual([
       'scenario.create', 'scenario.update', 'scenario.publish', 'scenario.delete',
       'group.create', 'group.update', 'group.delete',
       'user.create', 'user.password_reset', 'user.delete',
       'ai.update', 'admin.password_reset', 'auth.login_failed', 'auth.password_change',
+      'attachment.upload', 'attachment.delete',
     ]);
   });
   it('AuditEntry has no updated_at', () => {
@@ -157,6 +158,7 @@ describe('error codes', () => {
     expect(ERROR_STATUS.invalid_credentials).toBe(401);
     expect(ERROR_STATUS.nickname_taken).toBe(409);
     expect(ERROR_STATUS.validation_failed).toBe(400);
+    expect([ERROR_STATUS.attachment_too_large, ERROR_STATUS.attachment_type, ERROR_STATUS.storage_unavailable]).toEqual([413, 415, 503]);
   });
   it('route error lists use known codes', () => {
     for (const r of routes) for (const e of r.errors) expect(ErrorCode.options, `${r.method} ${r.path}`).toContain(e);
