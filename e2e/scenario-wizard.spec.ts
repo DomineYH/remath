@@ -1,8 +1,9 @@
-// #26 · B-1: admin → /admin/scenarios/new → "Fill example" (Seoyeon) → 7 steps → review 8 PASS + 4 confirmations → publish
+// #26 · B-1: admin → /admin/scenarios/new → "Fill example" (Seoyeon) → 7 steps → review 9 PASS + 4 confirmations → publish
 // → add user → group (member, scenario) → the teacher sees only that scenario; no group / no scenario notices on the way.
 // Then Edit → Save draft takes it off the teacher screen (user story 52).
 // The bot language is switched to English, so the new scenario ("Seoyeon") is told apart from the seeded Korean "서연".
 import { expect, test, type Page } from '@playwright/test';
+import defaults from '../db/seed/classification.json' with { type: 'json' };
 import seoyeon from '../db/seed/scenarios/seoyeon.json' with { type: 'json' };
 import { emptySlots } from './text-in-box';
 
@@ -52,11 +53,12 @@ test('B-1: wizard → fill example → review → publish → user and group →
   await expect(page.locator('label[for="f-mprefix"] .spine')).toHaveCount(0);
   await expect(page.locator('label[for="f-greet"] .spine')).toHaveCount(0);
 
-  // bot language → English: language fields swap, internal settings stay
+  // bot language → English: language fields swap, internal settings stay, untouched default classification rows follow the language (#227)
   await page.getByRole('group', { name: 'Bot language' }).getByRole('button', { name: 'English' }).click();
   await expect(page.locator('#f-name')).toHaveValue('Seoyeon');
   await expect(page.locator('.notice.info')).toContainText('You are editing the English dialogue set');
   await expect(page.locator('.notice.info')).toContainText('The saved 한국어 set is kept as well.');
+  await expect(page.locator('.notice.info')).toContainText('In step 5, the default categories you had not changed were switched to the English default set.');
 
   // walk all seven steps with Next
   for (let i = 0; i < 6; i++) {
@@ -68,13 +70,16 @@ test('B-1: wizard → fill example → review → publish → user and group →
       await expect(page.locator('.mis')).toHaveCount(3);
       await expect(page.locator('#m-kw-0')).toHaveValue(seoyeon.translations.en.misconceptions[0].kw);
     }
-    if (i === 4) await expect(page.locator('.notice.ok')).toContainText('Classification on · 4 leverage / 9 object categories.');
+    if (i === 4) {
+      await expect(page.locator('.notice.ok')).toContainText('Classification on · 4 leverage / 9 object categories.');
+      await expect(page.getByLabel('Leverage 1 · When it applies')).toHaveValue(defaults.en.leverage[0].desc);
+    }
     if (i < 5) await page.getByRole('button', { name: 'Next →' }).click();
   }
   for (const [i, name] of STEPS.entries()) await expect(steps.nth(i)).toHaveAccessibleName(name);
 
-  // step 6: eight automatic checks pass, four confirmations
-  await expect(page.getByRole('list', { name: 'Automatic checks' }).locator('.st')).toHaveText(Array(8).fill('PASS'));
+  // step 6: nine automatic checks pass, four confirmations
+  await expect(page.getByRole('list', { name: 'Automatic checks' }).locator('.st')).toHaveText(Array(9).fill('PASS'));
   const manual = page.getByRole('group', { name: 'Admin confirmation' }).getByRole('checkbox');
   await expect(manual).toHaveCount(4);
   for (const c of await manual.all()) await c.check();
@@ -151,7 +156,7 @@ test('a blank student solution → step 6 shows the c8 warning in both screen la
   await page.getByLabel("Student's solution").fill('   ');
   await steps.nth(5).click();
   const checks = page.getByRole('list', { name: 'Automatic checks' });
-  await expect(checks.locator('.st')).toHaveText([...Array(7).fill('PASS'), 'INFO']);
+  await expect(checks.locator('.st')).toHaveText([...Array(7).fill('PASS'), 'INFO', 'PASS']);
   await expect(checks.getByRole('listitem').nth(7)).toContainText('"Student\'s solution" is empty. An utterance in which the teacher restates the student\'s solution to check it may be misclassified as Taking Over. Fill it in at step 2 (can still publish)');
 
   await page.getByRole('group', { name: 'Interface language' }).getByRole('button', { name: '한' }).click();
@@ -169,6 +174,27 @@ test('a blank student solution → step 6 shows the c8 warning in both screen la
   await page.getByRole('button', { name: 'Publish', exact: true }).click();
   await expect(page).toHaveURL('/admin/scenarios');
   await expect(page.getByRole('article').filter({ has: page.getByRole('heading', { name: 'Seoyeon' }) }).locator('.pill').first()).toHaveText('Published');
+});
+
+// #227: the report shows the category descriptions as stored, so they have to be in the bot language from the wizard on.
+test('English → fill example → save draft → test chat → one question → End session: the report describes the categories in English', async ({ page }) => {
+  await adminLogin(page);
+  await page.getByRole('button', { name: '＋ New scenario' }).click();
+  await page.getByRole('group', { name: 'Bot language' }).getByRole('button', { name: 'English' }).click();
+  await page.getByRole('button', { name: 'Fill example (Seoyeon)' }).click();
+  await page.getByRole('button', { name: 'Save draft' }).click();
+  await expect(page).toHaveURL('/admin/scenarios');
+  await page.getByRole('article').filter({ has: page.getByRole('heading', { name: 'Seoyeon' }) }).getByRole('button', { name: 'Test chat' }).click();
+  await expect(page).toHaveURL(/\/test\?session=/);
+
+  const students = page.getByRole('log').locator('.msg.student'), before = await students.count();
+  await page.getByRole('textbox', { name: 'Message' }).fill('Can you tell me how you solved it?');
+  await page.getByRole('button', { name: 'Send' }).click();
+  await expect(students).toHaveCount(before + 1);
+  await page.getByRole('button', { name: 'End session', exact: true }).click();
+  const descriptions = page.getByRole('region', { name: 'Session analysis · question types' }).locator('.rdesc');
+  await expect(descriptions).toHaveText(defaults.en.leverage.map(r => r.desc));
+  for (const text of await descriptions.allTextContents()) expect(text).not.toMatch(/\p{Script=Hangul}/u);
 });
 
 // #31: a scenario made from scratch has no elicit lines; the wizard save fills the mockup defaults,
