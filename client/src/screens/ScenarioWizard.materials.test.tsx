@@ -28,7 +28,7 @@ const BLANK = S.Translation.parse({ misconceptions: SEO.translations.ko.misconce
 async function mount(scenario: Input, lang: 'ko' | 'en' = 'en') {
   localStorage.setItem('remath.ui.lang', lang);
   api.getScenario.mockResolvedValue(stored(scenario));
-  render(<LangProvider><MemoryRouter initialEntries={[`/admin/scenarios/${ID}`]}><Routes><Route path="/admin/scenarios" element={<output>LIST</output>} /><Route path="/admin/scenarios/:id" element={<ScenarioWizard />} /></Routes></MemoryRouter></LangProvider>);
+  render(<LangProvider><MemoryRouter initialEntries={[`/admin/scenarios/${ID}`]}><Routes><Route path="/admin/scenarios" element={null} /><Route path="/admin/scenarios/:id" element={<ScenarioWizard />} /></Routes></MemoryRouter></LangProvider>);
   await screen.findByRole('navigation', { name: lang === 'en' ? 'Wizard steps' : '위자드 단계' });
 }
 const click = (name: string) => act(async () => { fireEvent.click(screen.getByRole('button', { name })); });
