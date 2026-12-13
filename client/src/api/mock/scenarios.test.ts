@@ -487,6 +487,26 @@ describeMock('#215 the files a save or a deletion gives up, like the server', ()
     await admin.deleteScenario(id);
     expect([left(), dropped()]).toEqual([[f2], [[f1, { scenario_id: id, cause: 'scenario.delete' }]]]);
   });
+  it.each(['the record of the deleted file cannot be saved', 'the file cannot be removed'])('a save and a deletion stand when %s, and memory and Storage hold the same', async why => {
+    const inner = memoryStorage(), full = () => { throw new Error('QuotaExceededError'); };
+    const storage = { ...inner,
+      setItem: (k: string, v: string) => k === STORAGE_KEY && v.includes('"attachment.delete"') ? full() : inner.setItem(k, v),
+      removeItem: (k: string) => why === 'the file cannot be removed' ? full() : inner.removeItem(k) };
+    const t = mockTarget({ store: new Store(storage, () => seedDb(T0)) }), { admin } = await env(t), ids: string[] = [];
+    for (let i = 0; i < 2; i++) ids.push((await admin.uploadAttachment(new Blob(['GIF89a......']))).id);
+    const same = () => { expect(JSON.parse(inner.getItem(STORAGE_KEY)!)).toEqual(t.store.db); expect(t.store.db.audit_log.filter(a => a.action === 'attachment.delete')).toEqual([]); };
+    const made = await admin.createScenario(lists([pic(ids[0])], [])), { id } = made;
+    // the empty picture slots of this save are filled after its clean-up
+    const saved = await admin.updateScenario(id, lists([pic(ids[1])], []));
+    expect(saved.translations.ko.brief_materials).toEqual([pic(ids[1])]);
+    expect(made.brief_drawings.length).toBeGreaterThan(0);
+    expect(saved.brief_drawings).toEqual(made.brief_drawings);
+    expect([saved.translations.ko.problem_drawing, saved.translations.en.solution_drawing]).not.toContain(null);
+    same();
+    await admin.deleteScenario(id);
+    expect((await admin.listScenarios()).map(s => s.id)).not.toContain(id);
+    same();
+  });
 });
 
 describeMock('#213 stored mock DB', () => {
