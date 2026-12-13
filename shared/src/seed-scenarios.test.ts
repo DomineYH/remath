@@ -122,6 +122,7 @@ describe('sample scenarios: brief pictures (#214)', () => {
   const ANSWERS: Record<string, RegExp> = {
     gabriel: /2\/4|1\/8|5\/8/, hajun: /더 많|ate more/, jiwoo: /1컵보다|(more|less) than (1|one) cup|6\/10/i, noah: /더 많|gets more|똑같|the same|2\/3|4\/6/, seoyeon: /길어|longer|0\.70/,
   };
+  const ANNOUNCES = /답|answer|[<>=]/i;   // an answer or a comparison, in any sample
   for (const [slug, json, spec] of SAMPLES) {
     const s = ScenarioInput.parse(json);
     for (const lang of ['ko', 'en'] as const) {
@@ -134,7 +135,7 @@ describe('sample scenarios: brief pictures (#214)', () => {
         for (const said of [t.elicit.find(line => spec.answer[lang].test(line)), t.aha]) expect(said).toMatch(ANSWERS[slug]);
         const labels = briefSpec(t.problem_drawing)!.shapes.flatMap(x => x.kind === 'text' ? [x.text] : []);
         expect(labels).not.toEqual([]);
-        expect(labels.filter(l => ANSWERS[slug].test(l))).toEqual([]);
+        expect(labels.filter(l => ANSWERS[slug].test(l) || ANNOUNCES.test(l))).toEqual([]);
       });
     }
   }
