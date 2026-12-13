@@ -4,7 +4,7 @@ import { readFileSync } from 'node:fs';
 import { Writable } from 'node:stream';
 import { createClient } from '@supabase/supabase-js';
 import { ATTACHMENT_ID, ATTACHMENT_MAX_BYTES } from '@remath/shared';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { buildApp } from '../app.ts';
 import type { AttachmentStore } from '../attachments.ts';
 import { sha256 } from '../auth.ts';
@@ -255,16 +255,64 @@ describe('GET /api/attachments/:id', () => {
     expect(errors(t.lines)).toEqual(['attachment read failed: no answer from <store> today']);
     expect(r.body).not.toContain('vercel-storage');
   });
-  it('a store stream that breaks after its first bytes ends the connection: the client never takes it for a whole file', async () => {
-    let n = 0;
-    const t = await setup({ get: async () => ({ stream: new ReadableStream({ async pull(c) { if (n++) { await new Promise(ok => setTimeout(ok, 50)); throw new Error('injected stream failure'); } c.enqueue(new Uint8Array(BODY)); } }) }) });
-    const base = await t.app.listen({ port: 0, host: '127.0.0.1' });
+  const BROKEN = `injected break at https://abc123.private.blob.vercel-storage.com/attachments/${FILE} now`;
+  const streamed = (source: UnderlyingDefaultSource<Uint8Array>): AttachmentStore['get'] => async () => ({ stream: new ReadableStream<Uint8Array>(source) });
+  const wait = (ms: number) => new Promise(ok => setTimeout(ok, ms));
+  /** The server on a real socket. */
+  async function listening(get: AttachmentStore['get']) {
+    const t = await setup({ get }), base = await t.app.listen({ port: 0, host: '127.0.0.1' });
+    return { ...t, base, fetchFile: (signal?: AbortSignal) => fetch(`${base}/api/attachments/${FILE}`, { headers: { cookie: 'remath_admin=admin' }, signal }) };
+  }
+  it.each<[string, UnderlyingDefaultSource<Uint8Array>]>([
+    ['at once', { start(c) { c.error(new Error(BROKEN)); } }],
+    ['after a while', { async pull() { await wait(20); throw new Error(BROKEN); } }],
+    ['after an empty piece', { start(c) { c.enqueue(new Uint8Array()); }, async pull() { await wait(20); throw new Error(BROKEN); } }],
+  ])('a store stream that breaks before its first byte (%s) is a 503 like a failing store, with nothing of the file', async (_, source) => {
+    const t = await listening(streamed(source));
     try {
-      const r = await fetch(`${base}/api/attachments/${FILE}`, { headers: { cookie: 'remath_admin=admin' } });
-      expect(r.status).toBe(200);
-      await expect(r.blob()).rejects.toThrow();
+      const r = await t.fetchFile(), text = await r.text();
+      expect([r.status, JSON.parse(text).error.code]).toEqual([503, 'storage_unavailable']);
+      expect(r.headers.get('content-type')).toContain('application/json');
+      expect(['etag', 'content-disposition', 'cache-control'].map(h => r.headers.get(h))).toEqual([null, null, null]);
+      expect(errors(t.lines)).toEqual(['attachment read failed: injected break at <store> now']);
+      expect(JSON.stringify([t.lines, text])).not.toContain('vercel-storage');
     } finally { await t.app.close(); }
-    expect(t.lines.filter(l => JSON.stringify(l).includes('injected stream failure'))).toHaveLength(1);
+  });
+  it.each([0, 50])('a store stream that breaks %i ms after its first bytes ends the connection: the client never takes it for a whole file, and the log holds no store address', async ms => {
+    let n = 0;
+    const t = await listening(streamed({ async pull(c) { if (n++) { if (ms) await wait(ms); throw new Error(BROKEN); } c.enqueue(new Uint8Array(BODY)); } }));
+    try {
+      await expect(t.fetchFile().then(r => { expect(r.status).toBe(200); return r.blob(); })).rejects.toThrow();
+    } finally { await t.app.close(); }
+    expect(t.lines.filter(l => JSON.stringify(l).includes('injected break'))).toHaveLength(1);
+    expect(JSON.stringify(t.lines)).not.toContain('vercel-storage');
+  });
+  it('an empty store stream is an empty file', async () => {
+    const t = await listening(streamed({ start(c) { c.close(); } }));
+    try {
+      const r = await t.fetchFile();
+      expect([r.status, (await r.blob()).size, errors(t.lines)]).toEqual([200, 0, []]);
+    } finally { await t.app.close(); }
+  });
+  it.each(['while the store has not answered', 'before the first byte', 'after the first bytes'])('a client that goes away %s: the store stream is closed and the server goes on', async when => {
+    const cancel = vi.fn(), gone = new AbortController(), asked = vi.fn();
+    let answerStore = () => {};
+    const source: UnderlyingDefaultSource<Uint8Array> = { start(c) { if (when === 'after the first bytes') c.enqueue(new Uint8Array(BODY)); }, cancel };
+    const t = await listening(async id => {
+      asked();
+      if (when === 'while the store has not answered') await new Promise<void>(ok => { answerStore = ok; });
+      return streamed(source)(id);
+    });
+    try {
+      const r = t.fetchFile(gone.signal);
+      if (when === 'after the first bytes') await (await r).body!.getReader().read(); else { r.catch(() => {}); await vi.waitFor(() => expect(asked).toHaveBeenCalled()); await wait(20); }
+      gone.abort();
+      await wait(50);
+      answerStore();
+      await vi.waitFor(() => expect(cancel).toHaveBeenCalledTimes(1));
+      expect((await fetch(`${t.base}/healthz`)).status).toBe(200);
+      expect(errors(t.lines)).toEqual([]);
+    } finally { await t.app.close(); }
   });
   it('without a store every file is missing', async () => {
     const t = await setup({ store: false }), r = await t.read(FILE, 'admin');
