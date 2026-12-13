@@ -3,7 +3,7 @@
 // and never overlaps the internal panel; dark mode flips data-theme;
 // EN↔한 changes the interface copy but not the chatbot lines.
 import { expect, test, type Locator, type Page } from '@playwright/test';
-import { apart, chatHead, docFits, inside, install, modalTitle, pickCard, TOL } from './text-in-box';
+import { apart, chatHead, docFits, emptySlots, inside, install, modalTitle, pickCard, TOL } from './text-in-box';
 
 // Headless Chromium hides scrollbars; drop that flag so long screens get a 15px classic scrollbar (only 385px of content).
 test.use({ viewport: { width: 400, height: 800 }, launchOptions: { ignoreDefaultArgs: ['--hide-scrollbars'] } });
@@ -391,6 +391,7 @@ test('B-4 · #146: saved long unbroken scenario and group names stay inside the 
   const LONG = 'Supercalifragilisticexpialidocious_scenario_name', G40 = 'Supercalifragilisticexpialidocious_group', W40 = 'W'.repeat(40);
   const TEACHER = 'longname146';
   await install(page);
+  await emptySlots(page, 'gabriel');
   await page.goto('/admin');
   await page.getByLabel('Admin ID').fill('admin');
   await page.getByLabel('Password', { exact: true }).fill('E2eAdmin123');

@@ -1,4 +1,5 @@
-// #146: measure whether text stays inside its box (pick card, chat header column, modal), and switch the UI language (#209), shared by e2e specs.
+// #146: measure whether text stays inside its box (pick card, chat header column, modal), switch the UI language (#209), and empty a sample's brief pictures (#214), shared by e2e specs.
+import { readFileSync } from 'node:fs';
 import { expect, type Page } from '@playwright/test';
 
 /** sub-pixel tolerance for text and box edges */
@@ -88,4 +89,11 @@ export const modalTitle = (page: Page) => page.evaluate(async () => {
   await window.t146settle();
   const d = document.querySelector('dialog[open].modal')!;
   return { title: window.t146text(d.querySelector('h3')!), box: window.t146content(d), sw: d.scrollWidth, cw: d.clientWidth };
+});
+
+/** The app loads the sample without its own brief pictures (#214) in these editions, so those slots are empty. Call it before the first navigation. */
+export const emptySlots = (page: Page, slug: string, langs: ('ko' | 'en')[] = ['ko', 'en']) => page.route(`**/seed/scenarios/${slug}.json*`, route => {
+  const sample = JSON.parse(readFileSync(new URL(`../db/seed/scenarios/${slug}.json`, import.meta.url), 'utf8'));
+  for (const lang of langs) Object.assign(sample.translations[lang], { problem_drawing: null, solution_drawing: null });
+  return route.fulfill({ contentType: 'text/javascript', body: `export default ${JSON.stringify(sample)}` });
 });

@@ -126,7 +126,9 @@ describe('seed (D-16)', () => {
     expect(t.scenarios.map(s => [s.slug, s.status])).toEqual(SLUGS.map(s => [s, 'published']));
     for (const s of t.scenarios) {
       expect(s.compiled_prompt).toEqual(sampleRows(String(s.slug), samples[String(s.slug)]).compiled);
-      expect(t.scenario_translations.filter(tr => tr.scenario_id === s.id).map(tr => tr.lang)).toEqual(['ko', 'en']);
+      const { ko, en } = ScenarioInput.parse(samples[String(s.slug)]).translations;
+      expect(t.scenario_translations.filter(tr => tr.scenario_id === s.id).map(tr => [tr.lang, tr.problem_drawing, tr.solution_drawing]))
+        .toEqual([['ko', ko.problem_drawing, ko.solution_drawing], ['en', en.problem_drawing, en.solution_drawing]]);   // with their brief pictures (#214)
     }
 
     const before = structuredClone(t);

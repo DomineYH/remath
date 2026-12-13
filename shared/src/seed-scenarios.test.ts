@@ -7,6 +7,7 @@ import presets from '@remath/seed/emoji-presets.json';
 import seoyeon from '@remath/seed/scenarios/seoyeon.json';
 import { describe, expect, it } from 'vitest';
 import { ScenarioInput } from './api/schemas.ts';
+import { BRIEF_KINDS, briefSpec, briefStale } from './brief.ts';
 import { autoChecks } from './review.ts';
 import { usableKw } from './engine/engine.ts';
 
@@ -110,6 +111,31 @@ describe('sample scenarios: trigger-2 question frames are one sentence each (#16
       frames.forEach((f, i) => it(`${slug} ${lang}: t2 frame ${i + 1} is one sentence`, () => {
         expect(sentences(f.trim()), f).toBe(1);
       }));
+    }
+  }
+});
+
+// #214: each edition carries its two brief pictures, made from that edition's own texts. The teacher sees the problem picture before the
+// talk, so no label states the student's first answer or the answer reached at the end. `forbidden` above is about the greeting: it also
+// bars words of the problem itself, such as "Table B", so the pictures have their own patterns.
+describe('sample scenarios: brief pictures (#214)', () => {
+  const ANSWERS: Record<string, RegExp> = {
+    gabriel: /2\/4|1\/8|5\/8/, hajun: /더 많|ate more/, jiwoo: /1컵보다|(more|less) than (1|one) cup|6\/10/i, noah: /더 많|gets more|똑같|the same|2\/3|4\/6/, seoyeon: /길어|longer|0\.70/,
+  };
+  for (const [slug, json, spec] of SAMPLES) {
+    const s = ScenarioInput.parse(json);
+    for (const lang of ['ko', 'en'] as const) {
+      const t = s.translations[lang];
+      it.each(BRIEF_KINDS)(`${slug} ${lang}: the %s picture is there and was made from the current texts`, kind => {
+        expect(briefSpec(t[`${kind}_drawing`])).not.toBeNull();
+        expect(briefStale(kind, t[`${kind}_drawing`], t)).toBe(false);
+      });
+      it(`${slug} ${lang}: no label of the problem picture states an answer`, () => {
+        for (const said of [t.elicit.find(line => spec.answer[lang].test(line)), t.aha]) expect(said).toMatch(ANSWERS[slug]);
+        const labels = briefSpec(t.problem_drawing)!.shapes.flatMap(x => x.kind === 'text' ? [x.text] : []);
+        expect(labels).not.toEqual([]);
+        expect(labels.filter(l => ANSWERS[slug].test(l))).toEqual([]);
+      });
     }
   }
 });

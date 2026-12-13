@@ -133,7 +133,15 @@
     }
    ],
    "situation": "초등학교 3학년 지우가 아래 문제를 혼자 풀었습니다. 지우와 일대일로 이야기하며 어떻게 생각했는지 알아보세요.",
-   "student_solution": "4칸 중 3칸, 6칸 중 3칸을 색칠한 네모 두 개를 그렸습니다.\n색칠한 칸 3+3=6, 전체 칸 4+6=10으로 6/10을 만들었습니다.\n답: \"1컵보다 적어요.\""
+   "student_solution": "4칸 중 3칸, 6칸 중 3칸을 색칠한 네모 두 개를 그렸습니다.\n색칠한 칸 3+3=6, 전체 칸 4+6=10으로 6/10을 만들었습니다.\n답: \"1컵보다 적어요.\"",
+   "problem_drawing": {
+    "spec": {"v": 1, "w": 400, "h": 240, "shapes": [{"kind": "text", "x": 200, "y": 30, "text": "마틴의 반죽", "size": 20, "anchor": "middle"}, {"kind": "rect", "x": 40, "y": 80, "w": 120, "h": 90, "stroke": "black", "sw": 2}, {"kind": "text", "x": 100, "y": 195, "text": "볼", "size": 16, "anchor": "middle"}, {"kind": "text", "x": 100, "y": 125, "text": "밀가루 3/4 컵", "size": 16, "anchor": "middle"}, {"kind": "rect", "x": 240, "y": 80, "w": 120, "h": 90, "stroke": "black", "sw": 2}, {"kind": "text", "x": 300, "y": 195, "text": "더 넣기", "size": 16, "anchor": "middle"}, {"kind": "text", "x": 300, "y": 125, "text": "밀가루 3/6 컵", "size": 16, "anchor": "middle"}]},
+    "source": {"problem": "마틴은 반죽을 만들고 있습니다. 먼저 볼에 밀가루 3/4 컵을 붓고 3/6 컵을 더 넣습니다. 마틴이 사용한 밀가루는 모두 합쳐서 1컵보다 많을까요, 아니면 적을까요?"}
+   },
+   "solution_drawing": {
+    "spec": {"v": 1, "w": 600, "h": 300, "shapes": [{"kind": "rect", "x": 40, "y": 50, "w": 180, "h": 40, "fill": "blue"}, {"kind": "rect", "x": 40, "y": 50, "w": 240, "h": 40, "stroke": "black"}, {"kind": "line", "x1": 100, "y1": 50, "x2": 100, "y2": 90, "stroke": "black"}, {"kind": "line", "x1": 160, "y1": 50, "x2": 160, "y2": 90, "stroke": "black"}, {"kind": "line", "x1": 220, "y1": 50, "x2": 220, "y2": 90, "stroke": "black"}, {"kind": "text", "x": 160, "y": 115, "text": "3/4", "size": 18, "anchor": "middle"}, {"kind": "rect", "x": 320, "y": 50, "w": 120, "h": 40, "fill": "blue"}, {"kind": "rect", "x": 320, "y": 50, "w": 240, "h": 40, "stroke": "black"}, {"kind": "line", "x1": 360, "y1": 50, "x2": 360, "y2": 90, "stroke": "black"}, {"kind": "line", "x1": 400, "y1": 50, "x2": 400, "y2": 90, "stroke": "black"}, {"kind": "line", "x1": 440, "y1": 50, "x2": 440, "y2": 90, "stroke": "black"}, {"kind": "line", "x1": 480, "y1": 50, "x2": 480, "y2": 90, "stroke": "black"}, {"kind": "line", "x1": 520, "y1": 50, "x2": 520, "y2": 90, "stroke": "black"}, {"kind": "text", "x": 440, "y": 115, "text": "3/6", "size": 18, "anchor": "middle"}, {"kind": "text", "x": 40, "y": 180, "text": "3+3=6, 4+6=10", "size": 20}, {"kind": "text", "x": 40, "y": 215, "text": "6/10", "size": 20}, {"kind": "text", "x": 40, "y": 260, "text": "1컵보다 적어요.", "size": 20}]},
+    "source": {"problem": "마틴은 반죽을 만들고 있습니다. 먼저 볼에 밀가루 3/4 컵을 붓고 3/6 컵을 더 넣습니다. 마틴이 사용한 밀가루는 모두 합쳐서 1컵보다 많을까요, 아니면 적을까요?", "student_solution": "4칸 중 3칸, 6칸 중 3칸을 색칠한 네모 두 개를 그렸습니다.\n색칠한 칸 3+3=6, 전체 칸 4+6=10으로 6/10을 만들었습니다.\n답: \"1컵보다 적어요.\""}
+   }
   },
   "en": {
    "name": "Jiwoo",
@@ -174,7 +182,15 @@
     }
    ],
    "situation": "Jiwoo, a 3rd grader, has just solved the problem below on her own. Talk with her one-on-one and find out how she was thinking.",
-   "student_solution": "Drew two rectangles: 3 of 4 parts shaded, and 3 of 6 parts shaded.\nAdded the shaded parts, 3+3=6, and all the parts, 4+6=10, to get 6/10.\nAnswer: \"Less than 1 cup.\""
+   "student_solution": "Drew two rectangles: 3 of 4 parts shaded, and 3 of 6 parts shaded.\nAdded the shaded parts, 3+3=6, and all the parts, 4+6=10, to get 6/10.\nAnswer: \"Less than 1 cup.\"",
+   "problem_drawing": {
+    "spec": {"v": 1, "w": 500, "h": 260, "shapes": [{"kind": "text", "x": 250, "y": 30, "text": "Flour for the dough", "size": 20, "anchor": "middle"}, {"kind": "rect", "x": 40, "y": 80, "w": 160, "h": 100, "stroke": "black", "sw": 2}, {"kind": "text", "x": 120, "y": 135, "text": "flour", "size": 18, "anchor": "middle"}, {"kind": "text", "x": 120, "y": 210, "text": "3/4 cup", "size": 20, "anchor": "middle"}, {"kind": "rect", "x": 300, "y": 80, "w": 160, "h": 100, "stroke": "black", "sw": 2}, {"kind": "text", "x": 380, "y": 135, "text": "flour", "size": 18, "anchor": "middle"}, {"kind": "text", "x": 380, "y": 210, "text": "3/6 cup", "size": 20, "anchor": "middle"}]},
+    "source": {"problem": "Martin is making dough. He pours 3/4 cup of flour into a bowl, then adds 3/6 cup more. Altogether, did Martin use more or less than 1 cup of flour?"}
+   },
+   "solution_drawing": {
+    "spec": {"v": 1, "w": 500, "h": 300, "shapes": [{"kind": "rect", "x": 50, "y": 40, "w": 120, "h": 50, "stroke": "black", "fill": "blue"}, {"kind": "rect", "x": 50, "y": 40, "w": 160, "h": 50, "stroke": "black"}, {"kind": "line", "x1": 90, "y1": 40, "x2": 90, "y2": 90, "stroke": "black"}, {"kind": "line", "x1": 130, "y1": 40, "x2": 130, "y2": 90, "stroke": "black"}, {"kind": "line", "x1": 170, "y1": 40, "x2": 170, "y2": 90, "stroke": "black"}, {"kind": "text", "x": 130, "y": 115, "text": "3/4", "size": 18, "anchor": "middle"}, {"kind": "rect", "x": 270, "y": 40, "w": 90, "h": 50, "stroke": "black", "fill": "blue"}, {"kind": "rect", "x": 270, "y": 40, "w": 180, "h": 50, "stroke": "black"}, {"kind": "line", "x1": 300, "y1": 40, "x2": 300, "y2": 90, "stroke": "black"}, {"kind": "line", "x1": 330, "y1": 40, "x2": 330, "y2": 90, "stroke": "black"}, {"kind": "line", "x1": 360, "y1": 40, "x2": 360, "y2": 90, "stroke": "black"}, {"kind": "line", "x1": 390, "y1": 40, "x2": 390, "y2": 90, "stroke": "black"}, {"kind": "line", "x1": 420, "y1": 40, "x2": 420, "y2": 90, "stroke": "black"}, {"kind": "text", "x": 360, "y": 115, "text": "3/6", "size": 18, "anchor": "middle"}, {"kind": "text", "x": 250, "y": 170, "text": "3+3=6", "size": 22, "anchor": "middle"}, {"kind": "text", "x": 250, "y": 200, "text": "4+6=10", "size": 22, "anchor": "middle"}, {"kind": "text", "x": 250, "y": 235, "text": "6/10", "size": 26, "anchor": "middle"}, {"kind": "text", "x": 250, "y": 275, "text": "Less than 1 cup", "size": 22, "anchor": "middle"}]},
+    "source": {"problem": "Martin is making dough. He pours 3/4 cup of flour into a bowl, then adds 3/6 cup more. Altogether, did Martin use more or less than 1 cup of flour?", "student_solution": "Drew two rectangles: 3 of 4 parts shaded, and 3 of 6 parts shaded.\nAdded the shaded parts, 3+3=6, and all the parts, 4+6=10, to get 6/10.\nAnswer: \"Less than 1 cup.\""}
+   }
   }
  }
 }

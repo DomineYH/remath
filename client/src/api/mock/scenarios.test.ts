@@ -184,6 +184,10 @@ describeMock('a save fills the empty brief drawing slots, like the server (#211)
     const b = await admin.updateScenario(a.id, none), published = await admin.publishScenario(a.id, { confirmed: [...ALL] });
     expect([outcomes(b), published.status, pictures(published), p.calls.length]).toEqual([{}, 'published', [null, null, null, null], 2]);
   });
+  it('a sample saved as it is keeps the pictures it came with (#214): no call, nothing reported', async () => {
+    const p = recorder(), { admin } = await env(mockTarget({ provider: p.provider })), s = await admin.createScenario(SAMPLE);
+    expect([outcomes(s), p.calls, s.translations]).toEqual([{}, [], SAMPLE.translations]);
+  });
   it('a save that overtakes a slower one keeps its own text and pictures', async () => {
     let open!: () => void, held = 0;
     const opened = new Promise<void>(r => { open = r; });
