@@ -118,6 +118,14 @@ describe('backup file (H-30, T-1 e)', () => {
     s.close();
   });
 
+  it('writes the brief materials as JSON text, an empty list as [] (#213)', async () => {
+    const list = [{ kind: 'image', section: 'problem', url: 'https://example.org/a.png', text: '막대 "둘"' }];
+    const data = { ...DATA, scenario_translations: [{ id: 'tr1', scenario_id: 'c1', lang: 'ko', brief_materials: list }, { id: 'tr2', scenario_id: 'c1', lang: 'en', brief_materials: [] }] };
+    const s = open((await backup(fakeDb(data).db, { dir: tmp(), keep: 3, now: D1 })).file);
+    expect(s.prepare('select brief_materials from scenario_translations order by id').pluck().all()).toEqual([JSON.stringify(list), '[]']);
+    s.close();
+  });
+
   it('drops rows whose parent was not read (written mid-run) so the file restores in FK order; actor_id is nulled', async () => {
     const dir = tmp();
     // 부모 테이블을 읽은 뒤 커밋된 자식들: 새 사용자 u2 의 세션·발화·그룹 소속, 새 그룹 g9 의 시나리오 연결, 새 시나리오의 번역, 새 사용자의 감사 행.

@@ -3,6 +3,7 @@
 import * as S from '@remath/shared';
 import { compileScenario, TEMPLATES } from '@remath/prompts';
 import { MOCK_BRIEF_DRAWINGS } from '@remath/shared/drawing-fixtures';
+import { REFUSED_LISTS } from '@remath/shared/material-cases';
 import { mockProvider, type Provider } from '@remath/shared/engine';
 import seoyeon from '@remath/seed/scenarios/seoyeon.json';
 import { describe, expect, it } from 'vitest';
@@ -428,6 +429,44 @@ describeMock('#211 stored mock DB', () => {
       const s = await admin.getScenario(id);
       expect(S.ScenarioAdmin.strict().parse(s)).toEqual(s);
       expect(slotsOf(s)).toEqual({ ko: [null, null], en: [null, null] });
+    }
+  });
+});
+
+// #213 (ADR-0008): one list of brief materials per edition, refused by the same table as the server (server/src/routes/admin-materials.test.ts).
+describe('#213 brief materials in storage', () => {
+  const KO: S.BriefMaterial[] = [{ kind: 'image', section: 'problem', url: 'https://example.org/ko.png', text: ' 막대 둘 ' }, { kind: 'video', section: 'solution', url: 'https://vimeo.com/76979871', text: '' }];
+  const EN: S.BriefMaterial[] = [{ kind: 'video', section: 'situation', url: 'https://youtu.be/dQw4w9WgXcQ', text: 'Lesson' }];
+  const body = (ko: unknown, en: unknown = []) => ({ ...SEO, translations: { ko: { ...SEO.translations.ko, brief_materials: ko }, en: { ...SEO.translations.en, brief_materials: en } } }) as Input;
+  it.each(REFUSED_LISTS)('$name: create and update are refused with the item and the reason, and nothing is saved', async ({ list, at, code }) => {
+    const { admin } = await env(), id = (await admin.listScenarios()).find(s => s.slug === 'seoyeon')!.id, before = await admin.getScenario(id);
+    for (const save of [() => admin.createScenario(body(list)), () => admin.updateScenario(id, body(list))]) {
+      const details = (await rejects(save(), 400, 'validation_failed')).body.error.details as { code: string; path: PropertyKey[] }[];
+      expect(details.map(d => ({ code: d.code, path: d.path.map(String) }))).toContainEqual({ code, path: ['translations', 'ko', 'brief_materials', ...at] });
+    }
+    expect([(await admin.listScenarios()).length, await admin.getScenario(id)]).toEqual([5, before]);
+  });
+  it('both lists come back as sent per edition; the teacher row has the list of the active edition', async () => {
+    const { admin, teacher } = await env(), { id } = await admin.createScenario(body(KO, EN));
+    const { ko, en } = (await admin.getScenario(id)).translations;
+    expect([ko.brief_materials, en.brief_materials]).toEqual([KO, EN]);
+    await admin.publishScenario(id, { confirmed: [...ALL] });
+    const me = await teacher.signup({ nickname: 'Haneul', password: PW });
+    await admin.createGroup({ name: 'A', member_ids: [me.id], scenario_ids: [id] });
+    expect((await teacher.getPractice()).scenarios.find(x => x.id === id)).toMatchObject({ lang: 'ko', brief_materials: KO });
+  });
+});
+
+describeMock('#213 stored mock DB', () => {
+  it('a store saved before the brief materials loads an empty list on both editions', async () => {
+    const storage = memoryStorage(), old = seedDb(T0);
+    for (const s of old.scenarios) for (const t of [s.translations.ko, s.translations.en]) delete (t as Partial<typeof t>).brief_materials;
+    storage.setItem(STORAGE_KEY, JSON.stringify(old));
+    const { admin } = await env(mockTarget({ store: new Store(storage, () => seedDb(T0)) }));
+    for (const { id } of await admin.listScenarios()) {
+      const s = await admin.getScenario(id);
+      expect(S.ScenarioAdmin.strict().parse(s)).toEqual(s);
+      expect([s.translations.ko.brief_materials, s.translations.en.brief_materials]).toEqual([[], []]);
     }
   });
 });
