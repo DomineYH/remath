@@ -148,10 +148,20 @@ describe('a scenario deletion', () => {
     expect((await t.req('DELETE', A)).statusCode).toBe(status);
     expect([t.dels, waitUntil.mock.calls]).toEqual([[], []]);
   });
-  it('still deletes the scenario when its lists cannot be read first: one warning, no file is touched', async () => {
-    const t = await setup({ [A]: [[pic(F1)], []] }, { lists: () => ({ data: null, error: { message: 'injected read failure' } }) });
+  it.each([
+    ['an error', () => ({ data: null, error: { message: 'injected read failure' } })],
+    ['a rejection', () => { throw new Error('injected read failure'); }],
+    ['text instead of rows', () => ({ data: 'gateway error', error: null })],
+    ['an object instead of rows', () => ({ data: { message: 'unexpected object' }, error: null })],
+    ['no rows value', () => ({ data: null, error: null })],
+    ['a list that holds no items', () => ({ data: [{ brief_materials: [null] }], error: null })],
+    ['a row without a list', () => ({ data: [{ brief_materials: 'x' }], error: null })],
+    ['one edition that can be read and one that cannot', () => ({ data: [{ brief_materials: [pic(F1)] }, { brief_materials: null }], error: null })],
+  ])('still deletes the scenario when reading its lists first gives %s: one warning, no file is touched', async (_, lists) => {
+    const t = await setup({ [A]: [[pic(F1)], []] }, { lists });
     expect((await t.req('DELETE', A)).statusCode).toBe(204);
-    expect([t.dels, t.lines.filter(l => l.level >= 40).map(l => l.level)]).toEqual([[], [40]]);
+    await t.settled();
+    expect([t.steps, t.dels, t.lines.filter(l => l.level >= 40).map(l => l.level)]).toEqual([['scenario.delete'], [], [40]]);
   });
   it('of a scenario without files starts no clean-up', async () => {
     const t = await setup({ [A]: [[], []] });

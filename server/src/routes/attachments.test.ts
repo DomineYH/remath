@@ -2,13 +2,13 @@
 // The store and the Data API are fakes; no Blob store is called.
 import { readFileSync } from 'node:fs';
 import { Writable } from 'node:stream';
+import { createClient } from '@supabase/supabase-js';
 import { ATTACHMENT_ID, ATTACHMENT_MAX_BYTES } from '@remath/shared';
 import { describe, expect, it } from 'vitest';
 import { buildApp } from '../app.ts';
 import type { AttachmentStore } from '../attachments.ts';
 import { sha256 } from '../auth.ts';
 import { loadConfig } from '../config.ts';
-import { createClient } from '@supabase/supabase-js';
 import type { Db } from '../db.ts';
 
 const ROOT = new URL('../../../', import.meta.url);
