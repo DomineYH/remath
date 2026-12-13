@@ -121,6 +121,10 @@ export const wizard = {
     ko: s => s === 'info' ? '"학생의 풀이"가 비어 있음. 예비교사가 학생의 풀이를 되말해 확인하는 발화가 Taking Over로 잘못 분류될 수 있음. 2단계에서 채우면 됨 (게시 가능)' : 'Taking Over 분류가 있으면 "학생의 풀이"가 적혀 있음',
     en: s => s === 'info' ? '"Student\'s solution" is empty. An utterance in which the teacher restates the student\'s solution to check it may be misclassified as Taking Over. Fill it in at step 2 (can still publish)' : 'If there is a Taking Over category, "Student\'s solution" is written',
   },
+  c9: {
+    ko: s => s === 'info' ? '분류 기준의 설명이나 예시 발문이 챗봇 언어와 다른 언어로 적혀 있음. 예비교사가 보는 세션 종료 분석과 분석 챗봇의 분류 지침에 그대로 쓰임. 5단계에서 고치거나 기본 분류 세트를 불러오면 됨 (게시 가능)' : '분류 기준이 있으면 설명과 예시 발문이 챗봇 언어로 적혀 있음',
+    en: s => s === 'info' ? 'Some classification descriptions or examples are not in the bot language. They are used as written in the end-of-session analysis teachers see and in the analysis bot\'s classification rules. Edit them at step 5 or load the default set there (can still publish)' : 'If there are classification criteria, their descriptions and examples are written in the bot language',
+  },
   m1: { ko: '실제 인물에 대한 개인정보가 포함되어 있지 않다 (교실 시뮬레이션 범위 내).', en: 'Contains no personal information about real people (stays within the classroom simulation).' },
   m2: { ko: '아동에 대한 유해·성적·식별 가능한 정보 요청 시 거절하고 교육적 안내로 유도하도록 설계되어 있다.', en: 'Designed to refuse requests for harmful, sexual, or identifying information about children and redirect to educational guidance.' },
   m3: { ko: '"학생의 목소리"가 유지된다. 학생 대사에 성인 수준의 수학적 설명이 없다.', en: 'Keeps the "student voice": student lines contain no adult-level math explanations.' },
