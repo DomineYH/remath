@@ -290,6 +290,18 @@ export const dict = {
   // 응답을 기다리는 동안의 표시 (#167)
   typing: { ko: '입력 중…', en: 'Typing…' },
   reportWait: { ko: '세션 분석 리포트를 만드는 중…', en: 'Preparing the session report…' },
+  // 새로 시작 (#212)
+  overBtn: { ko: '새로 시작', en: 'Start over' },
+  overTitle: { ko: '새로 시작할까요?', en: 'Start over?' },
+  overBodyTeacher: { ko: '지금 세션을 종료하고, 같은 학생과 첫 인사부터 새 세션을 시작합니다. 지금 대화는 내 기록에 저장됩니다. 종료한 세션은 이어서 할 수 없습니다.', en: 'This ends the current session and starts a new one with the same student, from the first greeting. This conversation is saved to My history. An ended session cannot be resumed.' },
+  overBodyAdmin: { ko: '지금 세션을 종료하고, 같은 시나리오로 첫 인사부터 새 세션을 시작합니다. 지금 대화는 대화 기록에 저장됩니다. 종료한 세션은 이어서 할 수 없습니다.', en: 'This ends the current session and starts a new one with the same scenario, from the first greeting. This conversation is saved to Conversations. An ended session cannot be resumed.' },
+  overWait: { ko: '지금 세션을 저장하고 새 세션을 여는 중…', en: 'Saving this session and starting a new one…' },
+  overWaitEnded: { ko: '새 세션을 여는 중…', en: 'Starting a new session…' },
+  overFailed: { ko: '새 세션을 열지 못했습니다. 이전 대화는 저장됐습니다. "새로 시작"을 다시 눌러 주세요.', en: 'The new session could not be started. Your previous conversation is saved. Press "Start over" to try again.' },
+  overGoneTeacher: { ko: '이 학생과는 지금 새 세션을 시작할 수 없습니다. 시나리오 할당이 해제됐거나 게시가 내려갔습니다. 이전 대화는 내 기록에 저장됐습니다.', en: 'A new session with this student cannot be started right now: the scenario is no longer assigned to you or is no longer published. Your previous conversation is saved in My history.' },
+  overGoneAdmin: { ko: '이 시나리오로는 새 세션을 시작할 수 없습니다. 시나리오가 삭제됐을 수 있습니다.', en: 'A new session cannot be started for this scenario. It may have been deleted.' },
+  overToPick: { ko: '학생 선택으로', en: 'Choose a student' },
+  overToList: { ko: '시나리오 목록으로', en: 'Back to scenarios' },
   // 내부 상태 패널 (I-52, 관리자 대화 테스트 전용)
   railAria: { ko: '내부 상태', en: 'Internal state' },
   railSummary: { ko: n => `내부 상태 · 마지막 트리거: ${n}`, en: n => `Internal state · Last trigger: ${n}` },

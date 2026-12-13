@@ -1,5 +1,5 @@
 // 대화 화면 부품(I-50): 머리글·대화 로그·말풍선·분류 블록·시스템 줄·빠른 질문·입력란. 상태는 ChatScreen 이 가진다.
-import { useCallback, useEffect, useRef, useState, type ReactNode, type RefObject } from 'react';
+import { useCallback, useEffect, useImperativeHandle, useRef, useState, type ReactNode, type Ref, type RefObject } from 'react';
 import { useT } from '../i18n/index.tsx';
 import { Button } from './Button.tsx';
 import { useDismiss } from './useDismiss.ts';
@@ -16,11 +16,14 @@ interface HeaderProps {
   /** 분류 기준이 없으면 토글을 그리지 않는다. */
   showCls: boolean | null; onShowCls: (on: boolean) => void;
   onEnd: () => void; endDisabled: boolean; endPrimary: boolean; onBack: () => void;
+  onOver: () => void; overDisabled: boolean; overRef?: Ref<{ focus: () => void }>;
 }
 
-/** 도구 3개(분류 토글·세션 종료·다른 학생). ≤640px 에서는 ⋯ 메뉴 하나로 접힌다(CSS). */
-export function ChatHeader({ avatar, name, description, showCls, onShowCls, onEnd, endDisabled, endPrimary, onBack }: HeaderProps) {
-  const t = useT(), [open, setOpen] = useState(false), box = useRef<HTMLDivElement>(null), btn = useRef<HTMLButtonElement>(null);
+/** 도구 4개(분류 토글·세션 종료·다른 학생, 둘째 줄에 새로 시작 #212). ≤640px 에서는 ⋯ 메뉴 하나로 접힌다(CSS). */
+export function ChatHeader({ avatar, name, description, showCls, onShowCls, onEnd, endDisabled, endPrimary, onBack, onOver, overDisabled, overRef }: HeaderProps) {
+  const t = useT(), [open, setOpen] = useState(false), box = useRef<HTMLDivElement>(null), btn = useRef<HTMLButtonElement>(null), over = useRef<HTMLButtonElement>(null);
+  // 새로 시작 버튼이 있는 곳으로: ⋯ 와 도구 줄 중 하나는 늘 CSS 로 숨어 있고, 숨은 버튼의 focus() 는 아무 일도 하지 않는다.
+  useImperativeHandle(overRef, () => ({ focus: () => { btn.current?.focus(); over.current?.focus(); } }), []);
   const close = useCallback(() => setOpen(false), []);
   useDismiss(open, close, box, btn);
   const pick = (f: () => void) => () => { setOpen(false); f(); };
@@ -29,9 +32,12 @@ export function ChatHeader({ avatar, name, description, showCls, onShowCls, onEn
       <div className="av" aria-hidden="true">{avatar}</div>
       <div><b>{name}</b><small>{description}</small></div>
       <div className="tools">
-        {showCls !== null && <label className="toggle"><input type="checkbox" checked={showCls} onChange={e => onShowCls(e.target.checked)} /> <span>{t('showCls')}</span></label>}
-        <Button size="sm" variant={endPrimary ? 'primary' : 'default'} onClick={onEnd} disabled={endDisabled}>{t('endBtn')}</Button>
-        <Button size="sm" onClick={onBack}>{t('otherStudent')}</Button>
+        <div>
+          {showCls !== null && <label className="toggle"><input type="checkbox" checked={showCls} onChange={e => onShowCls(e.target.checked)} /> <span>{t('showCls')}</span></label>}
+          <Button size="sm" variant={endPrimary ? 'primary' : 'default'} onClick={onEnd} disabled={endDisabled}>{t('endBtn')}</Button>
+          <Button size="sm" onClick={onBack}>{t('otherStudent')}</Button>
+        </div>
+        <button ref={over} type="button" className="btn sm" onClick={onOver} disabled={overDisabled}>{t('overBtn')}</button>
       </div>
       <div className="more" ref={box}>
         <button ref={btn} type="button" className="btn sm" aria-haspopup="menu" aria-expanded={open} aria-label={t('chatTools')} onClick={() => setOpen(o => !o)}>⋯</button>
@@ -39,6 +45,7 @@ export function ChatHeader({ avatar, name, description, showCls, onShowCls, onEn
           <div className="acct-menu" role="menu">
             {showCls !== null && <button type="button" role="menuitemcheckbox" aria-checked={showCls} onClick={pick(() => onShowCls(!showCls))}>{showCls ? '☑' : '☐'} {t('showCls')}</button>}
             <button type="button" role="menuitem" disabled={endDisabled} onClick={pick(onEnd)}>{t('endBtn')}</button>
+            <button type="button" role="menuitem" disabled={overDisabled} onClick={() => { setOpen(false); btn.current?.focus(); onOver(); }}>{t('overBtn')}</button>
             <button type="button" role="menuitem" onClick={pick(onBack)}>{t('otherStudent')}</button>
           </div>
         )}

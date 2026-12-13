@@ -1,8 +1,8 @@
 // @vitest-environment jsdom
 // #102: TurnLog keeps the newest content in view, whatever changed inside it. #203: a log at the bottom stays there when its size changes.
-import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { Turn, TurnLog } from './Chat.tsx';
+import { ChatHeader, Turn, TurnLog } from './Chat.tsx';
 
 // jsdom has no layout: scrollHeight is a stub, and every scrollTop write is recorded.
 let height = 0, writes: number[] = [];
@@ -119,5 +119,45 @@ describe('TurnLog size change (#203)', () => {
     height = 260;
     resized();
     expect(last()).toBe(260);
+  });
+});
+
+// #212: "Start over" sits under the other tools, and between End session and Other students in the narrow menu.
+describe('ChatHeader start over (#212)', () => {
+  function header(overDisabled = false) {
+    const onOver = vi.fn();
+    const { container } = render(<ChatHeader avatar="🙂" name="Mina" description="d" showCls={false} onShowCls={() => {}} onEnd={() => {}} endDisabled={false} endPrimary={false}
+      onOver={onOver} overDisabled={overDisabled} onBack={() => {}} />);
+    return { onOver, tools: within(container.querySelector<HTMLElement>('.tools')!) };
+  }
+  const openMenu = () => { fireEvent.click(screen.getByRole('button', { name: 'Chat tools' })); return screen.getAllByRole('menuitem'); };
+
+  it('the tool block ends with a Start over button that reports the press', () => {
+    const { onOver, tools } = header();
+    expect(tools.getAllByRole('button').map(b => b.textContent)).toEqual(['End session', 'Other students', 'Start over']);
+    fireEvent.click(tools.getByRole('button', { name: 'Start over' }));
+    expect(onOver).toHaveBeenCalledTimes(1);
+  });
+
+  it('disabled: the button and the menu item do not report a press', () => {
+    const { onOver, tools } = header(true);
+    const button = tools.getByRole('button', { name: 'Start over' }) as HTMLButtonElement;
+    expect(button.disabled).toBe(true);
+    fireEvent.click(button);
+    openMenu();
+    const item = screen.getByRole('menuitem', { name: 'Start over' }) as HTMLButtonElement;
+    expect(item.disabled).toBe(true);
+    fireEvent.click(item);
+    expect(onOver).not.toHaveBeenCalled();
+  });
+
+  it('the menu holds it between End session and Other students; picking it closes the menu and leaves focus on the menu button', () => {
+    const { onOver } = header();
+    expect(openMenu().map(i => i.textContent)).toEqual(['End session', 'Start over', 'Other students']);
+    onOver.mockImplementation(() => expect(document.activeElement).toBe(screen.getByRole('button', { name: 'Chat tools' })));
+    fireEvent.click(screen.getByRole('menuitem', { name: 'Start over' }));
+    expect(screen.queryByRole('menu')).toBeNull();
+    expect(onOver).toHaveBeenCalledTimes(1);
+    expect(document.activeElement).toBe(screen.getByRole('button', { name: 'Chat tools' }));
   });
 });
