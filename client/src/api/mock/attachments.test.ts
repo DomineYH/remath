@@ -2,7 +2,7 @@
 import * as S from '@remath/shared';
 import { expect, it } from 'vitest';
 import { ADMIN_PW, describeMock, mockTarget, T0 } from '../seam.ts';
-import { memoryStorage, seedDb, Store, type Storage } from './store.ts';
+import { memoryStorage, seedDb, Store, STORAGE_KEY, type Storage } from './store.ts';
 
 const PNG = new Uint8Array([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0xff, 0x00]);
 
@@ -45,5 +45,23 @@ describeMock('#215 uploadAttachment', () => {
     await expect(admin.uploadAttachment(new Blob([PNG]))).rejects.toMatchObject({ status: 503, code: 'storage_unavailable' });
     expect(removed).toEqual([expect.stringMatching(/^remath\.mock\.file\..+\.png$/)]);
     expect(uploads()).toEqual([]);
+  });
+  it('a storage with room for the file but not for the mock database refuses the file and changes nothing', async () => {
+    const inner = memoryStorage(), files = new Set<string>();
+    let full = false;
+    const { t, admin, storage, uploads } = await setup({ ...inner,
+      setItem: (k, v) => { if (full && k === STORAGE_KEY) throw new Error('QuotaExceededError'); if (k !== STORAGE_KEY) files.add(k); inner.setItem(k, v); },
+      removeItem: k => { files.delete(k); inner.removeItem(k); } });
+    const db = structuredClone(t.store.db), saved = storage.getItem(STORAGE_KEY);
+    full = true;
+    await expect(admin.uploadAttachment(new Blob([PNG]))).rejects.toMatchObject({ status: 503, code: 'storage_unavailable' });
+    expect([...files]).toEqual([]);
+    expect(t.store.db).toEqual(db);
+    expect(storage.getItem(STORAGE_KEY)).toBe(saved);
+    full = false;
+    await admin.createGroup({ name: 'g', member_ids: [], scenario_ids: [] });
+    expect(uploads()).toEqual([]);
+    expect(storage.getItem(STORAGE_KEY)).toContain('group.create');
+    expect(storage.getItem(STORAGE_KEY)).not.toContain('attachment.upload');
   });
 });
