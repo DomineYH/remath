@@ -711,6 +711,24 @@ describe('ChatScreen start over (#212)', () => {
     expect(screen.queryByText('new problem')).not.toBeNull();
   });
 
+  it('the brief pictures follow the session on screen: after a start-over as they are now, after Back those of the other scenario, with none left over (#211)', async () => {
+    const picture = (text: string) => ({ v: 1, w: 200, h: 100, shapes: [{ kind: 'text', x: 10, y: 20, text }] });
+    const mina = (text: string) => ({ ...scenario, student_solution: 's', problem_drawing: picture(`problem ${text}`), solution_drawing: picture(`solution ${text}`) });
+    const jun = { ...scenario, id: 'sc2', name: 'Jun', student_solution: 's', problem_drawing: picture('problem Jun'), solution_drawing: null };
+    const pictures = () => screen.queryAllByRole('img', { name: /^Picture of/ }).map(x => x.textContent);
+    api.getPractice.mockResolvedValue({ groups: [], scenarios: [jun, mina('Mina')] });
+    await enterByNotice();
+    await waitFor(() => expect(pictures()).toEqual(['problem Mina', 'solution Mina']));
+    api.getPractice.mockResolvedValue({ groups: [], scenarios: [jun, mina('Mina, redrawn')] });
+    press(); confirm();
+    await showsNew();
+    expect(pictures()).toEqual(['problem Mina, redrawn', 'solution Mina, redrawn']);
+    api.getCurrentSession.mockResolvedValue(session('s9', 0, [turn(1, 'student', 'hi, I am Jun')], { scenario_id: 'sc2' }));
+    fireEvent.click(screen.getByTestId('back'));
+    await waitFor(() => expect(log().queryByText('hi, I am Jun')).not.toBeNull());
+    expect(pictures()).toEqual(['problem Jun']);
+  });
+
   it('starts the scenario of the session on screen, not the one in the address', async () => {
     await enter('/practice/scX?session=s1');
     press(); confirm();
