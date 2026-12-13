@@ -147,6 +147,46 @@ describe('a bad item stops the save before any request (box 4)', () => {
     expect(general()).toEqual([]);
   });
 
+  it('the line under the step follows the refused item: its present number after a row above is deleted, gone when it is deleted itself', async () => {
+    await mount(lists([], [image('a'), image('b')]));
+    await problemStep();
+    pick(2, 'Address (https)', 'http://pictures.example/b.png');
+    await click('Save draft');
+    expect(general()).toEqual([`English edition, brief material 2: ${ADDRESS.en}`]);
+    await click('Delete · Material 1');
+    expect([general(), inRow(1)]).toEqual([[`English edition, brief material 1: ${ADDRESS.en}`], [ADDRESS.en]]);
+    await click('Add material');
+    expect(general()).toEqual([`English edition, brief material 1: ${ADDRESS.en}`]);
+    await click('Delete · Material 1');
+    expect(general()).toEqual([]);
+  });
+
+  it('with a refused item in each edition the line goes on to the next one only when the first is deleted', async () => {
+    await mount(lists([image('k')], [image('a'), image('b')]));
+    await problemStep();
+    pick(2, 'Address (https)', 'http://pictures.example/b.png');
+    await click('한국어');
+    pick(1, 'Address (https)', 'http://pictures.example/k.png');
+    await click('English');
+    await click('Save draft');
+    expect(general()).toEqual([`한국어 edition, brief material 1: ${ADDRESS.en}`]);
+    await click('Delete · Material 1');
+    expect(general()).toEqual([`한국어 edition, brief material 1: ${ADDRESS.en}`]);
+    await click('한국어');
+    await click('Delete · Material 1');
+    expect(general()).toEqual([`English edition, brief material 1: ${ADDRESS.en}`]);
+  });
+
+  it('filling the example takes the refused items away, and the line with them', async () => {
+    await mount(lists([], [image('b')]));
+    await problemStep();
+    pick(1, 'Address (https)', 'http://pictures.example/b.png');
+    await click('Save draft');
+    expect(general()).toHaveLength(1);
+    await click('Fill example (Seoyeon)');
+    expect(general()).toEqual([]);
+  });
+
   it('more than five items: the list is named, not an item', async () => {
     await mount(SEO);
     api.updateScenario.mockRejectedValueOnce(new ApiError(400, { error: { code: 'validation_failed', message: 'm', details: [{ code: 'too_big', path: ['translations', 'en', 'brief_materials'], message: 'm' }] } }));
