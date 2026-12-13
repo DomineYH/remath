@@ -46,7 +46,7 @@ const DATA: Record<string, Row[]> = {
     { id: u(61), actor_id: null, action: 'admin.reset', target: null, meta: '{}', created_at: T3 },
   ],
 };
-const PUBLIC_TEXTS = ['situation', 'student_solution'];
+const PUBLIC_TEXTS = ['situation', 'student_solution'], BRIEF_SLOTS = ['problem_drawing', 'solution_drawing'];
 const TEN = ['users', 'groups', 'group_members', 'scenarios', 'scenario_translations', 'group_scenarios', 'sessions', 'turns', 'ai_settings', 'audit_log'];
 
 /** backup.ts 와 같은 모양의 SQLite 파일. */
@@ -155,6 +155,27 @@ describe('restore into a migrated database (PGlite, 0001~)', () => {
   it('a backup made before 0009 restores every translation row with situation and student_solution \'\' (the column default, #110)', async () => {
     await apply(restoreSteps(sqliteFile(DATA, { table: 'scenario_translations', cols: PUBLIC_TEXTS })));
     expect(sortRows(await all('scenario_translations'))).toEqual(sortRows(expected('scenario_translations').map(r => ({ ...r, situation: '', student_solution: '' }))));
+  });
+
+  // #211: slot values as the Data API gave them to the backup. The second edition has the removed mark and an empty slot.
+  const SPEC = { v: 1, w: 200, h: 100, shapes: [{ kind: 'text', x: 1.5, y: 2, text: '3/4 "컵"\\' }] };
+  const SLOTS = { problem_drawing: { spec: SPEC, source: { problem: TRICKY } }, solution_drawing: { spec: SPEC, source: { problem: TRICKY, student_solution: '풀이\n답: 6/10' } } };
+  const base = DATA.scenario_translations[0];
+  const drawn: Record<string, Row[]> = { ...DATA, scenario_translations: [
+    { ...base, problem_drawing: JSON.stringify(SLOTS.problem_drawing), solution_drawing: JSON.stringify(SLOTS.solution_drawing) },
+    { ...base, id: u(31), lang: 'ko', problem_drawing: '{"removed":true}', solution_drawing: null }] };
+  it('a backup with the brief drawings restores the same JSON, the removed mark and the empty slot included (#211)', async () => {
+    await apply(restoreSteps(sqliteFile(drawn)));
+    const got = Object.fromEntries((await all('scenario_translations')).map(r => [r.lang, [r.problem_drawing, r.solution_drawing]]));
+    expect(got).toEqual({ en: [SLOTS.problem_drawing, SLOTS.solution_drawing], ko: [{ removed: true }, null] });
+    expect((await pg.query(`select count(*)::int n from scenario_translations where solution_drawing is null`)).rows).toEqual([{ n: 1 }]);
+  });
+  it('a backup made before 0011 (without the two columns) loads every translation with NULL slots (#211)', async () => {
+    const file = sqliteFile(drawn, { table: 'scenario_translations', cols: BRIEF_SLOTS });
+    expect(backupCounts(file).scenario_translations).toBe(2);
+    await apply(restoreSteps(file));
+    expect((await pg.query(`select problem_drawing is null and solution_drawing is null as empty, name from scenario_translations`)).rows)
+      .toEqual([{ empty: true, name: TRICKY }, { empty: true, name: TRICKY }]);
   });
 
   it('there are no sequences or identity columns to move forward', async () => {

@@ -58,6 +58,8 @@
 .notice.ok{background:var(--teal-soft);color:var(--teal)}
 .notice.warn{background:var(--orange-soft);color:var(--orange)}
 .notice.info{background:var(--accent-soft);color:var(--fg);border-color:var(--accent-line)}
+.notice>p{margin:0}
+.notice>p+p{margin-top:6px}
 .notice.info b{color:var(--accent)}
 
 /* auth */
@@ -223,6 +225,7 @@ pre.prompt{font-family:var(--mono);font-size:12px;line-height:1.6;background:var
 .brief h3{margin:0 0 8px;font-size:12.5px;letter-spacing:.06em;text-transform:uppercase;color:var(--fg-3);font-weight:600}
 .brief-text{margin:0 0 10px;font-size:14px;line-height:1.55;color:var(--fg-2);white-space:pre-line;overflow-wrap:anywhere}
 .brief section>.brief-text:last-child{margin-bottom:0}
+.brief .drawing{max-width:360px;margin:0 0 10px}
 /* beside the chat the panel collapses sideways to a 44px handle (#203). The sections keep the open width, so nothing re-wraps while the panel moves;
    the thin scrollbar fits in the 16px side padding. Closed, the summary carries the border, so the whole 44px is the target */
 @media (min-width:901px){
@@ -272,6 +275,7 @@ table.tbl.wide{min-width:860px}
 .gsec .eyebrow{margin:0;font-size:11px;color:var(--fg-3)}
 .pills{display:flex;gap:6px;flex-wrap:wrap}
 fieldset.field{border:0;padding:0;margin:0 0 14px;min-width:0}
+fieldset.lock{border:0;padding:0;margin:0;min-width:0}
 fieldset.field legend{font-weight:600;font-size:13.5px;padding:0;margin-bottom:6px}
 .ckl{display:flex;flex-direction:column;gap:6px;max-height:210px;overflow:auto;border:1px solid var(--line);border-radius:12px;padding:10px 12px;background:var(--bg)}
 .ckl label{display:flex;gap:8px;align-items:center;font-size:14px;font-weight:400}
@@ -359,3 +363,9 @@ fieldset.checks{border:0;padding:0;margin:10px 0 0;min-width:0}
 .drawing{display:block;width:100%;max-width:560px;height:auto;background:#fff;border:1px solid var(--line);border-radius:12px}
 .drawing-preview{margin:-4px 0 14px}
 .drawing-preview .hint{margin:6px 0}
+.brief-drawing{margin:-4px 0 18px;padding:12px 14px;border:1px solid var(--line);border-radius:12px;font-size:13.5px}
+.brief-drawing .hint{margin:4px 0 8px}
+.brief-drawing .drawing,.brief-drawing .field{margin-bottom:10px}
+.brief-made{display:grid;grid-template-columns:repeat(auto-fill,minmax(200px,1fr));gap:12px;margin-top:12px}
+.brief-made figure{margin:0}
+.brief-made figcaption{margin-bottom:4px;font-weight:600}

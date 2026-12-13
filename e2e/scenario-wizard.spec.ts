@@ -83,6 +83,12 @@ test('B-1: wizard → fill example → review → publish → user and group →
   await expect(page.locator('.notice.ok')).toHaveText('Review complete. Once published, it appears on the teacher screen.');
   await expect(page.locator('.prompt-part h4')).toHaveText(['Student', 'Analysis', 'Mentor']);
   await expect(page.locator('pre.prompt').first()).toContainText('Seoyeon');
+  // the save made the four brief pictures: the first press stops to show them (#211), the second publishes
+  await page.getByRole('button', { name: 'Publish', exact: true }).click();
+  await expect(steps.nth(1)).toHaveAttribute('aria-current', 'step');
+  await expect(page.locator('.notice.warn figure')).toHaveCount(4);
+  await expect(page).toHaveURL('/admin/scenarios/new');
+  await steps.nth(6).click();
   await page.getByRole('button', { name: 'Publish', exact: true }).click();
   await expect(page).toHaveURL('/admin/scenarios');
   const card = page.getByRole('article').filter({ has: page.getByRole('heading', { name: 'Seoyeon' }) });
@@ -158,6 +164,10 @@ test('a blank student solution → step 6 shows the c8 warning in both screen la
   for (const c of await page.getByRole('group', { name: 'Admin confirmation' }).getByRole('checkbox').all()) await c.check();
   await page.getByRole('button', { name: 'Next →' }).click();
   await expect(page.locator('.notice.ok')).toContainText('Review complete');
+  await page.getByRole('button', { name: 'Publish', exact: true }).click();
+  // stopped once for the new pictures (#211): both problems, and no solution picture for the blank solution
+  await expect(page.locator('.notice.warn figcaption')).toHaveText(['한국어 · Problem picture', '한국어 · Solution picture', 'English · Problem picture']);
+  await steps.nth(6).click();
   await page.getByRole('button', { name: 'Publish', exact: true }).click();
   await expect(page).toHaveURL('/admin/scenarios');
   await expect(page.getByRole('article').filter({ has: page.getByRole('heading', { name: 'Seoyeon' }) }).locator('.pill').first()).toHaveText('Published');
@@ -358,4 +368,24 @@ test('a scenario with non-preset emojis opens with them selected and keeps them 
   await card.getByRole('button', { name: 'Edit' }).click();
   await expect(page.locator('#f-prefix')).toHaveValue('🐰');
   await expect(page.locator('#f-mprefix')).toHaveValue('🦉');
+});
+
+// #216: the browser's history can jump from one editor straight to another. The save goes to the scenario on the screen.
+test('Gabriel → list → Noah → back two entries → save draft: Gabriel is saved and Noah stays', async ({ page }) => {
+  await adminLogin(page);
+  const names = page.locator('.cards h3'), title = page.getByRole('heading', { level: 2 });
+  const edit = (name: string) => page.getByRole('article').filter({ has: page.getByRole('heading', { name }) }).getByRole('button', { name: 'Edit' }).click();
+  await expect(names.filter({ hasText: 'Noah' })).toHaveCount(1);
+  const before = (await names.allTextContents()).sort();
+  await edit('가브리엘');
+  await expect(title).toHaveText('Edit scenario · 가브리엘');
+  await page.getByRole('button', { name: 'Back to list' }).click();
+  await edit('Noah');
+  await expect(title).toHaveText('Edit scenario · Noah');
+  await page.evaluate(() => history.go(-2));
+  await expect(title).toHaveText('Edit scenario · 가브리엘');
+  await page.getByRole('button', { name: 'Save draft' }).click();
+  await expect(page).toHaveURL('/admin/scenarios');
+  await expect(page.getByText('Draft saved.')).toBeVisible();
+  await expect.poll(async () => (await names.allTextContents()).sort()).toEqual(before);
 });

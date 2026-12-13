@@ -28,7 +28,7 @@ type Detail = z.infer<typeof S.SessionDetail>;
 type AdminState = z.infer<typeof S.AdminState>;
 type Pub = z.infer<typeof S.ScenarioPublic>;
 /** 화면에 필요한 시나리오 열. 관리자는 내부 설정(패널용)도 받는다. */
-type View = Pick<Pub, 'name' | 'description' | 'problem' | 'situation' | 'student_solution' | 'student_prefix' | 'mentor_prefix' | 'classification'> & { lang: 'ko' | 'en'; internal?: z.infer<typeof S.Internal> };
+type View = Pick<Pub, 'name' | 'description' | 'problem' | 'situation' | 'student_solution' | 'student_prefix' | 'mentor_prefix' | 'classification' | 'problem_drawing' | 'solution_drawing'> & { lang: 'ko' | 'en'; internal?: z.infer<typeof S.Internal> };
 /** 지금 흐르는 한 턴(아직 기록 전): 낙관적 예비교사 말풍선 + 받은 이벤트. trigger = 멘토 트리거를 받았다(멘토 대사 대기, #167). */
 interface Live { text: string; cls?: { leverage: string; object: string | null }; student?: string; drawing?: DrawingSpec; trigger?: number; mentor?: string }
 
@@ -257,7 +257,7 @@ export function ChatScreen({ isAdminTest }: { isAdminTest: boolean }) {
       <div className={isAdminTest ? 'chat-grid' : undefined}>
         {panel && narrow && <details className="rail-d"><summary>{t('railSummary', triggerText(t, state!.last_trigger))}</summary>{panel}</details>}
         <div className={isAdminTest ? 'chat-col' : 'chat-col beside'}>
-          <ScenarioBrief situation={view.situation} problem={view.problem} student_solution={view.student_solution} />
+          <ScenarioBrief situation={view.situation} problem={view.problem} student_solution={view.student_solution} problem_drawing={view.problem_drawing} solution_drawing={view.solution_drawing} />
           <div className="chat">
             <ChatHeader avatar={view.student_prefix} name={view.name} description={view.description} showCls={hasCls ? showCls : null} onShowCls={setShowCls}
               onEnd={end} endDisabled={ended || !!busy} endPrimary={atLimit} onOver={ended ? startOver : () => setConfirm(true)} overDisabled={!canOver} overRef={overRef} onBack={back} />

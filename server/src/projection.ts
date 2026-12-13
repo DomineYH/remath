@@ -9,7 +9,7 @@ type Count = { count: number }[];   // PostgREST `rel(count)`
 const count = (c: Count) => c[0]?.count ?? 0;
 type Ref = { id: string; name: string };
 
-const TR_COLS = 'lang, name, description, problem, chars, greet, aha, t1, t2, t3, confused, elicit, misconceptions, situation, student_solution';
+const TR_COLS = 'lang, name, description, problem, chars, greet, aha, t1, t2, t3, confused, elicit, misconceptions, situation, student_solution, problem_drawing, solution_drawing';
 // test_sessions = 같은 세션을 별칭으로 한 번 더 센 것. 관리자 라우트가 `.eq('test_sessions.user_id', 관리자 id)` 로 그 별칭만 거른다
 // (관리자는 한 명, users_single_admin): teacher_session_count = 전체 − 관리자 대화 테스트(#181). 거르지 않으면 전체 수다(시드는 toInput 만 쓴다).
 export const SCENARIO_SELECT = `id, slug, status, lang, student_prefix, mentor_prefix, grade, internal, classification, compiled_prompt, created_at, updated_at,

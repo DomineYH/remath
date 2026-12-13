@@ -38,9 +38,9 @@ export const routes: Route[] = [
 
   // 관리자 — 시나리오
   { method: 'GET', path: '/api/admin/scenarios', realm: 'admin', response: S.ScenarioSummary.array(), errors: [] },
-  { method: 'POST', path: '/api/admin/scenarios', realm: 'admin', body: S.ScenarioInput, response: S.ScenarioAdmin, errors: [] },                 // 201, status=draft, slug 는 서버 생성
+  { method: 'POST', path: '/api/admin/scenarios', realm: 'admin', body: S.ScenarioInput, response: S.ScenarioSaved, errors: [] },                 // 201, status=draft, slug 는 서버 생성. 빈 안내 그림 자리를 채운다(#211)
   { method: 'GET', path: '/api/admin/scenarios/:id', realm: 'admin', response: S.ScenarioAdmin, errors: ['not_found'] },
-  { method: 'PUT', path: '/api/admin/scenarios/:id', realm: 'admin', body: S.ScenarioInput, response: S.ScenarioAdmin, errors: ['not_found'] },  // 초안 저장: 항상 status=draft, compiled_prompt=null
+  { method: 'PUT', path: '/api/admin/scenarios/:id', realm: 'admin', body: S.ScenarioInput, response: S.ScenarioSaved, errors: ['not_found'] },  // 초안 저장: 항상 status=draft, compiled_prompt=null. 빈 안내 그림 자리를 채운다(#211)
   { method: 'DELETE', path: '/api/admin/scenarios/:id', realm: 'admin', response: 'none', errors: ['not_found', 'scenario_has_sessions'] },       // 예비교사 기록이 있으면 409(details: session_count, teacher_session_count). 관리자 대화 테스트 세션은 함께 삭제(#181)
   { method: 'GET', path: '/api/admin/scenarios/:id/review', realm: 'admin', response: S.ReviewResult, errors: ['not_found'] },
   { method: 'POST', path: '/api/admin/scenarios/:id/publish', realm: 'admin', body: S.PublishBody, response: S.ScenarioAdmin, errors: ['not_found', 'review_failed'] }, // 검수 통과 시 컴파일·게시(C11)
@@ -65,4 +65,5 @@ export const routes: Route[] = [
   { method: 'PUT', path: '/api/admin/ai/:role', realm: 'admin', body: S.AiRoleInput, response: S.AiRoleSetting, errors: ['invalid_effort', 'provider_rejected'] }, // 3단계
   { method: 'GET', path: '/api/admin/ai/providers', realm: 'admin', response: S.ProvidersFile, errors: [] },   // providers.json 그대로(티켓 18)
   { method: 'POST', path: '/api/admin/drawing/preview', realm: 'admin', body: S.DrawingPreviewBody, response: S.DrawingPreview, errors: [] },   // 저장 없음(#117)
+  { method: 'POST', path: '/api/admin/drawing/brief', realm: 'admin', body: S.BriefDrawingBody, response: S.DrawingPreview, errors: [] },       // 안내 그림 한 장. 저장 없음(#211)
 ];

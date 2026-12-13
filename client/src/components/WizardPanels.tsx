@@ -2,10 +2,12 @@
 import type { ReactNode } from 'react';
 import defaults from '@remath/seed/classification.json';
 import presets from '@remath/seed/emoji-presets.json';
+import type { BriefKind, BriefSlot } from '@remath/shared';
 import type * as S from '@remath/shared';
 import type { z } from 'zod';
 import { useLang, useT } from '../i18n/index.tsx';
 import { fillPublicDraft } from '../publicDraft.ts';
+import { BriefDrawingField, type BriefRun } from './BriefDrawingField.tsx';
 import { Button } from './Button.tsx';
 import { CompiledPrompt } from './CompiledPrompt.tsx';
 import { DrawingPreview } from './DrawingPreview.tsx';
@@ -17,6 +19,9 @@ export type Draft = z.infer<typeof S.ScenarioInput>;
 type Tr = Draft['translations']['ko'];
 type Row = Draft['classification']['leverage'][number];
 export interface Edit { d: Draft; tr: Tr; set: (p: Partial<Draft>) => void; setTr: (p: Partial<Tr>) => void; setIn: (p: Partial<Draft['internal']>) => void }
+/** 안내 그림 자리(#211): 자리별 요청 상태와, 그 자리 하나만 바꾸는 쓰기. 늦게 온 결과가 그새 고친 다른 칸을 되돌리지 않는다. */
+export type BriefAt = `${Draft['lang']} ${BriefKind}`;
+export interface BriefEdit { runs: Partial<Record<BriefAt, BriefRun>>; setRun: (at: BriefAt, r: BriefRun) => void; setSlot: (lang: Draft['lang'], kind: BriefKind, slot: BriefSlot) => void }
 
 function Panel({ title, lead, children }: { title: string; lead: string; children: ReactNode }) {
   return <section className="panel"><h3>{title}</h3><p className="lead">{lead}</p>{children}</section>;
@@ -62,17 +67,24 @@ export function StepProfile({ e }: { e: Edit }) {
 }
 
 /** slug = 불러온 시나리오의 것(목 미리보기가 시드 그림을 고른다). 새 시나리오는 없다. */
-export function StepProblem({ e, slug }: { e: Edit; slug?: string }) {
+export function StepProblem({ e, brief, slug }: { e: Edit; brief: BriefEdit; slug?: string }) {
   const t = useT(), { d, tr, set, setTr, setIn } = e;
+  // key 에 언어가 있어 "고칠 점"은 언어판을 바꾸면 비워진다.
+  const picture = (kind: BriefKind) => {
+    const at: BriefAt = `${d.lang} ${kind}`;
+    return <BriefDrawingField key={at} kind={kind} lang={d.lang} tr={tr} run={brief.runs[at]} onRun={r => brief.setRun(at, r)} onChange={s => brief.setSlot(d.lang, kind, s)} />;
+  };
   return (
     <Panel title={t('s2t')} lead={t('s2l')}>
       <Text id="f-problem" area label={t('lProblem')} spine="MATH_PROBLEM" value={tr.problem} onChange={v => setTr({ problem: v })} />
+      {picture('problem')}
       <Text id="f-baseline" area label={t('lBaseline')} spine="BASELINE_SOLUTION" placeholder={t('pBaseline')} value={d.internal.baseline} onChange={v => setIn({ baseline: v })} />
       <Text id="f-drawing" area label={t('lDrawing')} spine="DRAWING_DESCRIPTION" value={d.internal.drawing} onChange={v => setIn({ drawing: v })} />
       <DrawingPreview description={d.internal.drawing} lang={d.lang} slug={slug} />
       <div><Button size="sm" onClick={() => set(fillPublicDraft(d))}>{t('fillDraft')}</Button></div>
       <Text id="f-situation" area label={t('lSituation')} hint={t('hSituation')} value={tr.situation} onChange={v => setTr({ situation: v })} />
       <Text id="f-solution" area label={t('lStudentSolution')} hint={t('hStudentSolution')} value={tr.student_solution} onChange={v => setTr({ student_solution: v })} />
+      {picture('solution')}
     </Panel>
   );
 }

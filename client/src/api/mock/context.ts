@@ -1,6 +1,7 @@
 // 목 API 의 공용 문맥: 한 인스턴스(실 하나)의 저장소·시계·쿠키 상자·로그인 확인. 책임별 파일(auth·projection·sessions·scenarios·admin)이 이것만 받는다.
 import type { Templates } from '@remath/prompts';
 import { ERROR_STATUS, type ErrorCode } from '@remath/shared';
+import type { Provider } from '@remath/shared/engine';
 import { ApiError, type ClientRealm } from '../types.ts';
 import type { Db, Storage, Store, UserRow } from './store.ts';
 
@@ -14,6 +15,8 @@ export interface MockOptions {
   turnLimit?: number;
   /** 검수 c7·게시 컴파일에 쓸 템플릿. 생략하면 번들 TEMPLATES. 테스트가 두 판이 어긋난 템플릿을 넣어 c7 FAIL 을 만든다(서버는 디스크의 .md). */
   templates?: Templates;
+  /** 저장 때 안내 그림(#211)을 만드는 공급자. 생략하면 mockProvider. 테스트가 실패하는 것을 넣는다. */
+  provider?: Provider;
   /** 관리자 초기 비밀번호. 생략하면 VITE_MOCK_ADMIN_PASSWORD. 비었으면 관리자 로그인은 늘 401(G-33). */
   adminPassword?: string;
   /** 이 브라우저의 쿠키 상자. 생략하면 저장소의 login(이 브라우저). 테스트는 따로 넘겨 같은 서버의 다른 브라우저를 흉내 낸다. */
