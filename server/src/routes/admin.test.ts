@@ -297,7 +297,7 @@ describe('scenarios', () => {
     body.translations.en.student_solution = '';
     const id = await s.createScenario(body);
     const review = (await s.req('GET', `/api/admin/scenarios/${id}/review`)).json();
-    expect(review).toEqual({ auto: ['c1', 'c2', 'c3', 'c4', 'c5', 'c6', 'c7', 'c8'].map(c => ({ id: c, status: c === 'c8' ? 'info' : 'pass' })), publishable: true });
+    expect(review).toEqual({ auto: ['c1', 'c2', 'c3', 'c4', 'c5', 'c6', 'c7', 'c8', 'c9'].map(c => ({ id: c, status: c === 'c8' ? 'info' : 'pass' })), publishable: true });
     const pub = await s.req('POST', `/api/admin/scenarios/${id}/publish`, { confirmed: ALL });
     expect([pub.statusCode, pub.json().status]).toEqual([200, 'published']);
     expect(s.t.scenario_translations.find(x => x.scenario_id === id && x.lang === 'en')!.student_solution).toBe('');

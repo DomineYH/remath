@@ -1,4 +1,5 @@
-// D-23: review auto checks c1–c8 on the active chatbot-language edition (c7 = template structure, passed in by the caller).
+// D-23: review auto checks c1–c9 on the active chatbot-language edition (c7 = template structure, passed in by the caller).
+import defaults from '@remath/seed/classification.json';
 import hajun from '@remath/seed/scenarios/hajun.json';
 import seoyeon from '@remath/seed/scenarios/seoyeon.json';
 import { describe, expect, it } from 'vitest';
@@ -11,8 +12,8 @@ const status = (s: Input, c7 = true) => Object.fromEntries(autoChecks(s, c7).aut
 const ko = (patch: Partial<Input['translations']['ko']>): Input => ({ ...S, translations: { ...S.translations, ko: { ...S.translations.ko, ...patch } } });
 
 describe('autoChecks', () => {
-  it('Seoyeon passes all eight and is publishable', () => {
-    expect(autoChecks(S, true)).toEqual({ auto: ['c1', 'c2', 'c3', 'c4', 'c5', 'c6', 'c7', 'c8'].map(id => ({ id, status: 'pass' })), publishable: true });
+  it('Seoyeon passes all nine and is publishable', () => {
+    expect(autoChecks(S, true)).toEqual({ auto: ['c1', 'c2', 'c3', 'c4', 'c5', 'c6', 'c7', 'c8', 'c9'].map(id => ({ id, status: 'pass' })), publishable: true });
   });
   it('no classification → c6 info, still publishable', () => {
     const r = autoChecks(ScenarioInput.parse(hajun), true);
@@ -92,4 +93,40 @@ describe('c8: a Taking Over category needs the student\'s solution (#202)', () =
     expect(status(enBlank).c8).toBe('pass');
     expect(status({ ...enBlank, lang: 'en' }).c8).toBe('info');
   });
+});
+
+// #227: teachers read the category descriptions in the report, so c9 tells the admin when the criteria are not in the bot language. It never blocks.
+describe('c9: the classification text is in the bot language (#227)', () => {
+  type Cls = Input['classification'];
+  const edition = (lang: Input['lang'], classification: Cls): Input => ({ ...S, lang, classification });
+  /** One default set with one row of one group changed. */
+  const one = (lang: Input['lang'], group: keyof Cls, patch: Partial<Cls['object'][number]>): Cls =>
+    ({ ...defaults[lang], [group]: defaults[lang][group].map((r, i) => i === 1 ? { ...r, ...patch } : r) });
+
+  const matches: [string, Input][] = [
+    ['Seoyeon as seeded (ko, ko default set)', S],
+    ['en with the en default set', edition('en', defaults.en)],
+    ['ko with one empty description', edition('ko', one('ko', 'leverage', { desc: '' }))],
+    ['ko with one description of spaces', edition('ko', one('ko', 'object', { desc: '  ' }))],
+    ['ko with a Korean description and an English example', edition('ko', one('ko', 'leverage', { ex: 'How did you start?' }))],
+    ['en without leverage rows, Korean object rows', edition('en', { leverage: [], object: defaults.ko.object })],
+    ['Hajun (no classification)', ScenarioInput.parse(hajun)],
+  ];
+  for (const [name, input] of matches) it(`${name} → pass`, () => { expect(status(input).c9).toBe('pass'); });
+
+  const differs: [string, Input][] = [
+    ['en with the ko default set', edition('en', defaults.ko)],
+    ['ko with the en default set', edition('ko', defaults.en)],
+    ['en with Hangul in one object example', edition('en', one('en', 'object', { ex: 'Which one is more?\n어느 쪽이 더 많아?' }))],
+    ['en with only compatibility jamo in a description', edition('en', one('en', 'leverage', { desc: 'Laughing, ㅋㅋ' }))],
+    ['en with only a conjoining jamo in a description', edition('en', one('en', 'leverage', { desc: 'The sound \u1112' }))],
+    ['ko with one English description', edition('ko', one('ko', 'object', { desc: 'Comparing sizes.' }))],
+  ];
+  for (const [name, input] of differs) {
+    it(`${name} → only c9 is not pass: info, still publishable`, () => {
+      const r = autoChecks(input, true);
+      expect(r.auto.filter(c => c.status !== 'pass')).toEqual([{ id: 'c9', status: 'info' }]);
+      expect(r.publishable).toBe(true);
+    });
+  }
 });
