@@ -1,7 +1,7 @@
 // 프롬프트 스파인(F-29~F-31, ADR-0001): 템플릿 12개 + 오버레이 주입 compileScenario + 그림 챗봇 drawingPrompt(#117)·briefDrawingPrompt(#211) + 두 판 구조 점검 checkTemplates(c7).
 // 템플릿은 주입받는다: 브라우저(목 API)는 아래 `?raw` 번들 TEMPLATES 를, 서버(2단계)는 같은 .md 파일을 디스크에서 읽어 넘긴다.
 import type { z } from 'zod';
-import { DRAWING_COLORS, DRAWING_LIMITS, hasTakingOver, type BriefKind } from '@remath/shared';
+import { DRAWING_COLORS, DRAWING_LIMITS, hasTakingOver, inSummary, type BriefKind } from '@remath/shared';
 import { CLS_RULE_TAIL } from '@remath/shared/engine';
 import type * as S from '@remath/shared';
 import analysisEn from '../templates/analysis.en.md?raw';
@@ -101,7 +101,7 @@ export function compileScenario(s: Pick<z.infer<typeof S.ScenarioInput>, 'studen
     BASELINE_SOLUTION: i.baseline, DRAWING_DESCRIPTION: i.drawing, REASONING_PROFILE: i.reasoning, NEVER_UNDERSTANDS: i.never,
     PLATEAU_OR_GOAL: i.goal, PROGRESSION_RULE: i.prog,
     MISCONCEPTIONS_LIST: i.misconceptions.map((m, n) => `${n + 1}) ${m.text}`).join('\n'),
-    CLS_SECTION: lev.length ? T[lang].cls(lev, obj, tr.student_solution.trim()) : '', CLS_RULE: lev.length ? T[lang].rule(lev, obj) : '', END_RULE: lev.length ? T[lang].end(lev) : '',
+    CLS_SECTION: lev.length ? T[lang].cls(lev, obj, tr.student_solution.trim()) : '', CLS_RULE: lev.length ? T[lang].rule(lev, obj) : '', END_RULE: lev.length ? T[lang].end(lev.filter(r => inSummary(r.name))) : '',
     MENTOR_TRIGGERS: tr.name && T[lang].trig(tr.name, tr), LANG_RULE: LANG_RULE[lang],
   };
   return { student: fill(templates.master[lang], map, lang), analysis: lev.length ? fill(templates.analysis[lang], { ...map, LANG_RULE: LANG_RULE[lang] + '\n' + CLS_LANG_RULE[lang] }, lang) : null, mentor: fill(templates.mentor[lang], map, lang) };
