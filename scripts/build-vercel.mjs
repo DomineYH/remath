@@ -42,7 +42,8 @@ await bundle.close();
 console.log(`server bundle ${Date.now() - t}ms`);
 
 for (const p of COPY) cpSync(`node_modules/${p}`, `${FN}/node_modules/${p}`, { recursive: true, dereference: true });
-// supportsCancellation: 끊기면 요청을 취소하고 인스턴스를 끝낸다(F-24 미기록). 턴 해제는 턴 경로의 waitUntil 이 지킨다(V7).
+// supportsCancellation: 끊기면 요청을 취소하고 인스턴스를 끝낸다(F-24 미기록). 끊긴 뒤에도 끝까지 가야 하는 일은 waitUntil 이 지킨다:
+// 턴 경로는 턴 해제(V7), 종료 경로는 종료 기록이나 실패 때의 턴 해제(#221). 핸들러가 시작되기 전(로그인 확인 중)에 끊긴 요청은 지키지 않는다.
 writeFileSync(`${FN}/.vc-config.json`, JSON.stringify({
   runtime: 'nodejs24.x', handler: 'index.mjs', launcherType: 'Nodejs', shouldAddHelpers: false,
   supportsResponseStreaming: true, maxDuration: 300, regions: ['dub1'], supportsCancellation: true,
