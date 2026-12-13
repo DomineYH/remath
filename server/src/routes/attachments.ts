@@ -11,9 +11,9 @@ import { readAll } from '../db.ts';
 import { ApiFail } from '../errors.ts';
 
 export function attachmentHandlers(deps: Deps): Handlers {
-  /** 예비교사에게 보이는 시나리오(게시됨, 자기 그룹에 할당됨)의 활성 언어판이 그 파일을 가리키는가. */
+  /** 예비교사에게 보이는 시나리오(게시됨, 자기 그룹에 할당됨)의 활성 언어판이 그 파일을 가리키는가. 함수의 행은 고른 열로만 정렬되므로 id 도 고른다. */
   const shownTo = async (userId: string, id: string) =>
-    (await readAll<{ brief_materials: BriefMaterial[] }>(() => deps.db.rpc('teacher_scenarios', { p_user_id: userId }).select('brief_materials').order('id')))
+    (await readAll<{ brief_materials: BriefMaterial[] }>(() => deps.db.rpc('teacher_scenarios', { p_user_id: userId }).select('id, brief_materials').order('id')))
       .some(s => filesIn(s.brief_materials).includes(id));
   return {
     /** 볼 수 없는 파일, 파일 id 가 아닌 것, 저장소에 없는 것은 모두 같은 404 다. */
