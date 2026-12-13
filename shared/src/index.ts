@@ -5,4 +5,5 @@ export * from './review.ts';
 export * from './leverage.ts';
 export * from './brief.ts';
 export * from './attachment.ts';
+export * from './materials.ts';
 export * from './drawing/spec.ts';

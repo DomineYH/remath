@@ -6,8 +6,10 @@ import type { BriefKind, BriefSlot } from '@remath/shared';
 import type * as S from '@remath/shared';
 import type { z } from 'zod';
 import { useLang, useT } from '../i18n/index.tsx';
+import type { MaterialError } from '../briefMaterialErrors.ts';
 import { fillPublicDraft } from '../publicDraft.ts';
 import { BriefDrawingField, type BriefRun } from './BriefDrawingField.tsx';
+import { BriefMaterialsField } from './BriefMaterialsField.tsx';
 import { Button } from './Button.tsx';
 import { CompiledPrompt } from './CompiledPrompt.tsx';
 import { DrawingPreview } from './DrawingPreview.tsx';
@@ -66,8 +68,8 @@ export function StepProfile({ e }: { e: Edit }) {
   );
 }
 
-/** slug = 불러온 시나리오의 것(목 미리보기가 시드 그림을 고른다). 새 시나리오는 없다. */
-export function StepProblem({ e, brief, slug }: { e: Edit; brief: BriefEdit; slug?: string }) {
+/** slug = 불러온 시나리오의 것(목 미리보기가 시드 그림을 고른다). 새 시나리오는 없다. materials = 마지막 저장이 거절한 안내 자료(지금 언어판의 것, #213). */
+export function StepProblem({ e, brief, materials, slug }: { e: Edit; brief: BriefEdit; materials: { errors: MaterialError[]; onErrors: (errors: MaterialError[]) => void }; slug?: string }) {
   const t = useT(), { d, tr, set, setTr, setIn } = e;
   // key 에 언어가 있어 "고칠 점"은 언어판을 바꾸면 비워진다.
   const picture = (kind: BriefKind) => {
@@ -85,6 +87,7 @@ export function StepProblem({ e, brief, slug }: { e: Edit; brief: BriefEdit; slu
       <Text id="f-situation" area label={t('lSituation')} hint={t('hSituation')} value={tr.situation} onChange={v => setTr({ situation: v })} />
       <Text id="f-solution" area label={t('lStudentSolution')} hint={t('hStudentSolution')} value={tr.student_solution} onChange={v => setTr({ student_solution: v })} />
       {picture('solution')}
+      <BriefMaterialsField key={d.lang} items={tr.brief_materials} onChange={brief_materials => setTr({ brief_materials })} {...materials} />
     </Panel>
   );
 }

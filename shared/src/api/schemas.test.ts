@@ -1,6 +1,7 @@
 // Contract checks (prototype api-contract/check.ts 2–5) plus the ticket 14·15·18·19·20 additions.
 import { describe, expect, it } from 'vitest';
 import providers from '../../providers.json';
+import { REFUSED_LISTS } from '../material-cases.ts';
 import { ERROR_STATUS, ErrorCode } from './errors.ts';
 import { routes } from './routes.ts';
 import * as S from './schemas.ts';
@@ -256,5 +257,28 @@ describe('brief drawing slots', () => {
     expect(S.ScenarioPublic.parse(ko)).toMatchObject({ problem_drawing: spec, solution_drawing: spec });
     expect(S.ScenarioPublic.parse(en)).toMatchObject({ problem_drawing: null, solution_drawing: null });
     expect(JSON.stringify([ko, en])).not.toMatch(/source|removed/);
+  });
+});
+
+// #213 (ADR-0008): one list per edition. The item rules themselves are in materials.test.ts.
+describe('brief materials of an edition', () => {
+  const body = (ko: object, en: object) => ({ lang: 'ko', student_prefix: '', mentor_prefix: '', grade: '5', internal: {}, classification: { leverage: [], object: [] }, translations: { ko, en } });
+  const ko = [{ kind: 'image', section: 'problem', url: 'https://example.org/ko.png', text: '막대' }], en = [{ kind: 'video', section: 'situation', url: 'https://youtu.be/dQw4w9WgXcQ', text: '' }];
+  it('an edition without the key (an older client or seed file) reads an empty list', () => {
+    expect(S.Translation.parse({}).brief_materials).toEqual([]);
+    const s = S.ScenarioInput.parse(body({}, {}));
+    expect([s.translations.ko.brief_materials, s.translations.en.brief_materials]).toEqual([[], []]);
+  });
+  it('a save keeps each edition its own list', () => {
+    const s = S.ScenarioInput.parse(body({ brief_materials: ko }, { brief_materials: en }));
+    expect([s.translations.ko.brief_materials, s.translations.en.brief_materials]).toEqual([ko, en]);
+  });
+  it.each(REFUSED_LISTS)('a save is refused with: $name', ({ list, at, code }) => {
+    const issues = S.ScenarioInput.safeParse(body({ brief_materials: list }, {})).error?.issues.map(i => ({ code: i.code, path: i.path.map(String) }));
+    expect(issues).toContainEqual({ code, path: ['translations', 'ko', 'brief_materials', ...at] });
+  });
+  it('scenarioPublic gives the list of the edition', () => {
+    const s = { ...S.ScenarioInput.parse(body({ brief_materials: ko }, { brief_materials: en })), id: uuid, slug: 's', created_at: now, updated_at: now };
+    expect([S.ScenarioPublic.parse(S.scenarioPublic(s)), S.ScenarioPublic.parse(S.scenarioPublic(s, 'en'))].map(p => p.brief_materials)).toEqual([ko, en]);
   });
 });
