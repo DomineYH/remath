@@ -8,11 +8,14 @@ import type { Storage } from './store.ts';
 
 const fileKey = (id: string) => `remath.mock.file.${id}`;
 
-/** 서버의 dropUnused: 어느 시나리오도 가리키지 않게 된 파일을 지우고 하나씩 감사에 남긴다. 저장이 끝난 뒤에 부른다. */
+/** 서버의 dropUnused: 어느 시나리오도 가리키지 않게 된 파일을 지우고 하나씩 감사에 남긴다. 저장이 끝난 뒤에 부르고, 던지지 않는다: 감사 행을 저장하지 못하면 메모리에서도 뺀다. */
 export function dropUnused(c: Ctx, storage: Storage, { actor_id, ...meta }: { actor_id: string; scenario_id: string; cause: 'scenario.update' | 'scenario.delete' }, candidates: string[]) {
-  const unused = candidates.filter(id => !c.db.scenarios.some(s => S.materialFiles(s).has(id)));
-  for (const target of unused) { storage.removeItem(fileKey(target)); audit(c.db, c.now(), { actor_id, action: 'attachment.delete', target, meta }); }
-  if (unused.length) c.save();
+  const recorded = c.db.audit_log.length;
+  try {
+    const unused = candidates.filter(id => !c.db.scenarios.some(s => S.materialFiles(s).has(id)));
+    for (const target of unused) { storage.removeItem(fileKey(target)); audit(c.db, c.now(), { actor_id, action: 'attachment.delete', target, meta }); }
+    if (unused.length) c.save();
+  } catch { c.db.audit_log.length = recorded; }
 }
 
 export function attachments(c: Ctx, storage: Storage): Pick<Api, 'uploadAttachment' | 'getAttachment'> {
