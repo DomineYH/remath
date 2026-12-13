@@ -1,6 +1,7 @@
 // 엔드포인트 표 — 서버 라우트 등록과 클라이언트 인터페이스(티켓 13)가 같은 표를 본다. 경로·실 분리·스키마가 한 곳.
 // realm: teacher = 예비교사 쿠키, admin = 관리자 쿠키, any = 둘 중 하나 + 세션 소유자 검사(관리자 대화 테스트가 같은 경로를 쓴다).
 import type { ZodType } from 'zod';
+import { ATTACHMENT_MAX_BYTES, AttachmentUploaded } from '../attachment.ts';
 import type { ErrorCode } from './errors.ts';
 import * as S from './schemas.ts';
 
@@ -8,6 +9,7 @@ export type Realm = 'none' | 'teacher' | 'admin' | 'any';
 export interface Route {
   method: 'GET' | 'POST' | 'PUT' | 'DELETE'; path: string; realm: Realm;
   body?: ZodType; query?: ZodType;
+  upload?: { maxBytes: number };               // 본문 = 파일 바이트(application/octet-stream). body 와 함께 쓰지 않는다
   response: ZodType | 'sse' | 'csv' | 'none';   // none = 204
   errors: ErrorCode[];                         // ApiError.code 후보(공통 401 unauthorized·403 forbidden·400 validation_failed 는 생략)
 }
@@ -66,4 +68,5 @@ export const routes: Route[] = [
   { method: 'GET', path: '/api/admin/ai/providers', realm: 'admin', response: S.ProvidersFile, errors: [] },   // providers.json 그대로(티켓 18)
   { method: 'POST', path: '/api/admin/drawing/preview', realm: 'admin', body: S.DrawingPreviewBody, response: S.DrawingPreview, errors: [] },   // 저장 없음(#117)
   { method: 'POST', path: '/api/admin/drawing/brief', realm: 'admin', body: S.BriefDrawingBody, response: S.DrawingPreview, errors: [] },       // 안내 그림 한 장. 저장 없음(#211)
+  { method: 'POST', path: '/api/admin/attachments', realm: 'admin', upload: { maxBytes: ATTACHMENT_MAX_BYTES }, response: AttachmentUploaded, errors: ['attachment_type', 'attachment_too_large', 'storage_unavailable'] },   // 201. 안내 자료 그림 파일(#215)
 ];

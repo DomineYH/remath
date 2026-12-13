@@ -112,8 +112,8 @@ ENV_FILE=$HOME/.config/remath/dev.env SERVER_URL=http://127.0.0.1:3946 npm run t
 | `TURN_TIMEOUT_MS` | GLOSSARY 턴 시간 제한, 티켓 19 | `120000` | Vercel(선택) + 로컬 | 서버, `db:brief-drawings --plan` | 함수 `maxDuration` 300초 안 |
 | `BACKUP_KEEP` | PRD 7절, V9 | `7` | Vercel(선택) + 로컬 | 서버(백업 크론), `backup` | 보관 개수. Vercel: 크론 경로가 Blob에 환경 접두어별로 새것부터 N개만 남긴다. 로컬 CLI: `BACKUP_DIR`에서 넘으면 오래된 파일부터 지운다 |
 | `CRON_SECRET` | V9, V13 | 없음 | Vercel(Sensitive, 이미 있음) + production 런타임 env 파일 | 서버(백업 크론), `deploy.sh` 6단계 | `GET /api/cron/backup`의 `Authorization: Bearer <값>`. Vercel Cron이 자동으로 붙인다. 없거나 비면 크론 경로는 늘 401. 런타임 env 파일에는 Vercel에 있는 값과 같은 값을 둔다(5단계가 덮어쓴다). 로그에 남기지 않는다 |
-| `BLOB_READ_WRITE_TOKEN` | V9 | 없음 | Vercel(저장소 연결이 자동으로) | 서버(백업 크론, `@vercel/blob`) | 손으로 넣지 않는다 |
-| `VERCEL_ENV` | V9 | 없음(로컬) | Vercel이 넣는다 | 서버(백업 크론) | `production`이면 Blob 뿌리, 그 밖은 `<값>/` 접두어 |
+| `BLOB_READ_WRITE_TOKEN` | V9 | 없음 | Vercel(저장소 연결이 자동으로) | 서버(백업 크론, 안내 자료 첨부 파일, `@vercel/blob`) | 손으로 넣지 않는다 |
+| `VERCEL_ENV` | V9 | 없음(로컬) | Vercel이 넣는다 | 서버(백업 크론, 첨부 파일) | `production`이면 Blob 뿌리, 그 밖은 `<값>/` 접두어. 백업은 그 아래 `remath-<날짜>.sqlite`, 첨부 파일은 그 아래 `attachments/<id>` |
 | `PORT` | — (O-10) | `3000` | 로컬만 | 서버(`index.ts`) | 로컬 `npm run dev`·`npm start`용 |
 | `COOKIE_SECURE` | — (O-10) | `true` | 로컬만 | 서버 | `false`는 HTTP 개발만. production에는 넣지 않는다 |
 | `BACKUP_DIR` | PRD 7절 경로 | `backup` | 로컬만 | `backup` | 로컬 CLI(`npm run backup`)의 출력 디렉터리(`server/` 기준). Vercel에서는 쓰지 않는다 |

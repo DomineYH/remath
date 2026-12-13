@@ -65,6 +65,7 @@ export interface Api {
   getProviders(): Promise<T<typeof S.ProvidersFile>>;   // providers.json 그대로(티켓 18)
   previewDrawing(body: T<typeof S.DrawingPreviewBody>): Promise<T<typeof S.DrawingPreview>>;   // 저장 없음(#117)
   generateBriefDrawing(body: z.input<typeof S.BriefDrawingBody>): Promise<T<typeof S.DrawingPreview>>;   // 안내 그림 한 장. 저장 없음(#211)
+  uploadAttachment(file: Blob): Promise<T<typeof S.AttachmentUploaded>>;   // 안내 자료 그림 파일(#215)
 }
 
 /** 관리자 실 인스턴스(`createApi('admin')`)의 좁힌 타입: 턴 스트림에 `state` 이벤트, 세션 상세에 내부 상태(티켓 15). 예비교사 화면에는 `state` 분기가 타입에서부터 없다. */
@@ -73,7 +74,7 @@ export type AdminApi = Omit<Api, 'sendTurn' | 'getAdminSession'> & {
   getAdminSession(id: string): Promise<T<typeof S.AdminSessionDetail>>;
 };
 
-/** 메서드 ↔ 라우트. 인자 규칙: 경로에 `:param` 이 있으면 첫 인자, body 나 query 가 있으면 그다음 인자. HTTP 구현은 이 표만으로 모든 메서드를 만든다. */
+/** 메서드 ↔ 라우트. 인자 규칙: 경로에 `:param` 이 있으면 첫 인자, body 나 query 나 upload 가 있으면 그다음 인자. HTTP 구현은 이 표만으로 모든 메서드를 만든다. */
 export const API_ROUTES: Record<keyof Api, `${'GET' | 'POST' | 'PUT' | 'DELETE'} ${string}`> = {
   signup: 'POST /api/auth/signup', login: 'POST /api/auth/login', logout: 'POST /api/auth/logout', me: 'GET /api/auth/me', changePassword: 'PUT /api/auth/password',
   adminLogin: 'POST /api/admin/auth/login', adminLogout: 'POST /api/admin/auth/logout', adminMe: 'GET /api/admin/auth/me', adminChangePassword: 'PUT /api/admin/auth/password',
@@ -85,5 +86,5 @@ export const API_ROUTES: Record<keyof Api, `${'GET' | 'POST' | 'PUT' | 'DELETE'}
   listGroups: 'GET /api/admin/groups', createGroup: 'POST /api/admin/groups', updateGroup: 'PUT /api/admin/groups/:id', deleteGroup: 'DELETE /api/admin/groups/:id',
   listAdminSessions: 'GET /api/admin/sessions', getAdminSession: 'GET /api/admin/sessions/:id', downloadSessionsCsv: 'GET /api/admin/sessions.csv',
   getAiSettings: 'GET /api/admin/ai', updateAiRole: 'PUT /api/admin/ai/:role', getProviders: 'GET /api/admin/ai/providers',
-  previewDrawing: 'POST /api/admin/drawing/preview', generateBriefDrawing: 'POST /api/admin/drawing/brief',
+  previewDrawing: 'POST /api/admin/drawing/preview', generateBriefDrawing: 'POST /api/admin/drawing/brief', uploadAttachment: 'POST /api/admin/attachments',
 };

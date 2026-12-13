@@ -6,6 +6,7 @@ import { TEMPLATES } from '@remath/prompts';
 import type { FastifyInstance } from 'fastify';
 import providersText from '../../shared/providers.json?raw';
 import { buildApp } from './app.ts';
+import { vercelAttachments } from './attachments.ts';
 import { loadConfig } from './config.ts';
 import { vercelBlob } from './cron.ts';
 import { createDb } from './db.ts';
@@ -32,7 +33,7 @@ async function init() {
     throw err;
   }
   const db = createDb(config.env.SUPABASE_URL, config.env.SUPABASE_SERVICE_KEY);
-  const app = await buildApp({ db, config, providersFor, blob: vercelBlob() }, { logger: true });
+  const app = await buildApp({ db, config, providersFor, blob: vercelBlob(), attachments: vercelAttachments(config.env.VERCEL_ENV) }, { logger: true });
   await app.ready();
   app.log.info(`llm: ${config.env.MOCK_LLM === '0' ? 'live' : 'mock'}`);
   return app;
