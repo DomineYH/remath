@@ -167,6 +167,8 @@ scripts/deploy.sh
 3. 비밀번호 해시가 들어 있으니 `chmod 600` 하고, 복구가 끝나면 지운다(`*.sqlite`는 git 제외라 저장소 안에 받아도 `deploy.sh`의 깨끗한 트리 검사에 걸리지 않는다).
 4. `REMATH_ENV_FILE=… scripts/restore.sh remath-<YYYYMMDD>.sqlite`(아래).
 
+**안내 자료 첨부 파일** — 같은 Blob 저장소의 `attachments/<id>`(production), `<VERCEL_ENV>/attachments/<id>`(그 밖)에 있다. 새 환경 변수는 없다. 백업 크론은 이 경로를 읽지도 지우지도 않고, SQLite 백업에는 파일이 들어가지 않는다(시나리오 항목의 파일 id만 들어간다). 복구한 DB가 가리키는 파일이 저장소에 없으면 화면은 대체 텍스트를 보여 주므로 관리자가 다시 올린다. 목록은 `vercel blob list --prefix attachments/`로 본다. 올리고 저장하지 않은 파일은 남는다: 자동 정리는 없다. 로컬과 테스트처럼 저장소가 연결되지 않은 곳에서는 올리기가 503 `storage_unavailable`로 실패하고 나머지는 그대로 동작한다.
+
 **`REMATH_ENV_FILE=… scripts/restore.sh <backup.sqlite>`** — 백업에서 새 DB로 복구(H-31, 사용자 스토리 24·25). 셸에 Management 변수 4개(`ADMIN_INITIAL_PASSWORD`는 쓰지 않는다).
 - 순서: 사전 점검 + 백업 파일 검사(잘못된 파일이면 프로젝트를 만들기 전에 실패) → 새 프로젝트 → 마이그레이션 → 백업 데이터를 FK 순서로 한 트랜잭션에 `psql \copy` → 스모크(기대 행 수 = 백업의 행 수) → Production env·`vercel deploy --prod`·`/healthz`·DB 응답 → 첫 백업.
 - `auth_sessions`는 복구하지 않는다: 모든 로그인이 끝나고, 예비교사·관리자는 백업 시점의 같은 비밀번호로 다시 로그인한다. `ai_settings`는 키 없이 돌아오므로(공급자·모델·노력·마스킹만) 관리자 AI 설정에서 키를 다시 등록한다. `KEY_VAULT_SECRET`은 백업에 없으니 런타임 env 파일의 값을 그대로 둔다.
