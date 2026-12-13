@@ -65,11 +65,15 @@ export function adminScenarioHandlers(deps: Deps): Handlers {
   const dropFiles = (req: FastifyRequest, scenario_id: string, cause: 'scenario.update' | 'scenario.delete', files: string[]) => {
     if (files.length) waitUntil(dropUnused(deps, req.log, { actor_id: actor(req), scenario_id, cause }, files));
   };
-  /** 지울 시나리오의 두 언어판이 가리키는 파일. 읽지 못하면 파일만 남고 삭제는 그대로 간다. */
-  const filesOf = async (req: FastifyRequest, id: string) => {
-    const { data, error } = await db.from('scenario_translations').select('brief_materials').eq('scenario_id', id);
-    if (error) req.log.warn({ err: error }, 'scenario files not read before the deletion');
-    return [...new Set(((data ?? []) as { brief_materials: S.BriefMaterial[] }[]).flatMap(t => S.filesIn(t.brief_materials)))];
+  /** 지울 시나리오의 두 언어판이 가리키는 파일. 거부하지 않는다: 한 언어판이라도 읽지 못하면 파일은 모두 남고 삭제는 그대로 간다. */
+  const filesOf = async (req: FastifyRequest, id: string): Promise<string[]> => {
+    try {
+      const rows = must(await db.from('scenario_translations').select('brief_materials').eq('scenario_id', id)) as { brief_materials: unknown }[];
+      return [...new Set(rows.map(t => S.BriefMaterials.parse(t.brief_materials)).flatMap(S.filesIn))];
+    } catch (err) {
+      req.log.warn({ err }, 'scenario files not read before the deletion');
+      return [];
+    }
   };
 
   return {
