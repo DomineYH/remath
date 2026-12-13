@@ -1,5 +1,6 @@
 // Contract checks (prototype api-contract/check.ts 2–5) plus the ticket 14·15·18·19·20 additions.
 import { describe, expect, it } from 'vitest';
+import type { z } from 'zod';
 import providers from '../../providers.json';
 import { REFUSED_LISTS } from '../material-cases.ts';
 import { ERROR_STATUS, ErrorCode } from './errors.ts';
@@ -83,12 +84,13 @@ describe('ScenarioInput misconception alignment', () => {
 
 describe('audit log (ticket 20)', () => {
   const entry = { id: uuid, actor_id: null, action: 'auth.login_failed', target: 'tester1', meta: { realm: 'teacher' }, created_at: now };
-  it('AuditAction is the ticket-20 list verbatim', () => {
+  it('AuditAction is the ticket-20 list verbatim, plus the attachment actions (#215)', () => {
     expect(S.AuditAction.options).toEqual([
       'scenario.create', 'scenario.update', 'scenario.publish', 'scenario.delete',
       'group.create', 'group.update', 'group.delete',
       'user.create', 'user.password_reset', 'user.delete',
       'ai.update', 'admin.password_reset', 'auth.login_failed', 'auth.password_change',
+      'attachment.upload', 'attachment.delete',
     ]);
   });
   it('AuditEntry has no updated_at', () => {
@@ -158,6 +160,7 @@ describe('error codes', () => {
     expect(ERROR_STATUS.invalid_credentials).toBe(401);
     expect(ERROR_STATUS.nickname_taken).toBe(409);
     expect(ERROR_STATUS.validation_failed).toBe(400);
+    expect([ERROR_STATUS.attachment_too_large, ERROR_STATUS.attachment_type, ERROR_STATUS.storage_unavailable]).toEqual([413, 415, 503]);
   });
   it('route error lists use known codes', () => {
     for (const r of routes) for (const e of r.errors) expect(ErrorCode.options, `${r.method} ${r.path}`).toContain(e);
@@ -165,10 +168,10 @@ describe('error codes', () => {
 });
 
 describe('route table', () => {
-  it('has 40 unique rows under /api/', () => {
-    expect(routes).toHaveLength(40);
+  it('has 42 unique rows under /api/', () => {
+    expect(routes).toHaveLength(42);
     const keys = routes.map(r => `${r.method} ${r.path}`);
-    expect(new Set(keys).size).toBe(40);
+    expect(new Set(keys).size).toBe(42);
     for (const r of routes) expect(r.path.startsWith('/api/')).toBe(true);
   });
   it('/api/admin/* is admin-only except the admin login', () => {
@@ -274,6 +277,17 @@ describe('brief materials of an edition', () => {
   it.each(REFUSED_LISTS)('a save is refused with: $name', ({ list, at, code }) => {
     const issues = S.ScenarioInput.safeParse(body({ brief_materials: list }, {})).error?.issues.map(i => ({ code: i.code, path: i.path.map(String) }));
     expect(issues).toContainEqual({ code, path: ['translations', 'ko', 'brief_materials', ...at] });
+  });
+  it('a file picture (#215) is saved, and scenarioPublic gives it for the edition that has it', () => {
+    const file = [{ kind: 'image_file', section: 'solution', file: `${uuid}.png`, text: 'Two bars' }];
+    const s = { ...S.ScenarioInput.parse(body({ brief_materials: file }, { brief_materials: en })), id: uuid, slug: 's', created_at: now, updated_at: now };
+    expect([S.ScenarioPublic.parse(S.scenarioPublic(s)), S.ScenarioPublic.parse(S.scenarioPublic(s, 'en'))].map(p => p.brief_materials)).toEqual([file, en]);
+  });
+  it('an edition whose list key was not in the body is remembered as not sent; an empty list is sent (#215)', () => {
+    const sent = (b: z.infer<typeof S.ScenarioInput>) => (['ko', 'en'] as const).filter(S.materialsSent(b));
+    const s = S.ScenarioInput.parse(body({}, { brief_materials: [] }));
+    expect(sent(s)).toEqual(['en']);
+    expect(sent(S.ScenarioInput.parse(s))).toEqual(['ko', 'en']);   // the editor sends what it parsed, so it sends both
   });
   it('scenarioPublic gives the list of the edition', () => {
     const s = { ...S.ScenarioInput.parse(body({ brief_materials: ko }, { brief_materials: en })), id: uuid, slug: 's', created_at: now, updated_at: now };

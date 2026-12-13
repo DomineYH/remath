@@ -13,6 +13,8 @@ import { backup } from './backup.ts';
 import { ApiFail } from './errors.ts';
 
 export const CRON_BACKUP = '/api/cron/backup';
+/** 한 저장소를 나눠 쓰는 환경별 접두어. 첨부 파일(attachments.ts)도 같은 규칙이다. */
+export const envPrefix = (VERCEL_ENV: string | undefined) => VERCEL_ENV === 'production' ? '' : `${VERCEL_ENV ?? 'local'}/`;
 
 /** 크론이 쓰는 Blob 의 좁은 면. 실물은 vercelBlob(), 테스트는 가짜. */
 export interface BlobStore {
@@ -50,7 +52,7 @@ const escape = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 async function run(d: Deps, blob: BlobStore | undefined) {
   if (!blob) throw new Error('blob store not wired');
   const { VERCEL_ENV, BACKUP_KEEP } = d.config.env;
-  const prefix = VERCEL_ENV === 'production' ? '' : `${VERCEL_ENV ?? 'local'}/`;
+  const prefix = envPrefix(VERCEL_ENV);
   const dir = await mkdtemp(join(tmpdir(), 'remath-backup-'));
   try {
     const r = await backup(d.db, { dir, keep: 1, now: d.now() });

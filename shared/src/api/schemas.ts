@@ -5,7 +5,7 @@ import { z } from 'zod';
 import { BRIEF_KINDS, BRIEF_NOTE_MAX, briefInput, briefSpec, DRAWING_DESCRIPTION_MAX } from '../brief.ts';
 import { DrawingSpec } from '../drawing/spec.ts';
 import { TRIGGER } from '../leverage.ts';
-import { BriefMaterials } from '../materials.ts';
+import { BriefMaterials, materialFiles } from '../materials.ts';
 
 export { DRAWING_DESCRIPTION_MAX };
 
@@ -58,7 +58,7 @@ export const Translation = z.object({
   misconceptions: z.array(z.object({ kw: z.string(), h: z.string(), c: z.string() })).default([]),
   situation: z.string().default(''), student_solution: z.string().default(''),   // 수업 상황·학생 풀이: 예비교사에게 보이는 문구(#110). situation 은 어느 프롬프트에도 넣지 않고, student_solution 은 분석 프롬프트(#166)와 풀이 그림의 생성 요청(#211)에만 넣는다
   problem_drawing: drawingSlot({ problem: z.string() }), solution_drawing: drawingSlot({ problem: z.string(), student_solution: z.string() }),   // 키가 없는 입력(이전 클라이언트)은 null
-  brief_materials: BriefMaterials.default([]),   // 안내 자료(#213, ADR-0008): 예비교사에게 보이는 그림·영상 링크. 어느 프롬프트에도 넣지 않는다. 키가 없는 입력은 빈 목록
+  brief_materials: BriefMaterials.default([]),   // 안내 자료(#213, ADR-0008): 예비교사에게 보이는 그림·영상 링크와 올린 그림 파일(#215, ADR-0009). 어느 프롬프트에도 넣지 않는다. 키가 없는 입력은 빈 목록
 });
 /** 위자드 저장 본문(초안 저장·게시 전 상태). 두 언어판을 항상 함께 보낸다(SCN-2). */
 const ScenarioBase = z.object({
@@ -67,20 +67,28 @@ const ScenarioBase = z.object({
   translations: z.object({ ko: Translation, en: Translation }),
 });
 const { problem_drawing, solution_drawing } = Translation.shape;
-const SentTranslation = Translation.extend({ problem_drawing: problem_drawing.unwrap().optional(), solution_drawing: solution_drawing.unwrap().optional() });
-/** 저장 본문마다 키가 없던 안내 그림 자리. 파싱한 값에서는 그 자리도 null 이라 구별되지 않는다. */
+const SentTranslation = Translation.extend({ problem_drawing: problem_drawing.unwrap().optional(), solution_drawing: solution_drawing.unwrap().optional(), brief_materials: BriefMaterials.optional() });
+/** 저장 본문마다 키가 없던 안내 그림 자리와 안내 자료 목록. 파싱한 값에서는 null 과 빈 목록이라 구별되지 않는다. */
 const unsent = new WeakMap<object, string[]>();
 export const ScenarioInput = ScenarioBase.extend({ translations: z.object({ ko: SentTranslation, en: SentTranslation }) })
   .refine(s => [s.translations.ko, s.translations.en].every(t => t.misconceptions.length === s.internal.misconceptions.length),
     'translations.*.misconceptions must align with internal.misconceptions')
   .transform(({ translations: { ko, en }, ...s }): z.infer<typeof ScenarioBase> => {
-    const filled = (t: typeof ko) => ({ ...t, problem_drawing: t.problem_drawing ?? null, solution_drawing: t.solution_drawing ?? null });
+    const filled = (t: typeof ko) => ({ ...t, problem_drawing: t.problem_drawing ?? null, solution_drawing: t.solution_drawing ?? null, brief_materials: t.brief_materials ?? [] });
     const input = { ...s, translations: { ko: filled(ko), en: filled(en) } };
-    unsent.set(input, Object.entries({ ko, en }).flatMap(([lang, t]) => BRIEF_KINDS.filter(kind => t[`${kind}_drawing`] === undefined).map(kind => `${lang} ${kind}`)));
+    unsent.set(input, Object.entries({ ko, en }).flatMap(([lang, t]) => [...BRIEF_KINDS.filter(kind => t[`${kind}_drawing`] === undefined), ...t.brief_materials ? [] : ['materials']].map(key => `${lang} ${key}`)));
     return input;
   });
 /** 저장은 본문에 키가 있던 자리만 채운다(ADR-0007): 키를 모르는 이전 편집 화면은 새 그림을 보여 주지도, 게시를 멈추지도 못한다. b = ScenarioInput 이 파싱해 낸 바로 그 객체(복사본은 모두 보낸 것으로 본다). */
 export const briefSent = (b: z.infer<typeof ScenarioInput>) => ({ lang, kind }: { lang: z.infer<typeof Lang>; kind: (typeof BRIEF_KINDS)[number] }) => !unsent.get(b)?.includes(`${lang} ${kind}`);
+/** 본문에 그 언어판의 안내 자료 목록 키가 있었는가(#215). 키를 모르는 이전 편집 화면의 저장은 목록을 비우지만, 그 파일까지 지우게 하지는 않는다. b 는 briefSent 와 같다. */
+export const materialsSent = (b: z.infer<typeof ScenarioInput>) => (lang: z.infer<typeof Lang>) => !unsent.get(b)?.includes(`${lang} materials`);
+/** 저장이 놓은 파일: 저장 전에는 가리켰고 저장한 본문은 가리키지 않는 것. 목록 키가 없던 언어판은 그대로 둔 것으로 본다. 다른 시나리오가 쓰는지는 보지 않는다. */
+export const droppedFiles = (before: Pick<z.infer<typeof ScenarioInput>, 'translations'>, b: z.infer<typeof ScenarioInput>): string[] => {
+  const sent = materialsSent(b), edition = (lang: z.infer<typeof Lang>) => (sent(lang) ? b : before).translations[lang];
+  const kept = materialFiles({ translations: { ko: edition('ko'), en: edition('en') } });
+  return [...materialFiles(before)].filter(id => !kept.has(id));
+};
 
 export const Compiled = z.object({ student: z.string(), analysis: z.string().nullable(), mentor: z.string() });
 export const ScenarioAdmin = ScenarioBase.extend({
@@ -253,6 +261,7 @@ export const AuditAction = z.enum([
   'group.create', 'group.update', 'group.delete',
   'user.create', 'user.password_reset', 'user.delete',
   'ai.update', 'admin.password_reset', 'auth.login_failed', 'auth.password_change',
+  'attachment.upload', 'attachment.delete',
 ]);
 /** meta 에 비밀번호·해시·토큰·발화 원문을 넣지 않는다. */
 export const AuditEntry = z.object({

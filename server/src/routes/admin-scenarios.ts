@@ -2,9 +2,11 @@
 import { randomUUID } from 'node:crypto';
 import { checkTemplates, compileScenario } from '@remath/prompts';
 import * as S from '@remath/shared';
+import { waitUntil } from '@vercel/functions';
 import type { FastifyReply, FastifyRequest } from 'fastify';
 import type { z } from 'zod';
 import type { Deps, Handlers } from '../app.ts';
+import { dropUnused } from '../attachments.ts';
 import { audit } from '../audit.ts';
 import { fillSaved, type BriefMade } from '../brief-drawings.ts';
 import { must, readAll } from '../db.ts';
@@ -59,6 +61,20 @@ export function adminScenarioHandlers(deps: Deps): Handlers {
     });
     return { ...toAdmin(now), brief_drawings: S.briefOutcomes(todo, toInput(now)) };
   };
+  /** 이 저장이나 삭제가 놓은 그림 파일의 정리(#215). 응답은 기다리지 않는다: 끊긴 뒤에도 끝나도록 waitUntil 에 맡긴다(sessions.ts 와 같다). */
+  const dropFiles = (req: FastifyRequest, scenario_id: string, cause: 'scenario.update' | 'scenario.delete', files: string[]) => {
+    if (files.length) waitUntil(dropUnused(deps, req.log, { actor_id: actor(req), scenario_id, cause }, files));
+  };
+  /** 지울 시나리오의 두 언어판이 가리키는 파일. 거부하지 않는다: 한 언어판이라도 읽지 못하면 파일은 모두 남고 삭제는 그대로 간다. */
+  const filesOf = async (req: FastifyRequest, id: string): Promise<string[]> => {
+    try {
+      const rows = must(await db.from('scenario_translations').select('brief_materials').eq('scenario_id', id)) as { brief_materials: unknown }[];
+      return [...new Set(rows.map(t => S.BriefMaterials.parse(t.brief_materials)).flatMap(S.filesIn))];
+    } catch (err) {
+      req.log.warn({ err }, 'scenario files not read before the deletion');
+      return [];
+    }
+  };
 
   return {
     'GET /api/admin/scenarios': async req =>
@@ -80,6 +96,7 @@ export function adminScenarioHandlers(deps: Deps): Handlers {
       const gone = goneSignal(req, reply), id = idParam(req), s = await load(req, id);
       if (!(await save(id, null, req.body as Input))) throw new ApiFail('not_found');
       await audit(db, req.log, { actor_id: actor(req), action: 'scenario.update', target: id, meta: { slug: s.slug } });
+      dropFiles(req, id, 'scenario.update', S.droppedFiles(toInput(s), req.body as Input));
       return filled(req, id, req.body as Input, gone);
     },
 
@@ -93,7 +110,7 @@ export function adminScenarioHandlers(deps: Deps): Handlers {
       const id = idParam(req);
       const has = (session_count: number, teacher_session_count: number) =>
         new ApiFail('scenario_has_sessions', 'scenario has sessions', { session_count, teacher_session_count });
-      const r = await db.rpc('delete_scenario', { p_id: id });
+      const files = await filesOf(req, id), r = await db.rpc('delete_scenario', { p_id: id });
       const code = (r.error as { code?: string } | null)?.code;
       if (code === '23001' || code === '23503') {
         const owners = await readAll<{ user_id: string }>(() => db.from('sessions').select('user_id').eq('scenario_id', id).order('id'));
@@ -103,6 +120,7 @@ export function adminScenarioHandlers(deps: Deps): Handlers {
       if (out.status === 'not_found') throw new ApiFail('not_found');
       if (out.status === 'blocked') throw has(out.teacher_session_count + out.test_session_count, out.teacher_session_count);
       await audit(db, req.log, { actor_id: actor(req), action: 'scenario.delete', target: id, meta: { slug: out.slug, test_session_count: out.test_session_count } });
+      dropFiles(req, id, 'scenario.delete', files);
       reply.code(204).send();
     },
 

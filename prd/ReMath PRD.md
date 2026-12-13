@@ -23,7 +23,7 @@ ReMath는 가상 학생(챗봇)의 오개념을 예비교사가 **설명 대신 
 
 | 포함 | 제외 (v1) |
 | --- | --- |
-| 데모에 있는 모든 화면과 흐름, 실제 LLM 호출, Supabase 영속화, 배포 시 DB 생성 절차, SQLite 백업, 학생 그림 렌더링(요청 시 도형 스펙으로 생성해 SVG로 그림, [ADR-0005](../docs/adr/0005-student-drawing-shape-spec.md)), 안내 그림(시나리오를 작성할 때 문제와 학생의 풀이에서 생성해 저장하고 시나리오 안내 패널에 보여 줌, [ADR-0007](../docs/adr/0007-brief-drawings-stored-at-authoring.md)), 안내 자료(관리자가 시나리오 안내 패널의 구역에 붙이는 그림 링크와 영상 링크, [ADR-0008](../docs/adr/0008-brief-materials-links.md)) | 음성·이미지 입력(예비교사가 대화에 넣는 입력을 말한다. 관리자가 시나리오에 붙이는 그림·영상 링크는 포함이다), 다중 관리자 권한 등급, SSO, 모바일 네이티브 앱 |
+| 데모에 있는 모든 화면과 흐름, 실제 LLM 호출, Supabase 영속화, 배포 시 DB 생성 절차, SQLite 백업, 학생 그림 렌더링(요청 시 도형 스펙으로 생성해 SVG로 그림, [ADR-0005](../docs/adr/0005-student-drawing-shape-spec.md)), 안내 그림(시나리오를 작성할 때 문제와 학생의 풀이에서 생성해 저장하고 시나리오 안내 패널에 보여 줌, [ADR-0007](../docs/adr/0007-brief-drawings-stored-at-authoring.md)), 안내 자료(관리자가 시나리오 안내 패널의 구역에 붙이는 그림 링크와 영상 링크, [ADR-0008](../docs/adr/0008-brief-materials-links.md), 그리고 올린 그림 파일, [ADR-0009](../docs/adr/0009-brief-attachments-private-store.md)) | 음성·이미지 입력(예비교사가 대화에 넣는 입력을 말한다. 관리자가 시나리오에 주소나 그림 파일로 붙이는 그림과 영상은 포함이다), 다중 관리자 권한 등급, SSO, 모바일 네이티브 앱 |
 
 ## 2. UI/UX 설계 이력
 

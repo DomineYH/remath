@@ -8,7 +8,7 @@ import type { MaterialError } from '../briefMaterialErrors.ts';
 import { LangProvider } from '../i18n/index.tsx';
 import { BriefMaterialsField } from './BriefMaterialsField.tsx';
 
-const picture = (n: number): BriefMaterial => ({ kind: 'image', section: 'problem', url: `https://pictures.example/${n}.png`, text: `Picture ${n}` });
+const picture = (n: number): Extract<BriefMaterial, { kind: 'image' }> => ({ kind: 'image', section: 'problem', url: `https://pictures.example/${n}.png`, text: `Picture ${n}` });
 const err = (index: number | null, reason: MaterialError['reason']): MaterialError => ({ lang: 'en', index, reason });
 
 /** The wizard's part: it owns the list and the errors of the last save. */
@@ -16,7 +16,7 @@ function mount(start: BriefMaterial[] = [], startErrors: MaterialError[] = []) {
   const now = { items: start };
   function Harness() {
     const [items, setItems] = useState(start), [errors, setErrors] = useState(startErrors);
-    return <LangProvider><BriefMaterialsField items={items} errors={errors} onChange={x => { now.items = x; setItems(x); }} onErrors={setErrors} /></LangProvider>;
+    return <LangProvider><BriefMaterialsField items={items} errors={errors} onChange={x => { now.items = x; setItems(x); }} onErrors={setErrors} files={[]} onFiles={() => {}} onFile={() => {}} loadFile={() => Promise.reject(new Error('no file here'))} /></LangProvider>;
   }
   render(<Harness />);
   return now;
@@ -85,6 +85,18 @@ describe('preview', () => {
     expect(row(1).getByRole('img').getAttribute('src')).toBe('https://pictures.example/b.png');
   });
 
+  it('a shown video keeps its frame while another address is typed, also through text that is no address; leaving the field decides', () => {
+    mount([{ kind: 'video', section: 'problem', url: 'https://vimeo.com/76979871', text: 'Lesson' }]);
+    const frame = row(1).getByTitle('Lesson');
+    for (const part of ['', 'h', 'https://you', 'http://vimeo.com/1', 'https://youtu.be/dQw4w9WgXcQ']) { address(1, part); expect(row(1).getByTitle('Lesson')).toBe(frame); }
+    expect(row(1).queryByText(BAD)).toBeNull();
+    leave(1);
+    expect(row(1).getByTitle('Lesson').getAttribute('src')).toBe('https://www.youtube-nocookie.com/embed/dQw4w9WgXcQ');
+    address(1, 'h'); leave(1);
+    expect(row(1).getByText(BAD)).toBeTruthy();
+    expect(row(1).queryByTitle('Lesson')).toBeNull();
+  });
+
   it('a loaded item is shown at once; a video plays in the panel\'s frame; another video address says it becomes a link', () => {
     mount([picture(1), { kind: 'video', section: 'problem', url: 'https://vimeo.com/76979871', text: 'Lesson' }, { kind: 'video', section: 'problem', url: 'https://school.example/v', text: '' }]);
     expect(row(1).getByRole('img', { name: 'Picture 1' })).toBeTruthy();
@@ -132,7 +144,7 @@ describe('the reasons a save was refused', () => {
 it('Korean wording', () => {
   localStorage.setItem('remath.ui.lang', 'ko');
   mount([picture(1)], [err(0, 'address'), err(null, 'too_many')]);
-  expect(screen.getByRole('group', { name: /^안내 자료 \(그림·영상 링크\)/ }).textContent).toContain('1/5개');
+  expect(screen.getByRole('group', { name: /^안내 자료 \(그림·영상\)/ }).textContent).toContain('1/5개');
   expect(screen.getAllByRole('alert').map(a => a.textContent)).toEqual([
     'https://로 시작하는 올바른 주소만 쓸 수 있습니다. http, javascript, data 주소와 공백, 역슬래시, 계정 정보(@)가 든 주소는 쓸 수 없습니다.', '자료는 5개까지 넣을 수 있습니다.']);
   for (const label of ['종류', '붙일 구역', '주소 (https)', '설명 글']) expect(screen.getByLabelText(label)).toBeTruthy();

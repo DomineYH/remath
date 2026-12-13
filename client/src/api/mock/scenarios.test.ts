@@ -457,6 +457,58 @@ describe('#213 brief materials in storage', () => {
   });
 });
 
+describeMock('#215 the files a save or a deletion gives up, like the server', () => {
+  type List = S.BriefMaterial[];
+  const pic = (file: string): S.BriefMaterial => ({ kind: 'image_file', section: 'problem', file, text: 'Two bars' });
+  const lists = (ko?: List, en?: List): Input => { const b = structuredClone(SEO); for (const [t, list] of [[b.translations.ko, ko], [b.translations.en, en]] as const) { if (list) t.brief_materials = list; else delete (t as Partial<typeof t>).brief_materials; } return b; };
+  async function files(n: number) {
+    const t = mockTarget(), { admin } = await env(t), ids: string[] = [];
+    for (let i = 0; i < n; i++) ids.push((await admin.uploadAttachment(new Blob(['GIF89a......']))).id);
+    return { admin, ids, left: () => ids.filter(id => t.store.storage.getItem(`remath.mock.file.${id}`) !== null),
+      dropped: () => t.store.db.audit_log.filter(a => a.action === 'attachment.delete').map(a => [a.target, a.meta]) };
+  }
+  it('a replaced file is gone after the save, with its audit row; the upload alone and a refused save remove nothing', async () => {
+    const { admin, ids: [f1, f2], left, dropped } = await files(2), { id } = await admin.createScenario(lists([pic(f1)], []));
+    await rejects(admin.updateScenario(id, lists([{ ...pic(f2), text: '' }], [])), 400, 'validation_failed');
+    expect(left()).toEqual([f1, f2]);
+    await admin.updateScenario(id, lists([pic(f2)], []));
+    expect([left(), dropped()]).toEqual([[f2], [[f1, { scenario_id: id, cause: 'scenario.update' }]]]);
+  });
+  it('a file that the other edition or another scenario names stays, and so do the files of an edition whose list was not sent', async () => {
+    const { admin, ids: [f1, f2, f3], left, dropped } = await files(3), { id } = await admin.createScenario(lists([pic(f1), pic(f2)], [pic(f1), pic(f3)]));
+    await admin.createScenario(lists([], [pic(f2)]));
+    await admin.updateScenario(id, lists([], [pic(f1), pic(f3)]));
+    await admin.updateScenario(id, lists([], undefined));
+    expect([left(), dropped()]).toEqual([[f1, f2, f3], []]);
+  });
+  it('deleting a scenario removes its files except one that another scenario names', async () => {
+    const { admin, ids: [f1, f2], left, dropped } = await files(2), { id } = await admin.createScenario(lists([pic(f1)], [pic(f2)]));
+    await admin.createScenario(lists([pic(f2)], []));
+    await admin.deleteScenario(id);
+    expect([left(), dropped()]).toEqual([[f2], [[f1, { scenario_id: id, cause: 'scenario.delete' }]]]);
+  });
+  it.each(['the record of the deleted file cannot be saved', 'the file cannot be removed'])('a save and a deletion stand when %s, and memory and Storage hold the same', async why => {
+    const inner = memoryStorage(), full = () => { throw new Error('QuotaExceededError'); };
+    const storage = { ...inner,
+      setItem: (k: string, v: string) => k === STORAGE_KEY && v.includes('"attachment.delete"') ? full() : inner.setItem(k, v),
+      removeItem: (k: string) => why === 'the file cannot be removed' ? full() : inner.removeItem(k) };
+    const t = mockTarget({ store: new Store(storage, () => seedDb(T0)) }), { admin } = await env(t), ids: string[] = [];
+    for (let i = 0; i < 2; i++) ids.push((await admin.uploadAttachment(new Blob(['GIF89a......']))).id);
+    const same = () => { expect(JSON.parse(inner.getItem(STORAGE_KEY)!)).toEqual(t.store.db); expect(t.store.db.audit_log.filter(a => a.action === 'attachment.delete')).toEqual([]); };
+    const made = await admin.createScenario(lists([pic(ids[0])], [])), { id } = made;
+    // the empty picture slots of this save are filled after its clean-up
+    const saved = await admin.updateScenario(id, lists([pic(ids[1])], []));
+    expect(saved.translations.ko.brief_materials).toEqual([pic(ids[1])]);
+    expect(made.brief_drawings.length).toBeGreaterThan(0);
+    expect(saved.brief_drawings).toEqual(made.brief_drawings);
+    expect([saved.translations.ko.problem_drawing, saved.translations.en.solution_drawing]).not.toContain(null);
+    same();
+    await admin.deleteScenario(id);
+    expect((await admin.listScenarios()).map(s => s.id)).not.toContain(id);
+    same();
+  });
+});
+
 describeMock('#213 stored mock DB', () => {
   it('a store saved before the brief materials loads an empty list on both editions', async () => {
     const storage = memoryStorage(), old = seedDb(T0);

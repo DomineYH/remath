@@ -1,13 +1,14 @@
 // @vitest-environment jsdom
 // #213 (box 2): the chat hands the scenario's brief materials to the panel: the teacher's chat from the practice list, the admin test chat from
 // the edition the session runs in.
-import { cleanup, render, screen } from '@testing-library/react';
+import { cleanup, fireEvent, render, screen } from '@testing-library/react';
 import { MemoryRouter, Route, Routes } from 'react-router';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { ChatScreen } from './ChatScreen.tsx';
 
 const api = vi.hoisted(() => ({ getSession: vi.fn(), getPractice: vi.fn(), getScenario: vi.fn(), getAdminSession: vi.fn(), getAiSettings: vi.fn() }));
-vi.mock('../apis.ts', () => ({ teacherApi: api, adminApi: api }));
+const files = vi.hoisted(() => ({ teacher: vi.fn(), admin: vi.fn() }));
+vi.mock('../apis.ts', () => ({ teacherApi: { ...api, getAttachment: files.teacher }, adminApi: { ...api, getAttachment: files.admin } }));
 vi.mock('../session.tsx', () => ({ useMe: () => ({ nickname: 'tester' }), useHomePath: () => '/practice' }));
 
 const AT = '2026-12-13T00:00:00.000Z';
@@ -39,4 +40,18 @@ it('the admin test chat shows the materials of the session’s language edition'
   mount('/admin/scenarios/sc1/test', true);
   expect(await screen.findByRole('img', { name: 'Picture en' })).toBeTruthy();
   expect(screen.queryByRole('img', { name: 'Picture ko' })).toBeNull();
+});
+
+it.each([['teacher', '/practice/sc1'], ['admin', '/admin/scenarios/sc1/test']] as const)('#215: the %s chat loads an uploaded picture through its own login, once', async (realm, path) => {
+  const FILE = '0b8f6a52-3c1d-4e7f-9a2b-5d6c7e8f9012.png', brief_materials = [{ kind: 'image_file', section: 'problem', file: FILE, text: 'Two bars' }];
+  URL.createObjectURL = vi.fn(() => 'blob:test/1'); URL.revokeObjectURL = vi.fn();
+  files[realm].mockResolvedValue(new Blob(['x']));
+  const edition = { ...text, aha: '', t1: '', t2: '', t3: '', confused: [], misconceptions: [], brief_materials };
+  api.getPractice.mockResolvedValue({ groups: [], scenarios: [{ ...scenario, ...edition, lang: 'en' }] });
+  api.getScenario.mockResolvedValue({ ...scenario, internal: { goal: '', baseline: '', drawing: '', misconceptions: [] }, translations: { ko: edition, en: edition } });
+  api.getAdminSession.mockResolvedValue({ ...detail, state: { mis: [], counts: {}, goal_reached: false, last_trigger: null } });
+  mount(path, realm === 'admin');
+  expect((await screen.findByRole('img', { name: 'Two bars' })).getAttribute('src')).toBe('blob:test/1');
+  fireEvent.change(screen.getByRole('textbox'), { target: { value: 'hello' } });   // the screen draws again
+  expect([files.teacher.mock.calls, files.admin.mock.calls]).toEqual(realm === 'teacher' ? [[[FILE]], []] : [[], [[FILE]]]);
 });

@@ -112,8 +112,8 @@ ENV_FILE=$HOME/.config/remath/dev.env SERVER_URL=http://127.0.0.1:3946 npm run t
 | `TURN_TIMEOUT_MS` | GLOSSARY 턴 시간 제한, 티켓 19 | `120000` | Vercel(선택) + 로컬 | 서버, `db:brief-drawings --plan` | 함수 `maxDuration` 300초 안 |
 | `BACKUP_KEEP` | PRD 7절, V9 | `7` | Vercel(선택) + 로컬 | 서버(백업 크론), `backup` | 보관 개수. Vercel: 크론 경로가 Blob에 환경 접두어별로 새것부터 N개만 남긴다. 로컬 CLI: `BACKUP_DIR`에서 넘으면 오래된 파일부터 지운다 |
 | `CRON_SECRET` | V9, V13 | 없음 | Vercel(Sensitive, 이미 있음) + production 런타임 env 파일 | 서버(백업 크론), `deploy.sh` 6단계 | `GET /api/cron/backup`의 `Authorization: Bearer <값>`. Vercel Cron이 자동으로 붙인다. 없거나 비면 크론 경로는 늘 401. 런타임 env 파일에는 Vercel에 있는 값과 같은 값을 둔다(5단계가 덮어쓴다). 로그에 남기지 않는다 |
-| `BLOB_READ_WRITE_TOKEN` | V9 | 없음 | Vercel(저장소 연결이 자동으로) | 서버(백업 크론, `@vercel/blob`) | 손으로 넣지 않는다 |
-| `VERCEL_ENV` | V9 | 없음(로컬) | Vercel이 넣는다 | 서버(백업 크론) | `production`이면 Blob 뿌리, 그 밖은 `<값>/` 접두어 |
+| `BLOB_READ_WRITE_TOKEN` | V9 | 없음 | Vercel(저장소 연결이 자동으로) | 서버(백업 크론, 안내 자료 첨부 파일, `@vercel/blob`) | 손으로 넣지 않는다 |
+| `VERCEL_ENV` | V9 | 없음(로컬) | Vercel이 넣는다 | 서버(백업 크론, 첨부 파일) | `production`이면 Blob 뿌리, 그 밖은 `<값>/` 접두어. 백업은 그 아래 `remath-<날짜>.sqlite`, 첨부 파일은 그 아래 `attachments/<id>` |
 | `PORT` | — (O-10) | `3000` | 로컬만 | 서버(`index.ts`) | 로컬 `npm run dev`·`npm start`용 |
 | `COOKIE_SECURE` | — (O-10) | `true` | 로컬만 | 서버 | `false`는 HTTP 개발만. production에는 넣지 않는다 |
 | `BACKUP_DIR` | PRD 7절 경로 | `backup` | 로컬만 | `backup` | 로컬 CLI(`npm run backup`)의 출력 디렉터리(`server/` 기준). Vercel에서는 쓰지 않는다 |
@@ -166,6 +166,8 @@ scripts/deploy.sh
 2. 내려받기: `vercel blob get remath-<YYYYMMDD>.sqlite --access private -o remath-<YYYYMMDD>.sqlite`. 자격은 연결된 프로젝트 또는 셸의 `BLOB_READ_WRITE_TOKEN`에서 온다(토큰을 명령줄 인수로 쓰지 않는다). 대시보드에서 내려받아도 된다.
 3. 비밀번호 해시가 들어 있으니 `chmod 600` 하고, 복구가 끝나면 지운다(`*.sqlite`는 git 제외라 저장소 안에 받아도 `deploy.sh`의 깨끗한 트리 검사에 걸리지 않는다).
 4. `REMATH_ENV_FILE=… scripts/restore.sh remath-<YYYYMMDD>.sqlite`(아래).
+
+**안내 자료 첨부 파일** — 같은 Blob 저장소의 `attachments/<id>`(production), `<VERCEL_ENV>/attachments/<id>`(그 밖)에 있다. 새 환경 변수는 없다. 백업 크론은 이 경로를 읽지도 지우지도 않고, SQLite 백업에는 파일이 들어가지 않는다(시나리오 항목의 파일 id만 들어간다). 복구한 DB가 가리키는 파일이 저장소에 없으면 화면은 대체 텍스트를 보여 주므로 관리자가 다시 올린다. 목록은 `vercel blob list --prefix attachments/`로 본다. 올리고 저장하지 않은 파일은 남는다: 자동 정리는 없다. 로컬과 테스트처럼 저장소가 연결되지 않은 곳에서는 올리기가 503 `storage_unavailable`로 실패하고 나머지는 그대로 동작한다.
 
 **`REMATH_ENV_FILE=… scripts/restore.sh <backup.sqlite>`** — 백업에서 새 DB로 복구(H-31, 사용자 스토리 24·25). 셸에 Management 변수 4개(`ADMIN_INITIAL_PASSWORD`는 쓰지 않는다).
 - 순서: 사전 점검 + 백업 파일 검사(잘못된 파일이면 프로젝트를 만들기 전에 실패) → 새 프로젝트 → 마이그레이션 → 백업 데이터를 FK 순서로 한 트랜잭션에 `psql \copy` → 스모크(기대 행 수 = 백업의 행 수) → Production env·`vercel deploy --prod`·`/healthz`·DB 응답 → 첫 백업.

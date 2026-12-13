@@ -98,6 +98,9 @@ export const VIDEO_REFUSED = [
 ];
 
 const picture = (o: Record<string, unknown> = {}) => ({ kind: 'image', section: 'problem', url: 'https://example.org/a.png', text: 'Two bars', ...o });
+/** 올린 파일을 가리키는 그림(#215). */
+const FILE = '0b8f6a52-3c1d-4e7f-9a2b-5d6c7e8f9012.png';
+const filePicture = (o: Record<string, unknown> = {}) => ({ kind: 'image_file', section: 'problem', file: FILE, text: 'Two bars', ...o });
 /** 둘째 항목이 틀린 목록. */
 const second = (o: Record<string, unknown>) => [picture(), picture(o)];
 /** 저장을 거절할 목록. at = `brief_materials` 아래의 경로(문자열), code = zod 이슈 코드. */
@@ -116,4 +119,11 @@ export const REFUSED_LISTS: { name: string; list: unknown[]; at: string[]; code:
   { name: 'six items', list: Array.from({ length: 6 }, () => picture()), at: [], code: 'too_big' },
   { name: 'unknown kind', list: second({ kind: 'audio' }), at: ['1', 'kind'], code: 'invalid_union' },
   { name: 'unknown key', list: second({ html: '<b>x</b>' }), at: ['1'], code: 'unrecognized_keys' },
+  { name: 'file: a backup name', list: [picture(), filePicture({ file: 'remath-20261031.sqlite' })], at: ['1', 'file'], code: 'invalid_format' },
+  { name: 'file: a path', list: [picture(), filePicture({ file: '../x.png' })], at: ['1', 'file'], code: 'invalid_format' },
+  { name: 'file: an uppercase id', list: [picture(), filePicture({ file: FILE.replace('.png', '').toUpperCase() + '.png' })], at: ['1', 'file'], code: 'invalid_format' },
+  { name: 'file picture without the description key', list: [picture(), filePicture({ text: undefined })], at: ['1', 'text'], code: 'invalid_type' },
+  { name: 'file picture with a white-space description', list: [picture(), filePicture({ text: ' ' })], at: ['1', 'text'], code: 'invalid_format' },
+  { name: 'file picture that also has an address', list: [picture(), filePicture({ url: 'https://example.org/a.png' })], at: ['1'], code: 'unrecognized_keys' },
+  { name: 'a file picture after five addresses', list: [...Array.from({ length: 5 }, () => picture()), filePicture()], at: [], code: 'too_big' },
 ];

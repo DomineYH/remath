@@ -1,10 +1,11 @@
-// 목 구현 — 서버 핸들러를 브라우저 안에서 흉내 낸다. #22~#27 이 라우트 표를 채웠고 #117 이 39번째(그림 미리보기)를, #211 이 40번째(안내 그림)를 더했다. 서버가 생기면 이 폴더만 버린다.
+// 목 구현 — 서버 핸들러를 브라우저 안에서 흉내 낸다. #22~#27 이 라우트 표를 채웠고 #117 이 39번째(그림 미리보기)를, #211 이 40번째(안내 그림)를, #215 가 41·42번째(그림 파일 올리기·읽기)를 더했다. 서버가 생기면 이 폴더만 버린다.
 // 규칙(400 검증·409 중복·401 구분 없음·비밀번호 변경 = 다른 로그인 종료·세션 409/422)은 서버와 같다.
-// 책임별 파일: auth(로그인·계정) · projection(응답 모양) · sessions(연습 세션·턴·CSV) · scenarios · admin(사용자·그룹·AI). 여기는 조립과 라우트 감싸기만.
+// 책임별 파일: auth(로그인·계정) · projection(응답 모양) · sessions(연습 세션·턴·CSV) · scenarios · admin(사용자·그룹·AI) · attachments(그림 파일). 여기는 조립과 라우트 감싸기만.
 import { TEMPLATES } from '@remath/prompts';
 import { routes } from '@remath/shared';
 import { API_ROUTES, type Api, type ClientRealm } from '../types.ts';
 import { admin } from './admin.ts';
+import { attachments } from './attachments.ts';
 import { auth } from './auth.ts';
 import { fail, type Ctx, type Jar, type MockOptions } from './context.ts';
 import { projection } from './projection.ts';
@@ -35,7 +36,7 @@ export function createMockApi(o: MockOptions): Api {
     adminPassword: 'adminPassword' in o ? o.adminPassword : import.meta.env.VITE_MOCK_ADMIN_PASSWORD,
   };
   const p = projection(c), a = auth(c);
-  const impl: Api = { ...a.api, ...sessions(c, p), ...scenarios(c, p), ...admin(c, p, a) };
+  const impl: Api = { ...a.api, ...sessions(c, p), ...scenarios(c, p, store.storage), ...admin(c, p, a), ...attachments(c, store.storage) };
 
   // 라우트 표의 realm 으로 로그인을 먼저 확인하고(401), 본문·쿼리를 zod 스키마로 검증한다(400 validation_failed) — 서버 미들웨어 순서.
   // 메서드마다 다시 쓰지 않도록 여기서 한 번 감싼다. SSE 메서드는 스트림 시작 전 오류를 첫 next() 에서 던진다(Api.sendTurn 계약).

@@ -1,9 +1,9 @@
 // @vitest-environment jsdom
 // #213 (ADR-0008): the brief materials in the panel. Each item sits in its section below the text, in list order; a picture item replaces that
 // section's stored drawing; a video plays only in a frame built from its id; whatever the admin typed stays text.
-import { cleanup, fireEvent, render, screen } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen } from '@testing-library/react';
 import type { BriefMaterial } from '@remath/shared';
-import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { LangProvider } from '../i18n/index.tsx';
 import { ScenarioBrief } from './ScenarioBrief.tsx';
 
@@ -11,7 +11,7 @@ const drawing = (text: string) => ({ v: 1 as const, w: 200, h: 100, shapes: [{ k
 type Props = Parameters<typeof ScenarioBrief>[0];
 const panel = (o: Partial<Props> = {}) =>
   <LangProvider><ScenarioBrief situation="Situation text" problem="Problem text" student_solution="Solution text" problem_drawing={drawing('P')} solution_drawing={drawing('S')} {...o} /></LangProvider>;
-const image = (section: BriefMaterial['section'], name: string): BriefMaterial => ({ kind: 'image', section, url: `https://pictures.example/${name}.png`, text: `alt ${name}` });
+const image = (section: BriefMaterial['section'], name: string): Extract<BriefMaterial, { kind: 'image' }> => ({ kind: 'image', section, url: `https://pictures.example/${name}.png`, text: `alt ${name}` });
 const video = (section: BriefMaterial['section'], url: string, text = ''): BriefMaterial => ({ kind: 'video', section, url, text });
 
 const region = (name: string) => screen.queryByRole('region', { name });
@@ -135,5 +135,37 @@ describe('what the admin typed stays text (box 8)', () => {
     render(panel({ brief_materials: [{ ...image('problem', 'a'), url: 'http://pictures.example/a.png' }, video('problem', 'javascript:alert(1)', 'Lesson')] }));
     expect(document.querySelector('.brief img, .brief iframe, .brief a')).toBeNull();
     expect([screen.getByText('alt a'), screen.getByText('Lesson')]).toHaveLength(2);
+  });
+});
+
+describe('an uploaded picture (#215)', () => {
+  const FILE = '0b8f6a52-3c1d-4e7f-9a2b-5d6c7e8f9012.png', STORED = 'Picture of the math problem';
+  const file = (section: BriefMaterial['section'] = 'problem'): BriefMaterial => ({ kind: 'image_file', section, file: FILE, text: 'Two bars' });
+  const mount = async (o: Partial<Props>) => { const r = render(panel(o)); await act(async () => {}); return r; };
+  beforeEach(() => { URL.createObjectURL = vi.fn(() => 'blob:test/1'); URL.revokeObjectURL = vi.fn(); });
+
+  it('is loaded and shown in its section after the text, in place of that section\'s stored drawing', async () => {
+    const loadFile = vi.fn(async () => new Blob(['x'])), { unmount } = await mount({ brief_materials: [file()], loadFile });
+    expect(loadFile.mock.calls).toEqual([[FILE]]);
+    const img = screen.getByRole('img', { name: 'Two bars' });
+    expect([img.tagName, img.getAttribute('src')]).toEqual(['IMG', 'blob:test/1']);
+    expect(img.closest('.problem .brief-material') !== null && before(screen.getByText('Problem text'), img)).toBe(true);
+    expect(screen.queryByRole('img', { name: STORED })).toBeNull();
+    expect(screen.getByRole('img', { name: 'Picture of the student’s solution' })).toBeTruthy();
+    unmount();
+    expect(vi.mocked(URL.revokeObjectURL).mock.calls).toEqual([['blob:test/1']]);
+  });
+
+  it('that cannot be loaded shows its text and the line, without a link; the rest of the panel stays', async () => {
+    await mount({ brief_materials: [file()], loadFile: () => Promise.reject(new Error('404')) });
+    for (const text of ['Two bars', 'The picture could not be loaded.', 'Situation text', 'Problem text', 'Solution text']) expect(screen.getByText(text), text).toBeTruthy();
+    expect(document.querySelector('.brief img, .brief a')).toBeNull();
+    expect(screen.queryByRole('img', { name: STORED })).toBeNull();
+  });
+
+  it('without one nothing is asked for', async () => {
+    const loadFile = vi.fn();
+    await mount({ brief_materials: [image('problem', 'a'), video('solution', 'https://youtu.be/dQw4w9WgXcQ')], loadFile });
+    expect(loadFile).not.toHaveBeenCalled();
   });
 });

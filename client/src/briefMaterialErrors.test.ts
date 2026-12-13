@@ -9,6 +9,8 @@ const REASON: Record<string, string> = {
   'address with a space': 'address', 'address with sign-in details': 'address', 'address over 2048 characters': 'address_long',
   'picture with no description': 'text_required', 'picture with a white-space description': 'text_required', 'description over 300 characters': 'text_long',
   'six items': 'too_many', 'unknown kind': 'other', 'unknown key': 'other',
+  'file: a backup name': 'other', 'file: a path': 'other', 'file: an uppercase id': 'other', 'file picture without the description key': 'text_required',
+  'file picture with a white-space description': 'text_required', 'file picture that also has an address': 'other', 'a file picture after five addresses': 'too_many',
 };
 const at = (...path: PropertyKey[]) => ['translations', 'en', 'brief_materials', ...path];
 

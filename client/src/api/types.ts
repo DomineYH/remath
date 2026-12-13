@@ -38,6 +38,7 @@ export interface Api {
   /** 스트림 시작 전 오류(404·409·422)는 첫 next() 에서 ApiError throw, 시작 후 오류는 `error` 이벤트. */
   sendTurn(id: string, body: T<typeof S.TurnBody>): AsyncIterable<SseEvent>;
   endSession(id: string): Promise<T<typeof S.SessionReport> | null>;
+  getAttachment(id: string): Promise<Blob>;   // 안내 자료 그림 파일(#215). 화면은 객체 주소로 그린다
   // 관리자 — 시나리오
   listScenarios(): Promise<T<typeof S.ScenarioSummary>[]>;
   createScenario(body: T<typeof S.ScenarioInput>): Promise<T<typeof S.ScenarioSaved>>;
@@ -65,6 +66,7 @@ export interface Api {
   getProviders(): Promise<T<typeof S.ProvidersFile>>;   // providers.json 그대로(티켓 18)
   previewDrawing(body: T<typeof S.DrawingPreviewBody>): Promise<T<typeof S.DrawingPreview>>;   // 저장 없음(#117)
   generateBriefDrawing(body: z.input<typeof S.BriefDrawingBody>): Promise<T<typeof S.DrawingPreview>>;   // 안내 그림 한 장. 저장 없음(#211)
+  uploadAttachment(file: Blob): Promise<T<typeof S.AttachmentUploaded>>;   // 안내 자료 그림 파일(#215)
 }
 
 /** 관리자 실 인스턴스(`createApi('admin')`)의 좁힌 타입: 턴 스트림에 `state` 이벤트, 세션 상세에 내부 상태(티켓 15). 예비교사 화면에는 `state` 분기가 타입에서부터 없다. */
@@ -73,17 +75,17 @@ export type AdminApi = Omit<Api, 'sendTurn' | 'getAdminSession'> & {
   getAdminSession(id: string): Promise<T<typeof S.AdminSessionDetail>>;
 };
 
-/** 메서드 ↔ 라우트. 인자 규칙: 경로에 `:param` 이 있으면 첫 인자, body 나 query 가 있으면 그다음 인자. HTTP 구현은 이 표만으로 모든 메서드를 만든다. */
+/** 메서드 ↔ 라우트. 인자 규칙: 경로에 `:param` 이 있으면 첫 인자, body 나 query 나 upload 가 있으면 그다음 인자. HTTP 구현은 이 표만으로 모든 메서드를 만든다. */
 export const API_ROUTES: Record<keyof Api, `${'GET' | 'POST' | 'PUT' | 'DELETE'} ${string}`> = {
   signup: 'POST /api/auth/signup', login: 'POST /api/auth/login', logout: 'POST /api/auth/logout', me: 'GET /api/auth/me', changePassword: 'PUT /api/auth/password',
   adminLogin: 'POST /api/admin/auth/login', adminLogout: 'POST /api/admin/auth/logout', adminMe: 'GET /api/admin/auth/me', adminChangePassword: 'PUT /api/admin/auth/password',
   getPractice: 'GET /api/practice', listSessions: 'GET /api/sessions', getCurrentSession: 'GET /api/sessions/current', startSession: 'POST /api/sessions',
-  getSession: 'GET /api/sessions/:id', sendTurn: 'POST /api/sessions/:id/turns', endSession: 'POST /api/sessions/:id/end',
+  getSession: 'GET /api/sessions/:id', sendTurn: 'POST /api/sessions/:id/turns', endSession: 'POST /api/sessions/:id/end', getAttachment: 'GET /api/attachments/:id',
   listScenarios: 'GET /api/admin/scenarios', createScenario: 'POST /api/admin/scenarios', getScenario: 'GET /api/admin/scenarios/:id', updateScenario: 'PUT /api/admin/scenarios/:id',
   deleteScenario: 'DELETE /api/admin/scenarios/:id', reviewScenario: 'GET /api/admin/scenarios/:id/review', publishScenario: 'POST /api/admin/scenarios/:id/publish', getScenarioPrompt: 'GET /api/admin/scenarios/:id/prompt',
   listUsers: 'GET /api/admin/users', createUser: 'POST /api/admin/users', resetUserPassword: 'PUT /api/admin/users/:id/password', deleteUser: 'DELETE /api/admin/users/:id',
   listGroups: 'GET /api/admin/groups', createGroup: 'POST /api/admin/groups', updateGroup: 'PUT /api/admin/groups/:id', deleteGroup: 'DELETE /api/admin/groups/:id',
   listAdminSessions: 'GET /api/admin/sessions', getAdminSession: 'GET /api/admin/sessions/:id', downloadSessionsCsv: 'GET /api/admin/sessions.csv',
   getAiSettings: 'GET /api/admin/ai', updateAiRole: 'PUT /api/admin/ai/:role', getProviders: 'GET /api/admin/ai/providers',
-  previewDrawing: 'POST /api/admin/drawing/preview', generateBriefDrawing: 'POST /api/admin/drawing/brief',
+  previewDrawing: 'POST /api/admin/drawing/preview', generateBriefDrawing: 'POST /api/admin/drawing/brief', uploadAttachment: 'POST /api/admin/attachments',
 };
