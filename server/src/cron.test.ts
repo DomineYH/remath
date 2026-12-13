@@ -103,6 +103,16 @@ describe('GET /api/cron/backup run (V9, H-30)', () => {
     expect([...b.store.keys()].sort()).toEqual([...days('', 29, 30, 31), ...others].sort());
   });
 
+  it.each([['production', ''], ['preview', 'preview/']])('a %s run never lists or deletes an uploaded picture (#215)', async (VERCEL_ENV, prefix) => {
+    const id = '3f2504e0-4f89-41d3-9a0c-0305e82c3301', pictures = [`attachments/${id}.png`, `preview/attachments/${id}.png`, `local/attachments/${id}.gif`];
+    const b = fakeBlob([...pictures, ...days('', 28, 29, 30), ...days('preview/', 28, 29, 30)]);
+    const { app } = await setup({ env: { VERCEL_ENV, BACKUP_KEEP: '1' }, blob: b.blob });
+    const r = await app.inject({ url: '/api/cron/backup', headers: AUTH });
+    expect(r.json().deleted).toEqual(days(prefix, 28, 29, 30));
+    expect(b.calls).toEqual([`put ${prefix}remath-20261031.sqlite`, `list ${prefix}remath- `, 'del 3']);
+    expect([...b.store.keys()].sort()).toEqual([...pictures, ...days(prefix, 31), ...days(prefix ? '' : 'preview/', 28, 29, 30)].sort());
+  });
+
   it('follows the list cursor across pages', async () => {
     const b = fakeBlob(days('preview/', 1, 2, 3, 4, 5, 6, 7, 8, 9, 10), { pageSize: 3 });
     const { app } = await setup({ env: { VERCEL_ENV: 'preview' }, blob: b.blob });   // BACKUP_KEEP 기본 7
