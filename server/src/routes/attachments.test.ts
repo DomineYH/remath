@@ -8,6 +8,7 @@ import { buildApp } from '../app.ts';
 import type { AttachmentStore } from '../attachments.ts';
 import { sha256 } from '../auth.ts';
 import { loadConfig } from '../config.ts';
+import { createClient } from '@supabase/supabase-js';
 import type { Db } from '../db.ts';
 
 const ROOT = new URL('../../../', import.meta.url);
@@ -18,6 +19,10 @@ const bytes = (...parts: (string | number[])[]) => Buffer.concat(parts.map(p => 
 const PNG = bytes('\x89PNG\r\n\x1a\n', MARK);
 const sized = (n: number) => { const b = Buffer.alloc(n); PNG.copy(b); return b; };
 
+/** PostgREST orders the rows of a function only by a column that is selected; no select is every column. */
+const unknownOrder = (select: string, order: string[]) => order.find(c => select !== '*' && !select.split(',').map(x => x.trim()).includes(c));
+const noColumn = (c: string) => ({ code: '42703', details: null, hint: null, message: `column scenarios_public.${c} does not exist` });
+
 /** auth_sessions by token hash (token = its role), an audit_log that records inserts, and the rows teacher_scenarios gives the teacher. */
 function fakeDb(lists: unknown[][] = []) {
   const audits: unknown[] = [], users = { admin: crypto.randomUUID(), teacher: crypto.randomUUID() };
@@ -25,8 +30,10 @@ function fakeDb(lists: unknown[][] = []) {
     user: { id: users[role], nickname: role, role, pw_updated_at: '2026-12-12T00:00:00.000Z', password_hash: 'x' } }));
   const rpc = (name: string, args: unknown) => {
     expect([name, args]).toEqual(['teacher_scenarios', { p_user_id: users.teacher }]);
-    const b = { select: (cols: string) => { expect(cols).toBe('brief_materials'); return b; }, order: () => b,
-      range: async (from: number) => ({ data: lists.slice(from).map(brief_materials => ({ brief_materials })), error: null }) };
+    let cols = '*';
+    const order: string[] = [];
+    const b = { select: (c: string) => { cols = c; return b; }, order: (c: string) => { order.push(c); return b; },
+      range: async (from: number) => { const bad = unknownOrder(cols, order); return bad ? { data: null, error: noColumn(bad) } : { data: lists.slice(from).map(brief_materials => ({ brief_materials })), error: null }; } };
     return b;
   };
   const db = { rpc, from: (table: string) => {
@@ -179,6 +186,24 @@ describe('GET /api/attachments/:id', () => {
     expect(r.headers).toMatchObject(HEADERS);
     expect(t.other).toEqual([`get ${FILE}`]);
     expect(JSON.stringify([r.headers, t.lines])).not.toMatch(/blob\.vercel-storage/);
+  });
+  it('the question about a teacher is one that the Data API answers: asked through the real client', async () => {
+    const asked: string[] = [], row = { id: crypto.randomUUID(), name: 'Noah', brief_materials: [item()] };
+    const session = { realm: 'teacher', expires_at: new Date(Date.now() + 3600_000).toISOString(), user: { id: crypto.randomUUID(), nickname: 't', role: 'teacher', pw_updated_at: '2026-12-12T00:00:00.000Z', password_hash: 'x' } };
+    const db = createClient('https://example.supabase.co', 'k', { global: { fetch: async (input: RequestInfo | URL) => {
+      const { pathname, searchParams: q } = new URL(String(input));
+      if (pathname === '/rest/v1/auth_sessions') return Response.json([session]);
+      asked.push(pathname);
+      const select = q.get('select') ?? '*', bad = unknownOrder(select, (q.get('order') ?? '').split(',').filter(Boolean).map(o => o.split('.')[0]));
+      if (bad) return Response.json(noColumn(bad), { status: 400 });
+      return Response.json([row].slice(Number(q.get('offset') ?? 0)).map(r => select === '*' ? r : Object.fromEntries(Object.entries(r).filter(([k]) => select.split(',').includes(k)))));
+    } } }) as Db;
+    const app = await buildApp({ db, config, attachments: { async put() {}, get: stored, async del() {} } });
+    const get = (id: string) => app.inject({ method: 'GET', url: `/api/attachments/${id}`, cookies: { remath_teacher: 'teacher' } });
+    const r = await get(FILE);
+    expect([r.statusCode, r.rawPayload.equals(BODY)], r.body).toEqual([200, true]);
+    expect(answer(await get('f3a1c9d4-7b26-4c58-8e90-1a2b3c4d5e6f.png'))).toEqual([404, 'not_found']);
+    expect([...new Set(asked)]).toEqual(['/rest/v1/rpc/teacher_scenarios']);
   });
   it.each([
     ['no scenario at all (a draft or unassigned one gives no row)', []],
