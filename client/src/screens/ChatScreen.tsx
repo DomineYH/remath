@@ -287,7 +287,7 @@ export function ChatScreen({ isAdminTest, saves }: { isAdminTest: boolean; saves
       <div className={isAdminTest ? 'chat-grid' : undefined}>
         {panel && narrow && <details className="rail-d"><summary>{t('railSummary', triggerText(t, state!.last_trigger))}</summary>{panel}</details>}
         <div className={isAdminTest ? 'chat-col' : 'chat-col beside'}>
-          <ScenarioBrief situation={view.situation} problem={view.problem} student_solution={view.student_solution} problem_drawing={view.problem_drawing} solution_drawing={view.solution_drawing} brief_materials={view.brief_materials} />
+          <ScenarioBrief situation={view.situation} problem={view.problem} student_solution={view.student_solution} problem_drawing={view.problem_drawing} solution_drawing={view.solution_drawing} brief_materials={view.brief_materials} loadFile={api.getAttachment} />
           <div className="chat">
             <ChatHeader avatar={view.student_prefix} name={view.name} description={view.description} showCls={hasCls ? showCls : null} onShowCls={setShowCls}
               onEnd={end} endDisabled={ended || !!busy} endPrimary={atLimit} onOver={ended ? startOver : () => setConfirm(true)} overDisabled={!canOver} overRef={overRef} onBack={back} />
