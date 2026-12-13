@@ -37,10 +37,10 @@ function fakeDb(lists: unknown[][] = []) {
   return { db, audits, users };
 }
 
-async function setup(o: { store?: boolean; putFails?: boolean; get?: AttachmentStore['get']; lists?: unknown[][] } = {}) {
+async function setup(o: { store?: boolean; putFails?: string; get?: AttachmentStore['get']; lists?: unknown[][] } = {}) {
   const puts: { id: string; body: Buffer; type: string }[] = [], other: string[] = [], lines: Record<string, unknown>[] = [];
   const attachments: AttachmentStore = {
-    async put(id, body, type) { puts.push({ id, body, type }); if (o.putFails) throw new Error('injected put failure'); },
+    async put(id, body, type) { puts.push({ id, body, type }); if (o.putFails) throw new Error(o.putFails); },
     async get(id) { other.push(`get ${id}`); return o.get ? o.get(id) : null; },
     async del() { other.push('del'); },
   };
@@ -143,11 +143,11 @@ describe('the store', () => {
     expect((await t.app.inject('/healthz')).statusCode).toBe(200);
     expect(t.audits).toEqual([]);
   });
-  it('a failing store is 503 with one error line and no audit row', async () => {
-    const t = await setup({ putFails: true });
+  it('a failing store is 503 with one error line, which holds no store address, and no audit row', async () => {
+    const t = await setup({ putFails: 'no answer from https://abc123.private.blob.vercel-storage.com/attachments/a.png today' });
     expect(answer(await t.post(PNG))).toEqual([503, 'storage_unavailable']);
     const errors = t.lines.filter(l => (l.level as number) >= 50);
-    expect(errors.map(l => l.msg)).toEqual(['attachment upload failed: injected put failure']);
+    expect(errors.map(l => l.msg)).toEqual(['attachment upload failed: no answer from <store> today']);
     expect(t.audits).toEqual([]);
   });
 });

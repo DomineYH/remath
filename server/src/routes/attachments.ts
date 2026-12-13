@@ -41,7 +41,7 @@ export function attachmentHandlers(deps: Deps): Handlers {
       const id = `${randomUUID()}.${IMAGE_TYPES[type]}`;
       try { await deps.attachments.put(id, body, type); }
       catch (err) {
-        req.log.error(`attachment upload failed: ${err instanceof Error ? err.message : err}`);
+        req.log.error(`attachment upload failed: ${storeError(err)}`);
         throw new ApiFail('storage_unavailable', 'the file could not be stored');
       }
       await audit(deps.db, req.log, { actor_id: req.auth!.user.id, action: 'attachment.upload', target: id, meta: { content_type: type, size: body.length } });
