@@ -3,7 +3,7 @@ import type { z } from 'zod';
 import type { SessionReport as SessionReportSchema } from '../api/schemas.ts';
 import type { ClassificationRow, Lang, ReportInput, TurnDirective } from './adapter.ts';
 import type { Classification } from './classification.ts';
-import { LEVERAGE, TRIGGER } from '../leverage.ts';
+import { inSummary, LEVERAGE, TRIGGER } from '../leverage.ts';
 
 export interface Misconception { kw: string; h: string; c: string }
 export interface StudentLines { name: string; misconceptions: Misconception[]; confused: string[]; aha: string }
@@ -158,12 +158,12 @@ export const correctedIdeas = (lines: StudentLines, state: SessionState): string
 /** 끌어내기·확장 발문(good)과 Taking Over(bad) 횟수. 판정과 MOCK 리포트 문장이 같은 셈을 쓴다. */
 export const tally = (c: Record<string, number>) => ({ good: (c[LEVERAGE.eliciting] ?? 0) + (c[LEVERAGE.extending] ?? 0), bad: c[LEVERAGE.takingOver] ?? 0 });
 
-/** 세션 종료 판정(목업 engineEnd). 리포트 전체 스키마는 티켓 14. 여기서는 분석 챗봇 입력에 필요한 부분만. */
+/** 세션 종료 판정(목업 engineEnd)과 요약 호출 입력. 판정은 받은 값 그대로 셈한다. 돌려주는 names·counts 에서는 Other 를 뺀다(#229, inSummary): 요약은 받지 않은 분류를 평가할 수 없다. 리포트 전체 스키마는 티켓 14. */
 export function reportInput(names: string[], counts: Record<string, number>): ReportInput {
   const { good, bad } = tally(counts);
   const std = names.some(n => (Object.values(LEVERAGE) as string[]).includes(n));
   const verdict = !std ? 'dist' : good === 0 && bad === 0 ? 'none' : bad === 0 ? 'clean' : bad > good ? 'heavy' : 'mixed';
-  return { names, counts, verdict };
+  return { names: names.filter(inSummary), counts: Object.fromEntries(Object.entries(counts).filter(([name]) => inSummary(name))), verdict };
 }
 
 const RUNTIME = {

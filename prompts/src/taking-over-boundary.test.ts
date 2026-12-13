@@ -51,7 +51,12 @@ const EDITS_166: Record<Lang, [now: string, base: string][]> = {
   en: [['The user message contains the recent conversation in order, one utterance per line ("Student: …" or "Teacher: …"). Classify only the last teacher utterance, the one directly below the [TARGET] line. The lines above it are context that shows what this utterance refers to and what the student has already said; they are not classified. The two true/false values below are also decided from this utterance alone.',
     "The user message contains the previous student line and the pre-service teacher's utterance to classify. Classify only the teacher's utterance."]],
 };
-const beforeEdits = (a: string, lang: Lang) => [...EDITS_186[lang], ...EDITS_166[lang]].reduce((t, [now, base]) => { expect(t).toContain(now); return t.replace(now, base); }, a);
+/** #229 took `Other` out of the summary rule's name list (pinned in 229.test.ts); undone the same way. Every list compiled here ends with Other. */
+const EDITS_229: Record<Lang, [now: string, base: string][]> = {
+  ko: [[')에만 집중하여', ' | Other)에만 집중하여']],
+  en: [[') and write a 2 to 4 sentence summary', ' | Other) and write a 2 to 4 sentence summary']],
+};
+const beforeEdits = (a: string, lang: Lang) => [...EDITS_229[lang], ...EDITS_186[lang], ...EDITS_166[lang]].reduce((t, [now, base]) => { expect(t).toContain(now); return t.replace(now, base); }, a);
 
 // The brief's four boundaries, one bullet each. Boundaries 1–3 take their phrases from the brief's "Desired behavior"; boundary 4 takes
 // them from the brief plus the narrowing decided after the real-model check (work order T183-I2); boundary 2's last sentence is the

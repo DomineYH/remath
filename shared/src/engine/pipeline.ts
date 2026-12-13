@@ -5,7 +5,7 @@ import { declaresHelpRequest, parseClassification, parseHelpRequest, parseShowDr
 import { callFailure, generateDrawing, type CallFailure, type DrawingFailure } from './drawing.ts';
 import { SessionReport } from '../api/schemas.ts';
 import type { DrawingSpec } from '../drawing/spec.ts';
-import { TRIGGER, type Trigger } from '../leverage.ts';
+import { OTHER, TRIGGER, type Trigger } from '../leverage.ts';
 import { correctedIdeas, HELP_LINE, isEndSession, judgeTurn, reportInput, runtimeBlock, type SessionState, type StudentLines } from './engine.ts';
 
 export interface Compiled { student: string; analysis: string | null; mentor: string }
@@ -87,7 +87,7 @@ export async function* runTurn(p: { bots: Bots; compiled: Compiled; criteria: Cr
       cls = parseClassification(out, criteria);
       if (cls) { showDrawing = parseShowDrawing(out); helpRequest = declaresHelpRequest(compiled.analysis) && parseHelpRequest(out); }
     }
-    cls ??= { leverage: 'Other', object: criteria.object.length ? 'Other' : null };
+    cls ??= { leverage: OTHER, object: criteria.object.length ? OTHER : null };
   }
   const j = judgeTurn(text, lang, cls, tr, p.state, helpRequest);   // 도움 요청 = 닫힌 목록 또는 helpRequest(#156)
   if (j.kind === 'end') {
