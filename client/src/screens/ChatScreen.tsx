@@ -65,7 +65,12 @@ const startOrAdopt = (api: Api | AdminApi, scenarioId: string, left: () => boole
   throw e;
 });
 
-export function ChatScreen({ isAdminTest }: { isAdminTest: boolean }) {
+/** 끝나지 않은 세션 저장(새로 시작, 종료 버튼, END SESSION). done: 그 일이 모두 끝나면 이행하고 거부하지 않는다. onScreen: 시작한 쪽이 아직 화면에 결과를 쓸 수 있는가. */
+interface Saving { done: Promise<void>; onScreen: () => boolean }
+/** 이 탭의 끝나지 않은 저장(#219). 키는 로그인 종류와 사용자 id 이고 하나씩만 있다. 화면이 사라져도 남도록 화면 밖(App)이 든다. */
+export interface Saves { current: Map<string, Saving> }
+
+export function ChatScreen({ isAdminTest }: { isAdminTest: boolean; saves?: Saves }) {
   const t = useT(), me = useMe(), navigate = useNavigate(), narrow = useNarrow();
   const api: Api | AdminApi = isAdminTest ? adminApi : teacherApi;
   const { id: scenarioId = '' } = useParams(), [params, setParams] = useSearchParams();
