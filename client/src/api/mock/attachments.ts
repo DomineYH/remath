@@ -1,4 +1,4 @@
-// 관리자 — 안내 자료 그림 파일(#215). 서버와 같은 판정 함수, 같은 오류 코드.
+// 안내 자료 그림 파일(#215): 관리자의 올리기와 두 실의 읽기. 서버와 같은 판정 함수, 같은 오류 코드.
 // 바이트는 목 DB 한 덩어리와 따로 파일마다 Storage 키 하나(base64)에 둔다: 새로고침 뒤에도 남는다. 브라우저 용량에 안 들어가면 저장소 오류로 거절한다.
 import * as S from '@remath/shared';
 import type { Api } from '../types.ts';
@@ -8,8 +8,18 @@ import type { Storage } from './store.ts';
 
 const fileKey = (id: string) => `remath.mock.file.${id}`;
 
-export function attachments(c: Ctx, storage: Storage): Pick<Api, 'uploadAttachment'> {
+export function attachments(c: Ctx, storage: Storage): Pick<Api, 'uploadAttachment' | 'getAttachment'> {
+  const { db } = c;
+  /** 서버의 teacher_scenarios 규칙: 게시됨, 자기 그룹에 할당됨, 활성 언어판의 목록. */
+  const shownTo = (userId: string, id: string) => db.scenarios.some(s => s.status === 'published'
+    && db.groups.some(g => g.member_ids.includes(userId) && g.scenario_ids.includes(s.id))
+    && s.translations[s.lang].brief_materials.some(m => m.kind === 'image_file' && m.file === id));
   return {
+    getAttachment: async id => {
+      const u = c.who(c.o.realm), stored = u.role === 'admin' || shownTo(u.id, id) ? storage.getItem(fileKey(id)) : null;
+      if (stored === null) return fail('not_found', 'attachment not found');
+      return new Blob([Uint8Array.from(atob(stored), ch => ch.charCodeAt(0))], { type: S.attachmentType(id) });
+    },
     uploadAttachment: async file => {
       const a = c.who('admin');
       if (file.size > S.ATTACHMENT_MAX_BYTES) fail('attachment_too_large', 'the file is larger than 4 MB');

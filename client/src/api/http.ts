@@ -1,4 +1,4 @@
-// HTTP 구현 — 라우트 표(API_ROUTES)만으로 41개 메서드를 만든다. 2단계에서 서버가 생기면 그대로 쓴다.
+// HTTP 구현 — 라우트 표(API_ROUTES)만으로 42개 메서드를 만든다. 2단계에서 서버가 생기면 그대로 쓴다.
 // 쿠키는 브라우저가 붙인다(same-origin). `any` 라우트는 `X-Remath-Realm` 헤더로 어느 쿠키로 행동할지 알린다(SPEC 3절 가정).
 import * as S from '@remath/shared';
 import { routes } from '@remath/shared';
@@ -30,7 +30,7 @@ export function createHttpApi(o: HttpOptions): Api {
         throw new ApiError(r.status, await (route.upload && r.status === 413 ? body.catch(() => TOO_LARGE) : body));
       });
       if (route.response === 'sse') return sse(res, o.realm === 'admin' ? S.AdminSseEvent : S.SseEvent);
-      return res.then(r => route.response === 'none' ? undefined : route.response === 'csv' ? r.blob() : r.json());
+      return res.then(r => route.response === 'none' ? undefined : route.response === 'csv' || route.response === 'file' ? r.blob() : r.json());
     };
   }
   return api as unknown as Api;

@@ -10,7 +10,7 @@ export interface Route {
   method: 'GET' | 'POST' | 'PUT' | 'DELETE'; path: string; realm: Realm;
   body?: ZodType; query?: ZodType;
   upload?: { maxBytes: number };               // 본문 = 파일 바이트(application/octet-stream). body 와 함께 쓰지 않는다
-  response: ZodType | 'sse' | 'csv' | 'none';   // none = 204
+  response: ZodType | 'sse' | 'csv' | 'file' | 'none';   // file = 파일 바이트, none = 204
   errors: ErrorCode[];                         // ApiError.code 후보(공통 401 unauthorized·403 forbidden·400 validation_failed 는 생략)
 }
 
@@ -37,6 +37,9 @@ export const routes: Route[] = [
   // END SESSION 발화는 상한 검사보다 먼저 처리한다. POST …/end 는 상한을 보지 않는다 (티켓 19).
   { method: 'POST', path: '/api/sessions/:id/turns', realm: 'any', body: S.TurnBody, response: 'sse', errors: [...sessionErrors, 'session_ended', 'turn_in_progress', 'turn_limit_reached'] },
   { method: 'POST', path: '/api/sessions/:id/end', realm: 'any', response: S.SessionReport.nullable(), errors: [...sessionErrors, 'session_ended', 'turn_in_progress'] }, // 종료 버튼 = END SESSION 발화와 같은 결과
+
+  // 안내 자료 그림 파일(#215). 예비교사는 자기에게 보이는 시나리오가 가리키는 파일만, 그 밖은 없는 파일과 같은 404
+  { method: 'GET', path: '/api/attachments/:id', realm: 'any', response: 'file', errors: ['not_found', 'storage_unavailable'] },
 
   // 관리자 — 시나리오
   { method: 'GET', path: '/api/admin/scenarios', realm: 'admin', response: S.ScenarioSummary.array(), errors: [] },

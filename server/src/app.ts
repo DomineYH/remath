@@ -25,7 +25,7 @@ import { sessionHandlers } from './routes/sessions.ts';
 
 declare module 'fastify' { interface FastifyRequest { auth?: Auth } }
 
-// blob: 백업 크론의 Blob 저장소(vercel.ts·index.ts 가 실물을 넘긴다). 없으면 크론 실행이 500 이다. attachments: 올린 그림 파일의 저장소. 없으면 올리기만 503 이다.
+// blob: 백업 크론의 Blob 저장소(vercel.ts·index.ts 가 실물을 넘긴다). 없으면 크론 실행이 500 이다. attachments: 올린 그림 파일의 저장소. 없으면 올리기는 503, 읽기는 404 다.
 export interface Deps { db: Db; config: Config; limiter: Limiter; now: () => Date; providersFor: ProvidersFor; blob?: BlobStore; attachments?: AttachmentStore }
 /** 키 = 라우트 표의 `METHOD path`. 핸들러가 없는 표의 라우트는 등록하지 않는다(Fastify 기본 404). */
 export type Handlers = Record<string, (req: FastifyRequest, reply: FastifyReply) => Promise<unknown>>;

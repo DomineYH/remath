@@ -38,6 +38,7 @@ export interface Api {
   /** 스트림 시작 전 오류(404·409·422)는 첫 next() 에서 ApiError throw, 시작 후 오류는 `error` 이벤트. */
   sendTurn(id: string, body: T<typeof S.TurnBody>): AsyncIterable<SseEvent>;
   endSession(id: string): Promise<T<typeof S.SessionReport> | null>;
+  getAttachment(id: string): Promise<Blob>;   // 안내 자료 그림 파일(#215). 화면은 객체 주소로 그린다
   // 관리자 — 시나리오
   listScenarios(): Promise<T<typeof S.ScenarioSummary>[]>;
   createScenario(body: T<typeof S.ScenarioInput>): Promise<T<typeof S.ScenarioSaved>>;
@@ -79,7 +80,7 @@ export const API_ROUTES: Record<keyof Api, `${'GET' | 'POST' | 'PUT' | 'DELETE'}
   signup: 'POST /api/auth/signup', login: 'POST /api/auth/login', logout: 'POST /api/auth/logout', me: 'GET /api/auth/me', changePassword: 'PUT /api/auth/password',
   adminLogin: 'POST /api/admin/auth/login', adminLogout: 'POST /api/admin/auth/logout', adminMe: 'GET /api/admin/auth/me', adminChangePassword: 'PUT /api/admin/auth/password',
   getPractice: 'GET /api/practice', listSessions: 'GET /api/sessions', getCurrentSession: 'GET /api/sessions/current', startSession: 'POST /api/sessions',
-  getSession: 'GET /api/sessions/:id', sendTurn: 'POST /api/sessions/:id/turns', endSession: 'POST /api/sessions/:id/end',
+  getSession: 'GET /api/sessions/:id', sendTurn: 'POST /api/sessions/:id/turns', endSession: 'POST /api/sessions/:id/end', getAttachment: 'GET /api/attachments/:id',
   listScenarios: 'GET /api/admin/scenarios', createScenario: 'POST /api/admin/scenarios', getScenario: 'GET /api/admin/scenarios/:id', updateScenario: 'PUT /api/admin/scenarios/:id',
   deleteScenario: 'DELETE /api/admin/scenarios/:id', reviewScenario: 'GET /api/admin/scenarios/:id/review', publishScenario: 'POST /api/admin/scenarios/:id/publish', getScenarioPrompt: 'GET /api/admin/scenarios/:id/prompt',
   listUsers: 'GET /api/admin/users', createUser: 'POST /api/admin/users', resetUserPassword: 'PUT /api/admin/users/:id/password', deleteUser: 'DELETE /api/admin/users/:id',

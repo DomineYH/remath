@@ -18,7 +18,11 @@ export function attachmentPath(VERCEL_ENV: string | undefined, id: string) {
 }
 
 /** SDK 는 실패를 10번까지 다시 시도한다: 요청이 함수 시간 끝까지 붙잡히지 않게 끊는다. */
-const limit = () => AbortSignal.timeout(20_000);
+const LIMIT_MS = 20_000;
+const limit = () => AbortSignal.timeout(LIMIT_MS);
+
+/** 로그에 남길 실패 이유. 저장소 주소는 빼고 적는다. */
+export const storeError = (err: unknown) => (err instanceof Error ? err.message : String(err)).replace(/\S*\.blob\.vercel-storage\.com\S*/g, '<store>');
 
 /** @vercel/blob 을 감싼다. 자격 증명은 vercelBlob() 처럼 SDK 가 환경에서 직접 읽는다. */
 export function vercelAttachments(VERCEL_ENV: string | undefined): AttachmentStore {
@@ -28,8 +32,12 @@ export function vercelAttachments(VERCEL_ENV: string | undefined): AttachmentSto
       await put(path(id), body, { access: 'private', addRandomSuffix: false, allowOverwrite: false, contentType, abortSignal: limit() });
     },
     async get(id) {
-      const r = await get(path(id), { access: 'private', abortSignal: limit() });
-      return r?.stream ? { stream: r.stream } : null;
+      // 답이 시작되면 시간을 재지 않는다: 같은 신호가 본문까지 끊으므로 느리게 받는 쪽이 잘린다.
+      const waiting = new AbortController(), timer = setTimeout(() => waiting.abort(new Error('the store did not answer in time')), LIMIT_MS);
+      try {
+        const r = await get(path(id), { access: 'private', abortSignal: waiting.signal });
+        return r?.stream ? { stream: r.stream } : null;
+      } finally { clearTimeout(timer); }
     },
     async del(ids) { await del(ids.map(path), { abortSignal: limit() }); },
   };
