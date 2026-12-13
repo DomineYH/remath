@@ -108,6 +108,16 @@ describe('refusals', () => {
     expect([r.statusCode, r.json()]).toEqual([413, { error: { code: 'attachment_too_large', message: 'the file is larger than 4 MB' } }]);
     expect([t.puts.length, t.audits.length]).toEqual([1, 1]);
   });
+  it('over a real connection the client reads the 413, not a cut connection', async () => {
+    const { app, puts } = await setup(), base = await app.listen({ port: 0, host: '127.0.0.1' });
+    try {
+      for (let i = 0; i < 10; i++) {
+        const r = await fetch(base + URL_, { method: 'POST', headers: { ...OCTET, cookie: 'remath_admin=admin' }, body: new Uint8Array(sized(ATTACHMENT_MAX_BYTES + 1)) });
+        expect([r.status, (await r.json()).error.code]).toEqual([413, 'attachment_too_large']);
+      }
+    } finally { await app.close(); }
+    expect(puts).toEqual([]);
+  });
   it('an empty body, and a body that is not application/octet-stream, is 400', async () => {
     const t = await setup();
     expect(answer(await t.post(undefined, {}))).toEqual([400, 'validation_failed']);
