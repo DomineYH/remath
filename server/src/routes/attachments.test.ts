@@ -282,7 +282,9 @@ describe('GET /api/attachments/:id', () => {
     let n = 0;
     const t = await listening(streamed({ async pull(c) { if (n++) { if (ms) await wait(ms); throw new Error(BROKEN); } c.enqueue(new Uint8Array(BODY)); } }));
     try {
-      await expect(t.fetchFile().then(r => { expect(r.status).toBe(200); return r.blob(); })).rejects.toThrow();
+      const r = await t.fetchFile();
+      expect(r.status).toBe(200);
+      await expect(r.blob()).rejects.toThrow();
     } finally { await t.app.close(); }
     expect(t.lines.filter(l => JSON.stringify(l).includes('injected break'))).toHaveLength(1);
     expect(JSON.stringify(t.lines)).not.toContain('vercel-storage');
