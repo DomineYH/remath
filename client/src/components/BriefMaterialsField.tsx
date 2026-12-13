@@ -39,17 +39,19 @@ export function BriefMaterialsField({ items, errors, files, onChange, onErrors, 
     setShown(shown.filter((_, j) => j !== i));
     onErrors(without(errors, i)); onFiles(without(files, i));
   };
+  /** 주소와 파일을 바꾸면 없어진 쪽의 거절 이유만 지운다. */
+  const settle = (i: number, ...gone: MaterialError['reason'][]) => onErrors(errors.filter(x => x.index !== i || !gone.includes(x.reason)));
   /** 주소로 넣는 줄로. 올린 파일은 놓고, 진행 중인 올리기의 답은 받지 않는다. */
   const toAddress = (i: number, kind: 'image' | 'video') => {
     const m = items[i];
     edit(i, { kind, section: m.section, url: m.kind === 'image_file' ? '' : m.url, text: m.text });
-    onErrors(errors.filter(x => x.index !== i)); onFiles(files.filter(x => x.index !== i));
+    settle(i, 'file_required'); onFiles(files.filter(x => x.index !== i));
   };
   const toFile = (i: number) => {
     const { section, text } = items[i];
     edit(i, { kind: 'image', section, url: '', text });
     setShown(items.map((_, j) => j === i ? '' : shown[j] ?? ''));
-    onErrors(errors.filter(x => x.index !== i)); onFiles([...files, { index: i }]);
+    settle(i, 'address', 'address_long'); onFiles([...files, { index: i }]);
   };
   const preview = (m: Link, url: string, refused: boolean) => {
     if (!url) return <p className="hint">{t('materialPreviewEmpty')}</p>;
