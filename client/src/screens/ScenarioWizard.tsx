@@ -10,6 +10,7 @@ import { ApiError } from '../api/index.ts';
 import { adminApi } from '../apis.ts';
 import { checkFile, FILE_PROBLEM, type FileRow } from '../attachment.ts';
 import { materialErrors, materialReason, type MaterialError } from '../briefMaterialErrors.ts';
+import { swapDefaultRows } from '../classificationDefaults.ts';
 import { withDefaultElicit } from '../elicit.ts';
 import { AccountMenu } from '../components/AccountMenu.tsx';
 import { AdminSubnav } from '../components/AdminSubnav.tsx';
@@ -58,7 +59,7 @@ export function ScenarioWizard() {
 function Wizard({ id }: { id: string | undefined }) {
   const t = useT(), me = useMe(), navigate = useNavigate();
   const [d, setD] = useState<Draft | undefined>(() => (id ? undefined : emptyDraft())), [loadedName, setLoadedName] = useState(''), [published, setPublished] = useState(false), [savedId, setSavedId] = useState(id);
-  const [step, setStep] = useState(0), [copied, setCopied] = useState(false), [confirmed, setConfirmed] = useState<(typeof MANUAL)[number][]>([]);
+  const [step, setStep] = useState(0), [copied, setCopied] = useState(false), [swapped, setSwapped] = useState(false), [confirmed, setConfirmed] = useState<(typeof MANUAL)[number][]>([]);
   const [err, setErr] = useState<unknown>(), [busy, setBusy] = useState(false), [slug, setSlug] = useState<string>();
   // 안내 그림(#211): 자리별 생성 요청, 그리고 게시를 멈춘 저장이 새로 만든 자리(관리자가 아직 보지 못한 그림).
   const [runs, setRuns] = useState<BriefEdit['runs']>({}), [stop, setStop] = useState<Saved['brief_drawings']>(), stopRef = useRef<HTMLDivElement>(null);
@@ -120,14 +121,21 @@ function Wizard({ id }: { id: string | undefined }) {
     errors: badMaterials.filter(x => x.lang === d.lang), onErrors: (xs: MaterialError[]) => setBadMaterials(all => (['ko', 'en'] as const).flatMap(l => l === d.lang ? xs : all.filter(x => x.lang === l))) };
   /** 그림을 만드는 중: 저장·게시와 "예시로 채우기"를 막는다. 늦게 온 그림이 바뀐 글의 자리에 들어가지 않게 한다. */
   const drawing = Object.values(runs).includes('running');
-  /** 언어별 필드만 바뀐다(내부 설정·분류는 그대로). 비어 있는 판으로 가면 지금 판의 폼 필드를 옮겨 오고 안내한다(elicit 은 폼에 없는 언어 대사라 비운다: 저장 때 그 언어 기본값. 안내 그림과 안내 자료는 언어판마다 따로라 옮기지 않고, 그림을 만드는 중인 판은 비어 있어도 덮어쓰지 않는다). */
+  /** 언어별 필드가 바뀌고, 분류 기준에서는 손대지 않은 기본 줄만 새 언어의 기본 줄로 바뀐다(#227, swapDefaultRows. 내부 설정과 고치거나 더한 분류 줄은 그대로). 비어 있는 판으로 가면 지금 판의 폼 필드를 옮겨 오고 안내한다(elicit 은 폼에 없는 언어 대사라 비운다: 저장 때 그 언어 기본값. 안내 그림과 안내 자료는 언어판마다 따로라 옮기지 않고, 그림을 만드는 중인 판은 비어 있어도 덮어쓰지 않는다). */
   const switchLang = (l: Lang) => {
     if (l === d.lang) return;
     const fresh = blank(d.translations[l]) && !S.BRIEF_KINDS.some(kind => runs[`${l} ${kind}`] === 'running');
-    setD({ ...d, lang: l, translations: fresh ? { ...d.translations, [l]: { ...structuredClone(tr), elicit: [], problem_drawing: null, solution_drawing: null, brief_materials: [] } } : d.translations });
+    const { classification, changed } = swapDefaultRows(d.classification, d.lang, l);
+    setD({ ...d, lang: l, classification, translations: fresh ? { ...d.translations, [l]: { ...structuredClone(tr), elicit: [], problem_drawing: null, solution_drawing: null, brief_materials: [] } } : d.translations });
     setCopied(fresh);
+    setSwapped(changed > 0);
   };
-  const fillExample = () => { setD({ ...S.ScenarioInput.parse(seoyeon), lang: d.lang }); setCopied(false); setConfirmed([]); setStop(undefined); setBadMaterials([]); changeFiles(() => []); };
+  /** 샘플(서연)은 한국어판이고 분류 기준이 한국어 기본 세트다: 지금 챗봇 언어의 기본 줄로 바꿔 넣는다(#227). */
+  const fillExample = () => {
+    const sample = S.ScenarioInput.parse(seoyeon);
+    setD({ ...sample, lang: d.lang, classification: swapDefaultRows(sample.classification, sample.lang, d.lang).classification });
+    setCopied(false); setSwapped(false); setConfirmed([]); setStop(undefined); setBadMaterials([]); changeFiles(() => []);
+  };
   const canPublish = review.publishable && confirmed.length === MANUAL.length;
 
   /** 거절된 안내 자료를 2단계에 표시한다(첫 번째 것은 오류 줄에도). 보낸 목록에는 빈 줄이 없으므로 번호를 화면의 줄로 되돌린다. */
@@ -198,7 +206,7 @@ function Wizard({ id }: { id: string | undefined }) {
             <Button onClick={fillExample} disabled={drawing || uploading}>{t('exampleBtn')}</Button>
             <Button onClick={() => navigate('/admin/scenarios')}>{t('backBtn')}</Button>
           </div>} />
-        <Notice tone="info">{t('langNotice', L) + (copied ? t('langCopied', `${L}|${O}`) : blank(d.translations[d.lang === 'ko' ? 'en' : 'ko']) ? '' : t('langKept', O))}</Notice>
+        <Notice tone="info">{t('langNotice', L) + (copied ? t('langCopied', `${L}|${O}`) : blank(d.translations[d.lang === 'ko' ? 'en' : 'ko']) ? '' : t('langKept', O)) + (swapped ? t('langDefaults', L) : '')}</Notice>
         {published && <Notice tone="warn">{t('unpublishNotice')}</Notice>}
         <div className="wiz">
           <WizardSteps current={step} onSelect={setStep} />

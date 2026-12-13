@@ -54,10 +54,31 @@ describe('StepReview c8: the student\'s solution next to a Taking Over category'
   for (const lang of ['ko', 'en'] as const) {
     it(`${lang}: blank → the eighth row is INFO with the warning; written → PASS`, () => {
       const warned = rows(S.autoChecks(blank, true), lang);
-      expect(warned).toHaveLength(8);
+      expect(warned).toHaveLength(9);
       expect(warned[7]).toEqual(['INFO', WARNING[lang]]);
       cleanup();
       expect(rows(S.autoChecks(seed, true), lang)[7]).toEqual(['PASS', PASS[lang]]);
     });
+  }
+});
+
+// #227: c9 says what is in another language and how to repair it.
+describe('StepReview c9 text by status', () => {
+  const TEXT = {
+    pass: {
+      ko: '분류 기준이 있으면 설명과 예시 발문이 챗봇 언어로 적혀 있음',
+      en: 'If there are classification criteria, their descriptions and examples are written in the bot language',
+    },
+    info: {
+      ko: '분류 기준의 설명이나 예시 발문이 챗봇 언어와 다른 언어로 적혀 있음. 예비교사가 보는 세션 종료 분석과 분석 챗봇의 분류 지침에 그대로 쓰임. 5단계에서 고치거나 기본 분류 세트를 불러오면 됨 (게시 가능)',
+      en: "Some classification descriptions or examples are not in the bot language. They are used as written in the end-of-session analysis teachers see and in the analysis bot's classification rules. Edit them at step 5 or load the default set there (can still publish)",
+    },
+  };
+  for (const lang of ['ko', 'en'] as const) {
+    for (const [status, chip] of [['pass', 'PASS'], ['info', 'INFO']] as const) {
+      it(`${lang} ${status}`, () => {
+        expect(rows({ auto: [{ id: 'c9', status }], publishable: true }, lang)).toEqual([[chip, TEXT[status][lang]]]);
+      });
+    }
   }
 });

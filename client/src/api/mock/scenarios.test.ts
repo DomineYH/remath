@@ -74,7 +74,7 @@ describe('providers (A-10 part, D-20)', () => {
   });
 });
 
-// ---- A-4 admin scenarios (#26): create/update → draft, review c1–c8, publish 422 ×2 / compiled, delete 409; A-8 scenario.* rows.
+// ---- A-4 admin scenarios (#26): create/update → draft, review c1–c9, publish 422 ×2 / compiled, delete 409; A-8 scenario.* rows.
 const SAMPLE = S.ScenarioInput.parse(seoyeon), EMPTY = { problem_drawing: null, solution_drawing: null };
 type Input = typeof SAMPLE;
 /** The sample without its own pictures (#214): every slot is empty. */
@@ -202,11 +202,11 @@ describeMock('a save fills the empty brief drawing slots, like the server (#211)
   });
 });
 
-describe('A-4 review c1–c8 on the active edition', () => {
-  it('Seoyeon passes all eight; no classification → c6 INFO and still publishable', async () => {
+describe('A-4 review c1–c9 on the active edition', () => {
+  it('Seoyeon passes all nine; no classification → c6 INFO and still publishable', async () => {
     const { admin } = await env();
     const r = await admin.reviewScenario((await admin.createScenario(SEO)).id);
-    expect(S.ReviewResult.strict().parse(r)).toEqual({ auto: ['c1', 'c2', 'c3', 'c4', 'c5', 'c6', 'c7', 'c8'].map(id => ({ id, status: 'pass' })), publishable: true });
+    expect(S.ReviewResult.strict().parse(r)).toEqual({ auto: ['c1', 'c2', 'c3', 'c4', 'c5', 'c6', 'c7', 'c8', 'c9'].map(id => ({ id, status: 'pass' })), publishable: true });
     const none = await admin.reviewScenario((await admin.createScenario({ ...SEO, classification: { leverage: [], object: [] } })).id);
     expect([statuses(none).c6, none.publishable]).toEqual(['info', true]);
   });

@@ -4,6 +4,7 @@
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import * as S from '@remath/shared';
 import { MOCK_BRIEF_DRAWINGS } from '@remath/shared/drawing-fixtures';
+import defaults from '@remath/seed/classification.json';
 import seoyeon from '@remath/seed/scenarios/seoyeon.json';
 import { MemoryRouter, Route, Routes, useLocation, useNavigate, type NavigateFunction } from 'react-router';
 import { useEffect } from 'react';
@@ -216,7 +217,7 @@ describe('generating from the wizard', () => {
     await click('English');
     expect(screen.getAllByRole('img').map(i => i.textContent)).toEqual(['MOCK problem', 'MOCK solution']);
     await click('Save draft');
-    expect(api.updateScenario.mock.calls[0][1]).toEqual(edit({ en: { ...slots(SEO.translations.en), situation: 'typed while waiting' } }));
+    expect(api.updateScenario.mock.calls[0][1]).toEqual({ ...edit({ en: { ...slots(SEO.translations.en), situation: 'typed while waiting' } }), classification: defaults.en });
   });
   it('a request keeps running, and stays locked, when the admin looks at another step; its failure is shown on return', async () => {
     let reply!: (v: object) => void;

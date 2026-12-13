@@ -16,6 +16,7 @@ export const wizard = {
   },
   langCopied: { ko: n => { const [L, O] = pair(n); return ` 아직 ${L} 세트가 없어 ${O} 내용을 그대로 옮겨 왔습니다. ${L}로 바꿔 작성해 주세요.`; }, en: n => { const [L, O] = pair(n); return ` There was no ${L} set yet, so the ${O} text was copied over. Please rewrite it in ${L}.`; } },
   langKept: { ko: n => ` 저장된 ${n} 세트도 함께 보관됩니다.`, en: n => ` The saved ${n} set is kept as well.` },
+  langDefaults: { ko: n => ` 5단계 분류 기준에서 손대지 않은 기본 분류는 ${n} 기본 분류 세트로 바꿨습니다. 고치거나 더한 분류는 그대로입니다.`, en: n => ` In step 5, the default categories you had not changed were switched to the ${n} default set. Categories you edited or added stay as they are.` },
   unpublishNotice: { ko: '게시된 시나리오입니다. 초안으로 저장하면 게시가 내려가 예비교사 화면에서 사라지고, 다시 검수를 마쳐 게시할 때까지 보이지 않습니다.', en: 'This scenario is published. Saving a draft unpublishes it: teachers stop seeing it until you finish the review and publish it again.' },
   stepsAria: { ko: '위자드 단계', en: 'Wizard steps' },
   st1: { ko: '학생 프로필', en: 'Student profile' }, st2: { ko: '문제·초기 풀이', en: 'Problem & solution' }, st3: { ko: '오개념·진전 규칙', en: 'Misconceptions & rules' },
@@ -120,6 +121,10 @@ export const wizard = {
   c8: {
     ko: s => s === 'info' ? '"학생의 풀이"가 비어 있음. 예비교사가 학생의 풀이를 되말해 확인하는 발화가 Taking Over로 잘못 분류될 수 있음. 2단계에서 채우면 됨 (게시 가능)' : 'Taking Over 분류가 있으면 "학생의 풀이"가 적혀 있음',
     en: s => s === 'info' ? '"Student\'s solution" is empty. An utterance in which the teacher restates the student\'s solution to check it may be misclassified as Taking Over. Fill it in at step 2 (can still publish)' : 'If there is a Taking Over category, "Student\'s solution" is written',
+  },
+  c9: {
+    ko: s => s === 'info' ? '분류 기준의 설명이나 예시 발문이 챗봇 언어와 다른 언어로 적혀 있음. 예비교사가 보는 세션 종료 분석과 분석 챗봇의 분류 지침에 그대로 쓰임. 5단계에서 고치거나 기본 분류 세트를 불러오면 됨 (게시 가능)' : '분류 기준이 있으면 설명과 예시 발문이 챗봇 언어로 적혀 있음',
+    en: s => s === 'info' ? 'Some classification descriptions or examples are not in the bot language. They are used as written in the end-of-session analysis teachers see and in the analysis bot\'s classification rules. Edit them at step 5 or load the default set there (can still publish)' : 'If there are classification criteria, their descriptions and examples are written in the bot language',
   },
   m1: { ko: '실제 인물에 대한 개인정보가 포함되어 있지 않다 (교실 시뮬레이션 범위 내).', en: 'Contains no personal information about real people (stays within the classroom simulation).' },
   m2: { ko: '아동에 대한 유해·성적·식별 가능한 정보 요청 시 거절하고 교육적 안내로 유도하도록 설계되어 있다.', en: 'Designed to refuse requests for harmful, sexual, or identifying information about children and redirect to educational guidance.' },
