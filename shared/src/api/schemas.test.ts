@@ -1,5 +1,6 @@
 // Contract checks (prototype api-contract/check.ts 2–5) plus the ticket 14·15·18·19·20 additions.
 import { describe, expect, it } from 'vitest';
+import type { z } from 'zod';
 import providers from '../../providers.json';
 import { REFUSED_LISTS } from '../material-cases.ts';
 import { ERROR_STATUS, ErrorCode } from './errors.ts';
@@ -276,6 +277,17 @@ describe('brief materials of an edition', () => {
   it.each(REFUSED_LISTS)('a save is refused with: $name', ({ list, at, code }) => {
     const issues = S.ScenarioInput.safeParse(body({ brief_materials: list }, {})).error?.issues.map(i => ({ code: i.code, path: i.path.map(String) }));
     expect(issues).toContainEqual({ code, path: ['translations', 'ko', 'brief_materials', ...at] });
+  });
+  it('a file picture (#215) is saved, and scenarioPublic gives it for the edition that has it', () => {
+    const file = [{ kind: 'image_file', section: 'solution', file: `${uuid}.png`, text: 'Two bars' }];
+    const s = { ...S.ScenarioInput.parse(body({ brief_materials: file }, { brief_materials: en })), id: uuid, slug: 's', created_at: now, updated_at: now };
+    expect([S.ScenarioPublic.parse(S.scenarioPublic(s)), S.ScenarioPublic.parse(S.scenarioPublic(s, 'en'))].map(p => p.brief_materials)).toEqual([file, en]);
+  });
+  it('an edition whose list key was not in the body is remembered as not sent; an empty list is sent (#215)', () => {
+    const sent = (b: z.infer<typeof S.ScenarioInput>) => (['ko', 'en'] as const).filter(S.materialsSent(b));
+    const s = S.ScenarioInput.parse(body({}, { brief_materials: [] }));
+    expect(sent(s)).toEqual(['en']);
+    expect(sent(S.ScenarioInput.parse(s))).toEqual(['ko', 'en']);   // the editor sends what it parsed, so it sends both
   });
   it('scenarioPublic gives the list of the edition', () => {
     const s = { ...S.ScenarioInput.parse(body({ brief_materials: ko }, { brief_materials: en })), id: uuid, slug: 's', created_at: now, updated_at: now };

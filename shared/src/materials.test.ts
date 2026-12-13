@@ -1,10 +1,11 @@
 // #213: the brief materials' rules (ADR-0008): the address rule, the item schema, and the frame address of a video.
 import { describe, expect, it } from 'vitest';
 import { ADDRESS_OK, ADDRESS_REFUSED, REFUSED_LISTS, VIDEO_OK, VIDEO_REFUSED } from './material-cases.ts';
-import { BRIEF_MATERIALS_MAX, BRIEF_TEXT_MAX, BRIEF_URL_MAX, BriefMaterials, briefUrlOk, isBriefPicture, videoEmbed } from './materials.ts';
+import { BRIEF_MATERIALS_MAX, BRIEF_TEXT_MAX, BRIEF_URL_MAX, BriefMaterials, briefUrlOk, isBriefPicture, materialFiles, videoEmbed } from './materials.ts';
 
 const image = { kind: 'image', section: 'problem', url: 'https://example.org/a.png', text: 'Two bars' };
 const video = { kind: 'video', section: 'situation', url: 'https://example.org/lesson.mp4', text: '' };
+const file = { kind: 'image_file', section: 'solution', file: '0b8f6a52-3c1d-4e7f-9a2b-5d6c7e8f9012.webp', text: 'Two bars' };
 const issues = (list: unknown) => BriefMaterials.safeParse(list).error?.issues.map(i => ({ code: i.code, path: i.path.map(String) })) ?? [];
 
 describe('briefUrlOk: only an https address, exactly as typed', () => {
@@ -36,9 +37,19 @@ describe('BriefMaterials: the list of one language edition', () => {
     expect(issues([{ ...image, section: 'greeting' }]).map(i => i.path)).toEqual([['0', 'section']]);
   });
 
-  it('only an image item is a picture', () => {
-    const [a, b] = BriefMaterials.parse([image, video]);
-    expect([isBriefPicture(a), isBriefPicture(b)]).toEqual([true, false]);
+  it('keeps a picture that is an uploaded file, next to the other kinds', () =>
+    expect(BriefMaterials.parse([image, file, video])).toEqual([image, file, video]));
+
+  it('an address picture and a file picture are pictures, a video is not', () =>
+    expect(BriefMaterials.parse([image, file, video]).map(isBriefPicture)).toEqual([true, true, false]));
+});
+
+describe('materialFiles: the uploaded files a scenario uses (#215)', () => {
+  const other = { ...file, file: 'f3a1c9d4-7b26-4c58-8e90-1a2b3c4d5e6f.gif' };
+  const of = (ko: unknown[], en: unknown[]) => [...materialFiles({ translations: { ko: { brief_materials: BriefMaterials.parse(ko) }, en: { brief_materials: BriefMaterials.parse(en) } } })];
+  it('names each file of both editions once', () => {
+    expect(of([image, file, { ...file, section: 'problem' }], [video, other, file])).toEqual([file.file, other.file]);
+    expect(of([image], [video])).toEqual([]);
   });
 });
 
