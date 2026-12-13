@@ -144,7 +144,7 @@ describe('the reasons a save was refused', () => {
 it('Korean wording', () => {
   localStorage.setItem('remath.ui.lang', 'ko');
   mount([picture(1)], [err(0, 'address'), err(null, 'too_many')]);
-  expect(screen.getByRole('group', { name: /^안내 자료 \(그림·영상 링크\)/ }).textContent).toContain('1/5개');
+  expect(screen.getByRole('group', { name: /^안내 자료 \(그림·영상\)/ }).textContent).toContain('1/5개');
   expect(screen.getAllByRole('alert').map(a => a.textContent)).toEqual([
     'https://로 시작하는 올바른 주소만 쓸 수 있습니다. http, javascript, data 주소와 공백, 역슬래시, 계정 정보(@)가 든 주소는 쓸 수 없습니다.', '자료는 5개까지 넣을 수 있습니다.']);
   for (const label of ['종류', '붙일 구역', '주소 (https)', '설명 글']) expect(screen.getByLabelText(label)).toBeTruthy();
