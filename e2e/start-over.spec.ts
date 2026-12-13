@@ -191,7 +191,7 @@ test('400px: a start that fails leaves focus on the visible menu button, and the
   await expect(students).toHaveCount(1);
 });
 
-test('teacher chat: Back and Forward while the session is being saved end on the new session, started once', async ({ page }) => {
+test('teacher chat: Back and Forward while the session is being saved show it saved, and Start over then opens one new session', async ({ page }) => {
   await teacherLogin(page, ['🧑 가브리엘', '👦 하준']);
   const pick = (name: string) => page.locator('.pick button').filter({ hasText: name }).click();
   const { students, own, input, over, dialog, session } = chat(page);
@@ -222,10 +222,17 @@ test('teacher chat: Back and Forward while the session is being saved end on the
   await expect(page).toHaveURL(`${path}?session=${first}`);
   await expect(input).toBeDisabled();
   await page.evaluate(() => (globalThis as unknown as { letEnd: () => void }).letEnd());
+  const starts = () => page.evaluate(() => (globalThis as unknown as { starts: number }).starts);
+  await expect(page.getByRole('region', { name: 'Session analysis · question types' })).toBeVisible();
+  await expect(wait).toBeHidden();
+  await expect(own).toHaveCount(1);
+  expect(session()).toBe(first);
+  expect(await starts()).toBe(0);
+  await over.click();
   await expect(own).toHaveCount(0);
   await expect(students).toHaveCount(1);
   await expect(input).toBeFocused();
   await expect.poll(session).not.toBe(first);
   expect(new URL(page.url()).pathname).toBe(path);
-  expect(await page.evaluate(() => (globalThis as unknown as { starts: number }).starts)).toBe(1);
+  expect(await starts()).toBe(1);
 });

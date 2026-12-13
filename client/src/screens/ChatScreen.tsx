@@ -59,7 +59,7 @@ async function loadView(isAdminTest: boolean, scenarioId: string, lang: 'ko' | '
 }
 
 /** 시작한다. 409 session_active 면(StrictMode 이중 실행·다른 탭) 그 세션을 이어 쓴다. left: 그사이 화면을 떠났으면 읽지 않는다. */
-const startOrAdopt = (api: Api | AdminApi, scenarioId: string, left = () => false): Promise<{ d: Detail; adopted: boolean }> => api.startSession({ scenario_id: scenarioId }).then(d => ({ d, adopted: false }), async e => {
+const startOrAdopt = (api: Api | AdminApi, scenarioId: string, left: () => boolean): Promise<{ d: Detail; adopted: boolean }> => api.startSession({ scenario_id: scenarioId }).then(d => ({ d, adopted: false }), async e => {
   const active = e instanceof ApiError && e.code === 'session_active' && (e.body.error.details as { session_id?: string } | undefined)?.session_id;
   if (active && !left()) return { d: await api.getSession(active), adopted: true };
   throw e;
@@ -69,8 +69,8 @@ export function ChatScreen({ isAdminTest }: { isAdminTest: boolean }) {
   const t = useT(), me = useMe(), navigate = useNavigate(), narrow = useNarrow();
   const api: Api | AdminApi = isAdminTest ? adminApi : teacherApi;
   const { id: scenarioId = '' } = useParams(), [params, setParams] = useSearchParams();
-  // 한 번의 진입: 주소의 시나리오와 그때 주소에 있던 세션 id. ready = 초기화를 마친 진입(새로 시작은 그 뒤에만 할 수 있다, #212).
-  const [entry, setEntry] = useState({ scenarioId, sid0: params.get('session') }), [ready, setReady] = useState<typeof entry>();
+  // 한 번의 진입: 주소의 시나리오와 그때 주소에 있던 세션 id. ownSid = 이 진입이 화면에 올린 세션(새로 시작은 그 대화에서만 할 수 있다, #212).
+  const [entry, setEntry] = useState({ scenarioId, sid0: params.get('session') }), [ownSid, setOwnSid] = useState<string>();
   const [detail, setDetail] = useState<Detail>(), [view, setView] = useState<View>(), [state, setState] = useState<AdminState>();
   // busy: 'end' = 종료(버튼 또는 END SESSION)가 리포트를 기다린다, 'restart' = 새로 시작(종료 → 시작, #212), 'turn' = 그 밖의 턴(#167).
   const [live, setLive] = useState<Live | null>(null), [busy, setBusy] = useState<false | 'turn' | 'end' | 'restart'>(false), [draft, setDraft] = useState('');
@@ -78,39 +78,35 @@ export function ChatScreen({ isAdminTest }: { isAdminTest: boolean }) {
   const [err, setErr] = useState<{ text: (t: T) => string; back?: true } | null>(null), [loadErr, setLoadErr] = useState<unknown>(), [showCls, setShowCls] = useState(false);
   const [activeElsewhere, setActiveElsewhere] = useState<string>();   // 진행 중 세션의 시나리오 id
   const [confirm, setConfirm] = useState(false);   // 새로 시작 확인 창
-  // 뒤로 가기로 시나리오만 바뀌면 이 화면은 그대로 남고 새 진입이 된다: 이전 주소의 안내를 거둔다. 진행 중인 턴·종료는 이어진다(#212).
-  if (entry.scenarioId !== scenarioId) { setEntry({ scenarioId, sid0: params.get('session') }); setActiveElsewhere(undefined); setConfirm(false); setErr(null); }
-  // running = 진행 중인 새로 시작. 결과를 화면에 냈으면 true, 그사이 떠나 아무것도 내지 않았으면 false 로 끝난다. 초기화는 이것이 끝난 뒤에만 읽는다.
-  const running = useRef<Promise<boolean> | null>(null), overFocus = useRef(false), overRef = useRef<{ focus: () => void }>(null);
-  // here = 지금 화면의 진입. 떠나면 그 자리에서 비우고, 초기화가 running 을 보기 시작할 때 채운다: 그 사이에 끝난 새로 시작은 떠난 것으로 친다.
-  const here = useRef<typeof entry | null>(null);
-  useLayoutEffect(() => () => { here.current = null; }, [entry]);
+  // 뒤로 가기로 시나리오만 바뀌면 이 화면은 그대로 남고 새 진입이 된다: 이전 주소의 안내와 오류를 거둔다. 진행 중인 턴·종료는 이어진다(#212).
+  if (entry.scenarioId !== scenarioId) { setEntry({ scenarioId, sid0: params.get('session') }); setOwnSid(undefined); setActiveElsewhere(undefined); setConfirm(false); setErr(null); setLoadErr(undefined); }
+  // here = 지금 화면의 진입(화면이 사라지면 null), running = 진행 중인 새로 시작. 새로 시작은 누른 진입의 것이라, 떠나면 돌아와도 아무것도 내지 않는다.
+  const here = useRef<typeof entry | null>(null), running = useRef<Promise<void> | null>(null), left = () => here.current !== entry;
+  const overFocus = useRef(false), overRef = useRef<{ focus: () => void }>(null);
   const inputRef = useRef<HTMLInputElement>(null), refocus = useRef(false);
   // 주소 설정 함수는 search 가 바뀔 때마다 새것이다(React Router). 초기화가 넣은 ?session= 이 초기화를 다시 돌리지 않게 최신 함수를 ref 로 든다(#160).
   const setParamsRef = useRef(setParams);
   useLayoutEffect(() => { setParamsRef.current = setParams; });
 
-  useEffect(() => {
+  useLayoutEffect(() => {
     let alive = true;
     const { sid0 } = entry;
     here.current = entry;
-    const mine = () => alive && here.current === entry;
     (async () => {
-      if (running.current && await running.current) return;   // 돌아온 화면에 새로 시작이 결과를 냈다
-      if (!mine()) return;
+      if (running.current) { await running.current; if (!alive) return; }   // 새로 시작과 동시에 읽지 않는다(#212)
       let d = sid0 ? await api.getSession(sid0) : await api.getCurrentSession();
       if (!d) {
         if (here.current !== entry) return;   // 떠난 주소의 세션을 시작하지 않는다
-        ({ d } = await startOrAdopt(api, scenarioId));
+        ({ d } = await startOrAdopt(api, scenarioId, () => !alive));
       }
-      if (!isAdminTest && !sid0 && d.session.scenario_id !== scenarioId) { if (mine()) setActiveElsewhere(d.session.scenario_id); return; }
+      if (!isAdminTest && !sid0 && d.session.scenario_id !== scenarioId) { if (alive) setActiveElsewhere(d.session.scenario_id); return; }
       const v = await loadView(isAdminTest, d.session.scenario_id, d.session.lang);
       const st = isAdminTest ? (await adminApi.getAdminSession(d.session.id)).state : undefined;
-      if (!mine()) return;
-      setDetail(d); setView(v); setState(st);
+      if (!alive) return;
+      setDetail(d); setView(v); setState(st); setOwnSid(d.session.id);
       if (!sid0) setParamsRef.current({ session: d.session.id }, { replace: true });
-    })().catch(e => mine() && setLoadErr(e)).finally(() => mine() && setReady(entry));
-    return () => { alive = false; };
+    })().catch(e => alive && setLoadErr(e));
+    return () => { alive = false; here.current = null; };
   }, [api, isAdminTest, scenarioId, entry]);
 
   // 턴이 끝나면(busy 해제) 입력란에 포커스를 돌려준다. 종료·턴 한도로 계속 잠겨 있으면(disabled) 옮기지 않는다(#101).
@@ -187,39 +183,31 @@ export function ChatScreen({ isAdminTest }: { isAdminTest: boolean }) {
 
   /**
    * 화면의 세션을 종료하고 같은 시나리오의 새 세션으로 바꾼다. 이미 종료된 세션이면 시작만 한다. 실패하면 이전 세션을 다시 읽어 오류와 함께 남긴다.
-   * 그사이 떠났으면(다른 화면, 또는 주소의 시나리오가 바뀜) 거기서 그치고 false 를 준다.
+   * 그사이 떠났으면 거기서 그친다.
    */
-  async function replaceSession({ scenario_id, ended_at }: Detail['session']): Promise<boolean> {
-    const left = () => here.current?.scenarioId !== scenarioId;
+  async function replaceSession({ scenario_id, ended_at }: Detail['session']) {
     const fail = async (e: typeof err) => {
-      if (left()) return false;
+      if (left()) return;
       setErr(e);
       const d = await api.getSession(sid).catch(() => undefined);
-      if (left()) return false;
-      if (d) setDetail(d);
-      setErr(e);   // 다시 읽는 동안 떠났다 돌아왔으면 지워져 있다
-      return true;
+      if (d && !left()) setDetail(d);
     };
     try {
       const notEnded = ended_at ? null : await endSession();
       if (notEnded) return await fail(notEnded);
-      if (left()) return false;
+      if (left()) return;
       const { d, adopted } = await startOrAdopt(api, scenario_id, left);
-      if (left()) return false;
-      if (!isAdminTest && adopted && d.session.scenario_id !== scenarioId) {
-        setDetail(undefined); setDraft(''); setActiveElsewhere(d.session.scenario_id);
-        return true;
-      }
+      if (left()) return;
+      if (!isAdminTest && adopted && d.session.scenario_id !== scenarioId) { setDetail(undefined); setDraft(''); setActiveElsewhere(d.session.scenario_id); return; }
       const v = await loadView(isAdminTest, d.session.scenario_id, d.session.lang);
-      if (left()) return false;
+      if (left()) return;
       const st = isAdminTest ? (await adminApi.getAdminSession(d.session.id)).state : undefined;
-      if (left()) return false;
-      setDetail(d); setView(v); setState(st); setLive(null); setDraft('');
+      if (left()) return;
+      setDetail(d); setView(v); setState(st); setOwnSid(d.session.id); setDraft('');
       setParamsRef.current({ session: d.session.id }, { replace: true });
-      return true;
     } catch (e) {
       const gone = e instanceof ApiError && (e.code === 'forbidden' || e.code === 'not_found');
-      return fail(gone ? { text: t => t(isAdminTest ? 'overGoneAdmin' : 'overGoneTeacher'), back: true } : { text: t => t('overFailed') });
+      await fail(gone ? { text: t => t(isAdminTest ? 'overGoneAdmin' : 'overGoneTeacher'), back: true } : { text: t => t('overFailed') });
     }
   }
 
@@ -227,7 +215,7 @@ export function ChatScreen({ isAdminTest }: { isAdminTest: boolean }) {
   function startOver() {
     if (!detail || busy || running.current) return;
     setConfirm(false); setErr(null); setBusy('restart');
-    running.current = replaceSession(detail.session).then(shown => { running.current = null; overFocus.current = shown; setBusy(false); return shown; });
+    running.current = replaceSession(detail.session).then(() => { running.current = null; overFocus.current = !left(); setBusy(false); });
   }
 
   const back = () => navigate(isAdminTest ? '/admin/scenarios' : '/practice');
@@ -241,7 +229,7 @@ export function ChatScreen({ isAdminTest }: { isAdminTest: boolean }) {
       </div>
     </AppShell>
   );
-  if (!detail || !view) return <AppShell account={account}>{loadErr !== undefined && <ErrorLine message={errorText(t, loadErr)} />}</AppShell>;
+  if (!detail || !view || loadErr !== undefined) return <AppShell account={account}>{loadErr !== undefined && <ErrorLine message={errorText(t, loadErr)} />}</AppShell>;
 
   const ended = !!detail.session.ended_at, atLimit = !ended && detail.session.turn_count >= detail.turn_limit, locked = !!busy || ended || atLimit;
   // 기다림 표시(#167)는 진행 중인 값에서 유도한다: 학생 자리는 첫 학생 이벤트까지(종료 턴 제외), 멘토 자리는 트리거부터 첫 멘토 이벤트까지,
@@ -249,7 +237,7 @@ export function ChatScreen({ isAdminTest }: { isAdminTest: boolean }) {
   // 잠금(busy)은 그대로 정리가 끝날 때까지 남는다(스트림 종료·재조회).
   const waitStudent = !!live && live.student === undefined && busy !== 'end', waitMentor = !!live && live.trigger !== undefined && live.mentor === undefined;
   const waitReport = busy === 'end' && !ended && err === null, waitOver = busy === 'restart' && err === null;
-  const canOver = !busy && ready === entry && (ended || detail.session.turn_count > 0);   // 빈 기록이 쌓이지 않게 예비교사 발화가 있어야 한다(#212)
+  const canOver = !busy && sid === ownSid && (ended || detail.session.turn_count > 0);   // 빈 기록이 쌓이지 않게 예비교사 발화가 있어야 한다(#212)
   const hasCls = view.classification.leverage.length > 0;
   const who = (sp: Speaker) => sp === 'teacher' ? { avatar: '✏️', name: t('me') } : sp === 'student' ? { avatar: view.student_prefix, name: `${view.student_prefix} ${view.name}` } : { avatar: view.mentor_prefix, name: `${view.mentor_prefix} ${t('mentor')}` };
   const feel = feelings(detail.turns, detail.session.lang, detail.session.scenario_name);
