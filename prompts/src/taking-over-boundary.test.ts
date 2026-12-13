@@ -101,7 +101,8 @@ const SOLUTION_HEADING: Record<Lang, string> = {
   en: "The student's solution (written by the student before the conversation and also shown to the teacher; it may be wrong and is not classified; use it only to see whether an utterance restates the student's own thinking):",
 };
 
-type Seed = typeof gabriel;
+type Tr = Omit<typeof gabriel.translations.ko, 'problem_drawing' | 'solution_drawing'>;
+type Seed = Omit<typeof gabriel, 'translations'> & { translations: Record<Lang, Tr> };
 const analysisOf = (s: Seed, lang: Lang) => compileScenario(s, s.translations[lang], lang, TEMPLATES).analysis;
 /** The text the compiler puts between the end of the leverage list (the line with its last row's last example, taken from the seed
  *  data) and what follows the list (the Object header, or the section bar when there is no Object list). */

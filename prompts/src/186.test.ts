@@ -9,7 +9,8 @@ import { checkTemplates, compileScenario, TEMPLATES } from './index.ts';
 
 type Lang = 'ko' | 'en';
 const LANGS = ['ko', 'en'] as const;
-type Seed = typeof gabriel;
+type Tr = Omit<typeof gabriel.translations.ko, 'problem_drawing' | 'solution_drawing'>;
+type Seed = Omit<typeof gabriel, 'translations'> & { translations: Record<Lang, Tr> };
 
 /** END_RULE lines of 4f2ffb1 after the first (the first names the scenario's leverage list, checked by its prefix). */
 const OLD_RULE: Record<Lang, { first: string; rest: string[]; last: string }> = {

@@ -2,6 +2,7 @@
 // and the scenario brief panel shows the stored pictures above the texts. Mock mode draws a labelled rectangle per purpose.
 import { expect, test, type Locator, type Page } from '@playwright/test';
 import hajun from '../db/seed/scenarios/hajun.json' with { type: 'json' };
+import { emptySlots } from './text-in-box';
 
 const PW = 'abcd1234';
 const PROBLEM = 'Picture of the math problem', SOLUTION = 'Picture of the student’s solution';
@@ -49,6 +50,7 @@ async function testChat(page: Page, name: string) {
 }
 
 test('step 2: generate, fix with a note and remove a picture; a removed one stays removed, the empty slots are filled by the save', async ({ page }) => {
+  await emptySlots(page, 'seoyeon');
   await adminLogin(page);
   await example(page, 2);
   await expect(page.getByRole('img', { name: /^Picture of/ })).toHaveCount(0);
@@ -75,6 +77,7 @@ test('step 2: generate, fix with a note and remove a picture; a removed one stay
 });
 
 test('an edited text keeps the old picture and says so, also after a save, until it is regenerated', async ({ page }) => {
+  await emptySlots(page, 'seoyeon');
   await adminLogin(page);
   await example(page, 2);
   await saveDraft(page);
@@ -93,6 +96,7 @@ test('an edited text keeps the old picture and says so, also after a save, until
 });
 
 test('publish stops once on step 2 with the new pictures of both editions; the second press publishes', async ({ page }) => {
+  await emptySlots(page, 'seoyeon');
   await adminLogin(page);
   await example(page, 2);
   await publish(page);
@@ -100,7 +104,20 @@ test('publish stops once on step 2 with the new pictures of both editions; the s
   await expect(stop.locator('figcaption')).toHaveText(['한국어 · Problem picture', '한국어 · Solution picture', 'English · Problem picture', 'English · Solution picture']);
   await expect(stop.locator('svg.drawing text')).toHaveText(['MOCK problem', 'MOCK solution', 'MOCK problem', 'MOCK solution']);
   await expect(stop).toBeInViewport();
+  await expect(page).toHaveURL('/admin/scenarios/new');
   await expect(page.locator('.steps button').nth(1)).toHaveAttribute('aria-current', 'step');
+  await step(page, 7);
+  await page.getByRole('button', { name: 'Publish', exact: true }).click();
+  await expect(page).toHaveURL('/admin/scenarios');
+  await expect(card(page, 'Seoyeon').locator('.pill').first()).toHaveText('Published');
+});
+
+test('the stop shows only the pictures the save made: the ones the sample came with are not shown again', async ({ page }) => {
+  await emptySlots(page, 'seoyeon', ['ko']);
+  await adminLogin(page);
+  await example(page, 2);
+  await publish(page);
+  await expect(page.locator('.notice.warn figcaption')).toHaveText(['한국어 · Problem picture', '한국어 · Solution picture']);
   await step(page, 7);
   await page.getByRole('button', { name: 'Publish', exact: true }).click();
   await expect(page).toHaveURL('/admin/scenarios');
@@ -109,6 +126,7 @@ test('publish stops once on step 2 with the new pictures of both editions; the s
 
 test('the panel shows the stored pictures above the texts in both chats, inside the panel at every width and white in the dark', async ({ page }) => {
   test.slow();
+  await emptySlots(page, 'gabriel');
   await page.goto('/');
   await page.getByRole('button', { name: 'Create account', exact: true }).click();
   await page.getByLabel('Nickname').fill('Haneul');
@@ -169,7 +187,17 @@ test('the panel shows the stored pictures above the texts in both chats, inside 
   for (const s of seen) expect(s.width).toBe(360);   // the wide panel above the test chat does not stretch them
 });
 
-test('a seeded scenario that was never saved shows its texts only', async ({ page }) => {
+test('a sample that was never saved shows the pictures it came with (#214)', async ({ page }) => {
+  await adminLogin(page);
+  await testChat(page, '하준');
+  const { problem_drawing, solution_drawing } = hajun.translations.ko;
+  for (const [name, { spec }] of [[PROBLEM, problem_drawing], [SOLUTION, solution_drawing]] as const) {
+    await expect(label(page.locator('details.brief'), name)).toHaveText(spec.shapes.flatMap(s => 'text' in s ? [s.text!] : []));
+  }
+});
+
+test('a scenario without pictures shows its texts only', async ({ page }) => {
+  await emptySlots(page, 'hajun');
   await adminLogin(page);
   await testChat(page, '하준');
   const brief = page.locator('details.brief');

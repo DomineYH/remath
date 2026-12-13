@@ -22,7 +22,9 @@ type Input = z.infer<typeof S.ScenarioInput>;
 type Tr = Input['translations']['ko'];
 type Outcome = z.infer<typeof S.ScenarioSaved>['brief_drawings'][number];
 const AT = '2026-12-12T00:00:00.000Z', ID = '00000000-0000-4000-8000-000000000001';
-const SEO = S.ScenarioInput.parse({ ...seoyeon, lang: 'en' });
+const EXAMPLE = S.ScenarioInput.parse({ ...seoyeon, lang: 'en' }), EMPTY = { problem_drawing: null, solution_drawing: null };
+/** The sample without its own pictures (#214): every slot is empty. */
+const SEO: Input = { ...EXAMPLE, translations: { ko: { ...EXAMPLE.translations.ko, ...EMPTY }, en: { ...EXAMPLE.translations.en, ...EMPTY } } };
 const slots = ({ problem, student_solution }: Tr) => ({ problem_drawing: { spec: MOCK_BRIEF_DRAWINGS.problem.first, source: { problem } }, solution_drawing: { spec: MOCK_BRIEF_DRAWINGS.solution.first, source: { problem, student_solution } } });
 const edit = (p: { ko?: Partial<Tr>; en?: Partial<Tr> }, from = SEO): Input => ({ ...from, translations: { ko: { ...from.translations.ko, ...p.ko }, en: { ...from.translations.en, ...p.en } } });
 const DRAWN = edit({ ko: slots(SEO.translations.ko), en: slots(SEO.translations.en) });
@@ -172,7 +174,7 @@ describe('a picture belongs to its edition', () => {
     await mount();
     await click('Fill example (Seoyeon)');
     await click('Save draft');
-    expect(sent(api.createScenario.mock.calls[1][0])).toEqual([[SEO.translations.ko.problem, null, null], [SEO.translations.en.problem, null, null]]);
+    expect(sent(api.createScenario.mock.calls[1][0])).toEqual(sent(EXAMPLE));   // with the sample's own pictures (#214)
     cleanup();
     await mount(SEO);
     await click('Save draft');
@@ -245,7 +247,7 @@ describe('generating from the wizard', () => {
     await click(example);
     await click('Save draft');
     const { en } = api.updateScenario.mock.calls[0][1].translations;
-    expect([en.problem, en.problem_drawing]).toEqual([SEO.translations.en.problem, null]);
+    expect([en.problem, en.problem_drawing]).toEqual([EXAMPLE.translations.en.problem, EXAMPLE.translations.en.problem_drawing]);
   });
   it('an edition cleared while its picture is being made is not refilled from the other one, so the picture stays with its own edition', async () => {
     let reply!: (v: object) => void;

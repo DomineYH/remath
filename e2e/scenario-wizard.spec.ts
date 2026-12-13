@@ -4,6 +4,7 @@
 // The bot language is switched to English, so the new scenario ("Seoyeon") is told apart from the seeded Korean "서연".
 import { expect, test, type Page } from '@playwright/test';
 import seoyeon from '../db/seed/scenarios/seoyeon.json' with { type: 'json' };
+import { emptySlots } from './text-in-box';
 
 const PW = 'abcd1234';
 const STEPS = ['Student profile', 'Problem & solution', 'Misconceptions & rules', 'Mentor triggers', 'Classification', 'Safety review', 'Preview & publish'];
@@ -61,6 +62,7 @@ test('B-1: wizard → fill example → review → publish → user and group →
   for (let i = 0; i < 6; i++) {
     await expect(steps.nth(i)).toHaveAttribute('aria-current', 'step');
     await expect(page.locator('.panel h3')).toHaveText(`${i + 1}. ${['Student profile', 'Problem & initial solution', 'Reasoning, misconceptions & progression', 'Mentor triggers', 'Classification criteria', 'Safety & quality review'][i]}`);
+    if (i === 1) await expect(page.getByRole('img', { name: /^Picture of/ })).toHaveCount(2);
     if (i === 2) {
       await expect(page.locator('#f-goal')).toHaveValue(seoyeon.internal.goal);
       await expect(page.locator('.mis')).toHaveCount(3);
@@ -83,12 +85,7 @@ test('B-1: wizard → fill example → review → publish → user and group →
   await expect(page.locator('.notice.ok')).toHaveText('Review complete. Once published, it appears on the teacher screen.');
   await expect(page.locator('.prompt-part h4')).toHaveText(['Student', 'Analysis', 'Mentor']);
   await expect(page.locator('pre.prompt').first()).toContainText('Seoyeon');
-  // the save made the four brief pictures: the first press stops to show them (#211), the second publishes
-  await page.getByRole('button', { name: 'Publish', exact: true }).click();
-  await expect(steps.nth(1)).toHaveAttribute('aria-current', 'step');
-  await expect(page.locator('.notice.warn figure')).toHaveCount(4);
-  await expect(page).toHaveURL('/admin/scenarios/new');
-  await steps.nth(6).click();
+  // the example brings its four brief pictures (#214): the save makes none, so the first press publishes
   await page.getByRole('button', { name: 'Publish', exact: true }).click();
   await expect(page).toHaveURL('/admin/scenarios');
   const card = page.getByRole('article').filter({ has: page.getByRole('heading', { name: 'Seoyeon' }) });
@@ -144,6 +141,7 @@ test('B-1: wizard → fill example → review → publish → user and group →
 
 // #202: a blank student solution next to a Taking Over category warns at step 6 (c8 INFO) and does not block publishing.
 test('a blank student solution → step 6 shows the c8 warning in both screen languages → publish still works', async ({ page }) => {
+  await emptySlots(page, 'seoyeon');
   await adminLogin(page);
   await page.getByRole('button', { name: '＋ New scenario' }).click();
   await page.getByRole('group', { name: 'Bot language' }).getByRole('button', { name: 'English' }).click();
@@ -328,10 +326,11 @@ test('public texts: labels and hint, fill draft fills only empty fields, languag
   // the screen language switches the labels
   await page.getByRole('group', { name: 'Interface language' }).getByRole('button', { name: '한' }).click();
   await expect(page.getByLabel('수업 상황')).toHaveValue(seoyeon.translations.ko.situation);
-  await expect(page.getByLabel('학생의 풀이')).toHaveValue(seoyeon.translations.ko.student_solution);
+  const solutionKo = page.getByRole('textbox', { name: '학생의 풀이' });   // the picture's name has these words too
+  await expect(solutionKo).toHaveValue(seoyeon.translations.ko.student_solution);
   await expect(page.getByRole('button', { name: '초안 채우기' })).toBeVisible();
-  await expect(page.locator('.field').filter({ has: page.getByLabel('학생의 풀이') }).locator('.hint')).toContainText('예비교사에게 보입니다');
-  await expect(page.locator('.field').filter({ has: page.getByLabel('학생의 풀이') }).locator('.hint')).toContainText('분석 챗봇도 이 내용을 읽고, 예비교사의 발화가 학생의 풀이를 되말하는 것인지 판단합니다.');
+  await expect(page.locator('.field').filter({ has: solutionKo }).locator('.hint')).toContainText('예비교사에게 보입니다');
+  await expect(page.locator('.field').filter({ has: solutionKo }).locator('.hint')).toContainText('분석 챗봇도 이 내용을 읽고, 예비교사의 발화가 학생의 풀이를 되말하는 것인지 판단합니다.');
 });
 
 // #131: a scenario saved before the human-face presets keeps its emojis. The wizard shows the stored value as the selected option,

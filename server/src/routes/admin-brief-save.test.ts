@@ -24,7 +24,10 @@ const ROOT = new URL('../../../', import.meta.url);
 const SECRET = Buffer.alloc(32, 5).toString('base64');
 const config = (env: Record<string, string>) => loadConfig({ SUPABASE_URL: 'https://example.supabase.co', SUPABASE_SERVICE_KEY: 'k', ...env }, p => readFileSync(new URL(p, ROOT), 'utf8'));
 const mockConfig = config({ MOCK_LLM: '1' }), live = (timeout = '120000') => config({ MOCK_LLM: '0', KEY_VAULT_SECRET: SECRET, TURN_TIMEOUT_MS: timeout });
-const NOAH = ScenarioInput.parse(JSON.parse(readFileSync(new URL('db/seed/scenarios/noah.json', ROOT), 'utf8')));
+const SAMPLE = ScenarioInput.parse(JSON.parse(readFileSync(new URL('db/seed/scenarios/noah.json', ROOT), 'utf8')));
+const EMPTY = { problem_drawing: null, solution_drawing: null };
+/** The sample without its own pictures (#214): every slot is empty. */
+const NOAH: Input = { ...SAMPLE, translations: { ko: { ...SAMPLE.translations.ko, ...EMPTY }, en: { ...SAMPLE.translations.en, ...EMPTY } } };
 const DRAWN = SEED_DRAWINGS.gabriel, OLD = SEED_DRAWINGS.jiwoo;
 const SLOTS = ['ko problem', 'ko solution', 'en problem', 'en solution'];
 const ROLE = { role: 'drawing', key_source: 'own', provider: 'anthropic', key_ciphertext: seal('sk-ant-api03-KEY', SECRET), model: 'claude-d', effort: null };

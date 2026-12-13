@@ -133,7 +133,15 @@
     }
    ],
    "situation": "초등학교 5학년 서연이가 아래 문제를 혼자 풀었습니다. 서연이와 일대일로 이야기하며 어떻게 생각했는지 알아보세요.",
-   "student_solution": "자 그림에 \"7\"과 \"65\"를 적었습니다.\n답: \"65가 7보다 크니까 0.65 m가 더 길어요.\""
+   "student_solution": "자 그림에 \"7\"과 \"65\"를 적었습니다.\n답: \"65가 7보다 크니까 0.65 m가 더 길어요.\"",
+   "problem_drawing": {
+    "spec": {"v": 1, "w": 500, "h": 220, "shapes": [{"kind": "rect", "x": 60, "y": 50, "w": 360, "h": 30, "stroke": "black", "fill": "red", "sw": 2}, {"kind": "text", "x": 240, "y": 110, "text": "0.7 m", "size": 20, "fill": "black", "anchor": "middle"}, {"kind": "rect", "x": 60, "y": 130, "w": 360, "h": 30, "stroke": "black", "fill": "blue", "sw": 2}, {"kind": "text", "x": 240, "y": 190, "text": "0.65 m", "size": 20, "fill": "black", "anchor": "middle"}]},
+    "source": {"problem": "0.7 m 리본과 0.65 m 리본이 있습니다. 어느 리본이 더 길까요?"}
+   },
+   "solution_drawing": {
+    "spec": {"v": 1, "w": 400, "h": 200, "shapes": [{"kind": "rect", "x": 20, "y": 50, "w": 360, "h": 40, "stroke": "black", "sw": 2}, {"kind": "line", "x1": 56, "y1": 50, "x2": 56, "y2": 70, "stroke": "black"}, {"kind": "line", "x1": 92, "y1": 50, "x2": 92, "y2": 70, "stroke": "black"}, {"kind": "line", "x1": 128, "y1": 50, "x2": 128, "y2": 70, "stroke": "black"}, {"kind": "line", "x1": 164, "y1": 50, "x2": 164, "y2": 70, "stroke": "black"}, {"kind": "line", "x1": 200, "y1": 50, "x2": 200, "y2": 70, "stroke": "black"}, {"kind": "line", "x1": 236, "y1": 50, "x2": 236, "y2": 70, "stroke": "black"}, {"kind": "line", "x1": 272, "y1": 50, "x2": 272, "y2": 70, "stroke": "black"}, {"kind": "line", "x1": 308, "y1": 50, "x2": 308, "y2": 70, "stroke": "black"}, {"kind": "line", "x1": 344, "y1": 50, "x2": 344, "y2": 70, "stroke": "black"}, {"kind": "text", "x": 92, "y": 115, "text": "7", "size": 20, "anchor": "middle"}, {"kind": "text", "x": 236, "y": 115, "text": "65", "size": 20, "anchor": "middle"}, {"kind": "text", "x": 200, "y": 185, "text": "65가 7보다 크니까 0.65 m가 더 길어요.", "size": 14, "anchor": "middle"}]},
+    "source": {"problem": "0.7 m 리본과 0.65 m 리본이 있습니다. 어느 리본이 더 길까요?", "student_solution": "자 그림에 \"7\"과 \"65\"를 적었습니다.\n답: \"65가 7보다 크니까 0.65 m가 더 길어요.\""}
+   }
   },
   "en": {
    "name": "Seoyeon",
@@ -174,7 +182,15 @@
     }
    ],
    "situation": "Seoyeon, a 5th grader, has just solved the problem below on her own. Talk with her one-on-one and find out how she was thinking.",
-   "student_solution": "Wrote \"7\" and \"65\" on a ruler drawing.\nAnswer: \"65 is bigger than 7, so 0.65 m is longer.\""
+   "student_solution": "Wrote \"7\" and \"65\" on a ruler drawing.\nAnswer: \"65 is bigger than 7, so 0.65 m is longer.\"",
+   "problem_drawing": {
+    "spec": {"v": 1, "w": 400, "h": 200, "shapes": [{"kind": "rect", "x": 40, "y": 50, "w": 300, "h": 30, "stroke": "black", "fill": "blue", "sw": 2}, {"kind": "rect", "x": 40, "y": 120, "w": 300, "h": 30, "stroke": "black", "fill": "orange", "sw": 2}, {"kind": "text", "x": 40, "y": 42, "text": "0.7 m", "size": 18, "anchor": "start"}, {"kind": "text", "x": 40, "y": 112, "text": "0.65 m", "size": 18, "anchor": "start"}]},
+    "source": {"problem": "There is a 0.7 m ribbon and a 0.65 m ribbon. Which ribbon is longer?"}
+   },
+   "solution_drawing": {
+    "spec": {"v": 1, "w": 500, "h": 240, "shapes": [{"kind": "rect", "x": 30, "y": 60, "w": 440, "h": 50, "stroke": "black", "sw": 2}, {"kind": "line", "x1": 30, "y1": 60, "x2": 30, "y2": 110, "stroke": "black"}, {"kind": "line", "x1": 140, "y1": 60, "x2": 140, "y2": 90, "stroke": "black"}, {"kind": "line", "x1": 250, "y1": 60, "x2": 250, "y2": 90, "stroke": "black"}, {"kind": "line", "x1": 360, "y1": 60, "x2": 360, "y2": 90, "stroke": "black"}, {"kind": "line", "x1": 470, "y1": 60, "x2": 470, "y2": 110, "stroke": "black"}, {"kind": "text", "x": 140, "y": 140, "text": "7", "size": 24, "fill": "blue", "anchor": "middle"}, {"kind": "text", "x": 360, "y": 140, "text": "65", "size": 24, "fill": "blue", "anchor": "middle"}, {"kind": "text", "x": 250, "y": 190, "text": "65 is bigger than 7,", "size": 18, "fill": "black", "anchor": "middle"}, {"kind": "text", "x": 250, "y": 215, "text": "so 0.65 m is longer.", "size": 18, "fill": "black", "anchor": "middle"}]},
+    "source": {"problem": "There is a 0.7 m ribbon and a 0.65 m ribbon. Which ribbon is longer?", "student_solution": "Wrote \"7\" and \"65\" on a ruler drawing.\nAnswer: \"65 is bigger than 7, so 0.65 m is longer.\""}
+   }
   }
  }
 }
