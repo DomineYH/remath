@@ -1,4 +1,4 @@
-// #215: POST /api/admin/attachments. Login before the body is read, the type from the bytes, 4 MB on this route only, private store, audit row without contents.
+// #215: GET /api/attachments/:id (at the end) and POST /api/admin/attachments. Login before the body is read, the type from the bytes, 4 MB on this route only, private store, audit row without contents.
 // The store and the Data API are fakes; no Blob store is called.
 import { readFileSync } from 'node:fs';
 import { Writable } from 'node:stream';
@@ -18,12 +18,18 @@ const bytes = (...parts: (string | number[])[]) => Buffer.concat(parts.map(p => 
 const PNG = bytes('\x89PNG\r\n\x1a\n', MARK);
 const sized = (n: number) => { const b = Buffer.alloc(n); PNG.copy(b); return b; };
 
-/** auth_sessions by token hash (token = its role) and an audit_log that records inserts. */
-function fakeDb() {
+/** auth_sessions by token hash (token = its role), an audit_log that records inserts, and the rows teacher_scenarios gives the teacher. */
+function fakeDb(lists: unknown[][] = []) {
   const audits: unknown[] = [], users = { admin: crypto.randomUUID(), teacher: crypto.randomUUID() };
   const rows = (['admin', 'teacher'] as const).map(role => ({ token_hash: sha256(role), realm: role, expires_at: new Date(Date.now() + 3600_000).toISOString(),
     user: { id: users[role], nickname: role, role, pw_updated_at: '2026-12-12T00:00:00.000Z', password_hash: 'x' } }));
-  const db = { from: (table: string) => {
+  const rpc = (name: string, args: unknown) => {
+    expect([name, args]).toEqual(['teacher_scenarios', { p_user_id: users.teacher }]);
+    const b = { select: (cols: string) => { expect(cols).toBe('brief_materials'); return b; }, order: () => b,
+      range: async (from: number) => ({ data: lists.slice(from).map(brief_materials => ({ brief_materials })), error: null }) };
+    return b;
+  };
+  const db = { rpc, from: (table: string) => {
     if (table === 'audit_log') return { insert: async (e: unknown) => { audits.push(e); return { error: null }; } };
     if (table !== 'auth_sessions') throw new Error(`unexpected table ${table}`);
     return { select: () => ({ eq: (_c: string, hash: string) => ({ maybeSingle: async () => ({ data: rows.find(r => r.token_hash === hash) ?? null, error: null }) }) }) };
@@ -31,19 +37,21 @@ function fakeDb() {
   return { db, audits, users };
 }
 
-async function setup(o: { store?: boolean; putFails?: boolean } = {}) {
+async function setup(o: { store?: boolean; putFails?: boolean; get?: AttachmentStore['get']; lists?: unknown[][] } = {}) {
   const puts: { id: string; body: Buffer; type: string }[] = [], other: string[] = [], lines: Record<string, unknown>[] = [];
   const attachments: AttachmentStore = {
     async put(id, body, type) { puts.push({ id, body, type }); if (o.putFails) throw new Error('injected put failure'); },
-    async get() { other.push('get'); return null; },
+    async get(id) { other.push(`get ${id}`); return o.get ? o.get(id) : null; },
     async del() { other.push('del'); },
   };
   const stream = new Writable({ write(chunk, _e, cb) { for (const l of String(chunk).split('\n').filter(Boolean)) lines.push(JSON.parse(l)); cb(); } });
-  const d = fakeDb();
+  const d = fakeDb(o.lists);
   const app = await buildApp({ db: d.db, config, ...o.store !== false && { attachments } }, { logger: { level: 'info', stream } });
   const post = (payload: Buffer | string | undefined, headers: Record<string, string> = OCTET, cookies: Record<string, string> = { remath_admin: 'admin' }) =>
     app.inject({ method: 'POST', url: URL_, payload, headers, cookies });
-  return { app, post, puts, other, lines, ...d };
+  const read = (id: string, who: 'admin' | 'teacher', headers: Record<string, string> = {}) =>
+    app.inject({ method: 'GET', url: `/api/attachments/${id}`, headers: { 'x-remath-realm': who, ...headers }, cookies: { [`remath_${who}`]: who } });
+  return { app, post, read, puts, other, lines, ...d };
 }
 const answer = (r: { statusCode: number; json: () => { error: { code: string } } }) => [r.statusCode, r.json().error.code];
 
@@ -151,5 +159,90 @@ describe('other routes keep their parser and limit', () => {
     expect([big.statusCode, big.json().error]).toEqual([400, { code: 'validation_failed', message: 'Request body is too large' }]);
     const binary = await app.inject({ method: 'POST', url: '/api/auth/login', payload: PNG, headers: OCTET });
     expect([binary.statusCode, binary.json().error]).toEqual([400, { code: 'validation_failed', message: expect.stringContaining('Unsupported Media Type') }]);
+  });
+});
+
+// teacher_scenarios itself (published and assigned, active edition) is proved by db/migrations and public-view.test.ts: here its rows are given.
+describe('GET /api/attachments/:id', () => {
+  const FILE = '0b8f6a52-3c1d-4e7f-9a2b-5d6c7e8f9012.webp', BODY = bytes('RIFF', [1, 2, 3, 4], 'WEBPVP8 ', MARK), ETAG = `"${FILE}"`;
+  const item = (file = FILE) => ({ kind: 'image_file', section: 'problem', file, text: 'Two bars' });
+  const link = { kind: 'image', section: 'problem', url: `https://example.org/${FILE}`, text: FILE };
+  const stored: AttachmentStore['get'] = async () => ({ stream: new Blob([BODY]).stream() });
+  const MISSING = { error: { code: 'not_found', message: 'attachment not found' } };
+  const HEADERS = { 'content-type': 'image/webp', 'x-content-type-options': 'nosniff', 'cache-control': 'private, no-cache', etag: ETAG, 'content-disposition': `attachment; filename="${FILE}"` };
+  const errors = (lines: Record<string, unknown>[]) => lines.filter(l => (l.level as number) >= 50).map(l => l.msg);
+
+  it('a teacher gets the bytes of a file that one of their scenarios names, with the type of its id', async () => {
+    const t = await setup({ get: stored, lists: [[link], [link, item()]] }), r = await t.read(FILE, 'teacher');
+    expect(r.statusCode, r.body).toBe(200);
+    expect(r.rawPayload.equals(BODY)).toBe(true);
+    expect(r.headers).toMatchObject(HEADERS);
+    expect(t.other).toEqual([`get ${FILE}`]);
+    expect(JSON.stringify([r.headers, t.lines])).not.toMatch(/blob\.vercel-storage/);
+  });
+  it.each([
+    ['no scenario at all (a draft or unassigned one gives no row)', []],
+    ['scenarios that name other files, or the id only in an address or a text', [[item('f3a1c9d4-7b26-4c58-8e90-1a2b3c4d5e6f.png')], [link]]],
+    ['a scenario whose active edition does not name it', [[]]],
+  ])('a teacher with %s gets the answer of a missing file, and the store is not asked', async (_, lists) => {
+    const t = await setup({ get: stored, lists }), r = await t.read(FILE, 'teacher');
+    expect([r.statusCode, r.json()]).toEqual([404, MISSING]);
+    expect(t.other).toEqual([]);
+    const cached = await t.read(FILE, 'teacher', { 'if-none-match': ETAG });
+    expect([cached.statusCode, cached.json()]).toEqual([404, MISSING]);
+  });
+  it('no login is 401; two logins need the realm header, and the teacher header gets the teacher rule', async () => {
+    const t = await setup({ get: stored }), get = (headers: Record<string, string>, cookies: Record<string, string>) => t.app.inject({ method: 'GET', url: `/api/attachments/${FILE}`, headers, cookies });
+    const both = { remath_admin: 'admin', remath_teacher: 'teacher' };
+    expect(answer(await get({}, {}))).toEqual([401, 'unauthorized']);
+    expect(answer(await get({}, both))).toEqual([400, 'validation_failed']);
+    expect(answer(await get({ 'x-remath-realm': 'teacher' }, both))).toEqual([404, 'not_found']);
+    expect(t.other).toEqual([]);
+    expect((await get({ 'x-remath-realm': 'admin' }, both)).statusCode).toBe(200);
+  });
+  it('a file that is not in the store is 404, without the headers of a file', async () => {
+    const r = await (await setup()).read(FILE, 'admin');
+    expect([r.statusCode, r.json()]).toEqual([404, MISSING]);
+    expect(r.headers['content-type']).toContain('application/json');
+    expect([r.headers.etag, r.headers['content-disposition']]).toEqual([undefined, undefined]);
+  });
+  it.each(['remath-20261031.sqlite', '..%2Fremath-20261031.sqlite', FILE.replace('.webp', '').toUpperCase() + '.webp', FILE.replace('.webp', '')])('%s is no file id: 404 and no store call', async id => {
+    const t = await setup({ get: stored, lists: [[item(id)]] });
+    for (const who of ['admin', 'teacher'] as const) { const r = await t.read(id, who); expect([r.statusCode, r.json()]).toEqual([404, MISSING]); }
+    expect(t.other).toEqual([]);
+  });
+  it('the admin gets a file that no scenario names', async () => {
+    const t = await setup({ get: stored, lists: [] }), r = await t.read(FILE, 'admin');
+    expect([r.statusCode, r.rawPayload.equals(BODY)]).toEqual([200, true]);
+  });
+  it('a matching If-None-Match is 304 without a body or a store call', async () => {
+    const t = await setup({ get: stored, lists: [[item()]] });
+    for (const who of ['admin', 'teacher'] as const) {
+      const r = await t.read(FILE, who, { 'if-none-match': ETAG });
+      expect([r.statusCode, r.body, r.headers.etag, r.headers['cache-control']]).toEqual([304, '', ETAG, 'private, no-cache']);
+    }
+    expect(t.other).toEqual([]);
+    expect((await t.read(FILE, 'admin', { 'if-none-match': '"other"' })).statusCode).toBe(200);
+  });
+  it('a failing store is 503 and one error line that holds no store address', async () => {
+    const t = await setup({ get: async () => { throw new Error(`no answer from https://abc123.private.blob.vercel-storage.com/attachments/${FILE} today`); } }), r = await t.read(FILE, 'admin');
+    expect(answer(r)).toEqual([503, 'storage_unavailable']);
+    expect(errors(t.lines)).toEqual(['attachment read failed: no answer from <store> today']);
+    expect(r.body).not.toContain('vercel-storage');
+  });
+  it('a store stream that breaks after its first bytes ends the connection: the client never takes it for a whole file', async () => {
+    let n = 0;
+    const t = await setup({ get: async () => ({ stream: new ReadableStream({ async pull(c) { if (n++) { await new Promise(ok => setTimeout(ok, 50)); throw new Error('injected stream failure'); } c.enqueue(new Uint8Array(BODY)); } }) }) });
+    const base = await t.app.listen({ port: 0, host: '127.0.0.1' });
+    try {
+      const r = await fetch(`${base}/api/attachments/${FILE}`, { headers: { cookie: 'remath_admin=admin' } });
+      expect(r.status).toBe(200);
+      await expect(r.blob()).rejects.toThrow();
+    } finally { await t.app.close(); }
+    expect(t.lines.filter(l => JSON.stringify(l).includes('injected stream failure'))).toHaveLength(1);
+  });
+  it('without a store every file is missing', async () => {
+    const t = await setup({ store: false }), r = await t.read(FILE, 'admin');
+    expect([r.statusCode, r.json()]).toEqual([404, MISSING]);
   });
 });

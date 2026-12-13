@@ -1,4 +1,4 @@
-// #215: the mock upload refuses what the server refuses, with the same codes, and keeps the bytes in the browser's Storage.
+// #215: the mock upload refuses what the server refuses, with the same codes, and keeps the bytes in the browser's Storage. The mock read follows the server's teacher rule.
 import * as S from '@remath/shared';
 import { expect, it } from 'vitest';
 import { ADMIN_PW, describeMock, mockTarget, T0 } from '../seam.ts';
@@ -63,5 +63,40 @@ describeMock('#215 uploadAttachment', () => {
     expect(uploads()).toEqual([]);
     expect(storage.getItem(STORAGE_KEY)).toContain('group.create');
     expect(storage.getItem(STORAGE_KEY)).not.toContain('attachment.upload');
+  });
+});
+
+describeMock('#215 getAttachment', () => {
+  /** A picture on the active (ko) or the other edition of one scenario, and a teacher in group A. */
+  async function shared(o: { lang?: 'ko' | 'en'; assign?: boolean; publish?: boolean } = {}) {
+    const { t, admin } = await setup(), { id: file } = await admin.uploadAttachment(new Blob([PNG]));
+    const teacher = t.browser()('teacher'), me = await teacher.signup({ nickname: 'Haneul', password: 'abcd1234' });
+    const { id } = (await admin.listScenarios()).find(s => s.slug === 'seoyeon')!, s = await admin.getScenario(id), lang = o.lang ?? 'ko';
+    await admin.updateScenario(id, { ...s, translations: { ...s.translations, [lang]: { ...s.translations[lang], brief_materials: [{ kind: 'image_file', section: 'problem', file, text: 'Two bars' }] } } });
+    if (o.publish !== false) await admin.publishScenario(id, { confirmed: ['m1', 'm2', 'm3', 'm4'] });
+    await admin.createGroup({ name: 'A', member_ids: [me.id], scenario_ids: o.assign === false ? [] : [id] });
+    return { t, admin, teacher, file };
+  }
+  const bytes = async (b: Blob) => new Uint8Array(await b.arrayBuffer());
+  const missing = { status: 404, code: 'not_found', message: 'attachment not found' };
+
+  it('a teacher gets the bytes and the type of a file their published scenario shows', async () => {
+    const { teacher, file } = await shared(), blob = await teacher.getAttachment(file);
+    expect([blob.type, await bytes(blob)]).toEqual(['image/png', PNG]);
+  });
+  it.each([['not assigned', { assign: false }], ['a draft', { publish: false }], ['on the other edition only', { lang: 'en' }]] as const)('a scenario that is %s: 404 for the teacher, the admin still gets the file', async (_, o) => {
+    const { admin, teacher, file } = await shared(o);
+    await expect(teacher.getAttachment(file)).rejects.toMatchObject(missing);
+    expect(await bytes(await admin.getAttachment(file))).toEqual(PNG);
+  });
+  it('a file that is not stored is the same 404, and the admin gets one that no scenario names', async () => {
+    const { t, admin } = await setup(), { id } = await admin.uploadAttachment(new Blob([PNG]));
+    expect((await admin.getAttachment(id)).size).toBe(10);
+    t.store.storage.removeItem(`remath.mock.file.${id}`);
+    for (const gone of [id, 'remath-20261031.sqlite', '../x']) await expect(admin.getAttachment(gone)).rejects.toMatchObject(missing);
+  });
+  it('a browser without a login is 401', async () => {
+    const { t, file } = await shared();
+    for (const realm of ['teacher', 'admin'] as const) await expect(t.browser()(realm).getAttachment(file)).rejects.toMatchObject({ status: 401, code: 'unauthorized' });
   });
 });

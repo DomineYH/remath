@@ -42,6 +42,23 @@ describe('vercelAttachments', () => {
     expect(await store.get(OTHER)).toBeNull();
     expect(sdk.get.mock.calls).toEqual([[`attachments/${ID}`, { access: 'private', abortSignal: signal }], [`attachments/${OTHER}`, { access: 'private', abortSignal: signal }]]);
   });
+  it('the 20 seconds of a read end when the answer starts, so a slow reader is not cut off', async () => {
+    vi.useFakeTimers();
+    // the platform's own timeout signal does not follow the fake clock
+    const native = vi.spyOn(AbortSignal, 'timeout').mockImplementation(ms => { const c = new AbortController(); setTimeout(() => c.abort(new Error('timeout')), ms); return c.signal; });
+    try {
+      const signals: AbortSignal[] = [], store = vercelAttachments('production');
+      sdk.get.mockImplementation(async (_path, o) => { signals.push(o.abortSignal); return { statusCode: 200, stream: new ReadableStream() }; });
+      await store.get(ID);
+      sdk.get.mockImplementation((_path, o) => { signals.push(o.abortSignal); return new Promise((_ok, ko) => o.abortSignal.addEventListener('abort', () => ko(o.abortSignal.reason))); });
+      const silent = expect(store.get(ID)).rejects.toThrow();
+      await vi.advanceTimersByTimeAsync(19_999);
+      expect(signals.map(s => s.aborted)).toEqual([false, false]);
+      await vi.advanceTimersByTimeAsync(1);
+      await silent;
+      expect(signals.map(s => s.aborted)).toEqual([false, true]);
+    } finally { native.mockRestore(); vi.useRealTimers(); }
+  });
   it('deletes the exact paths in one call and never lists', async () => {
     await vercelAttachments(undefined).del([ID, OTHER]);
     expect(sdk.del.mock.calls).toEqual([[[`local/attachments/${ID}`, `local/attachments/${OTHER}`], { abortSignal: signal }]]);

@@ -168,10 +168,10 @@ describe('error codes', () => {
 });
 
 describe('route table', () => {
-  it('has 41 unique rows under /api/', () => {
-    expect(routes).toHaveLength(41);
+  it('has 42 unique rows under /api/', () => {
+    expect(routes).toHaveLength(42);
     const keys = routes.map(r => `${r.method} ${r.path}`);
-    expect(new Set(keys).size).toBe(41);
+    expect(new Set(keys).size).toBe(42);
     for (const r of routes) expect(r.path.startsWith('/api/')).toBe(true);
   });
   it('/api/admin/* is admin-only except the admin login', () => {

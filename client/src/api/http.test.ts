@@ -1,4 +1,4 @@
-// #215: the file upload is the one request that is not JSON, and the platform may refuse it before our server answers.
+// #215: the file read gives a Blob. The file upload is the one request that is not JSON, and the platform may refuse it before our server answers.
 import { describe, expect, it, vi } from 'vitest';
 import { createHttpApi } from './http.ts';
 import { ApiError } from './types.ts';
@@ -8,6 +8,22 @@ const answering = (r: Response) => {
   const fetch = vi.fn<typeof globalThis.fetch>(async () => r);
   return { fetch, api: createHttpApi({ realm: 'admin', fetch }) };
 };
+
+describe('getAttachment', () => {
+  it('asks as its own realm and gives the file as a Blob of the served type', async () => {
+    const fetch = vi.fn<typeof globalThis.fetch>(async () => new Response('picture', { headers: { 'content-type': 'image/gif' } }));
+    for (const realm of ['teacher', 'admin'] as const) {
+      const blob = await createHttpApi({ realm, fetch }).getAttachment('a b.gif');
+      expect([blob.type, await blob.text()]).toEqual(['image/gif', 'picture']);
+      const [url, init] = fetch.mock.lastCall!;
+      expect([url, init!.method, new Headers(init!.headers).get('x-remath-realm')]).toEqual(['/api/attachments/a%20b.gif', 'GET', realm]);
+    }
+  });
+  it('a missing file is an ApiError', async () => {
+    const { api } = answering(Response.json({ error: { code: 'not_found', message: 'attachment not found' } }, { status: 404 }));
+    expect(await api.getAttachment('f.png').catch(e => [e.status, e.code])).toEqual([404, 'not_found']);
+  });
+});
 
 describe('uploadAttachment', () => {
   it('sends the file itself as application/octet-stream', async () => {
