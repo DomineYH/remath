@@ -5,7 +5,7 @@ import { z } from 'zod';
 import { BRIEF_KINDS, BRIEF_NOTE_MAX, briefInput, briefSpec, DRAWING_DESCRIPTION_MAX } from '../brief.ts';
 import { DrawingSpec } from '../drawing/spec.ts';
 import { TRIGGER } from '../leverage.ts';
-import { BriefMaterials } from '../materials.ts';
+import { BriefMaterials, materialFiles } from '../materials.ts';
 
 export { DRAWING_DESCRIPTION_MAX };
 
@@ -83,6 +83,12 @@ export const ScenarioInput = ScenarioBase.extend({ translations: z.object({ ko: 
 export const briefSent = (b: z.infer<typeof ScenarioInput>) => ({ lang, kind }: { lang: z.infer<typeof Lang>; kind: (typeof BRIEF_KINDS)[number] }) => !unsent.get(b)?.includes(`${lang} ${kind}`);
 /** 본문에 그 언어판의 안내 자료 목록 키가 있었는가(#215). 키를 모르는 이전 편집 화면의 저장은 목록을 비우지만, 그 파일까지 지우게 하지는 않는다. b 는 briefSent 와 같다. */
 export const materialsSent = (b: z.infer<typeof ScenarioInput>) => (lang: z.infer<typeof Lang>) => !unsent.get(b)?.includes(`${lang} materials`);
+/** 저장이 놓은 파일: 저장 전에는 가리켰고 저장한 본문은 가리키지 않는 것. 목록 키가 없던 언어판은 그대로 둔 것으로 본다. 다른 시나리오가 쓰는지는 보지 않는다. */
+export const droppedFiles = (before: Pick<z.infer<typeof ScenarioInput>, 'translations'>, b: z.infer<typeof ScenarioInput>): string[] => {
+  const sent = materialsSent(b), edition = (lang: z.infer<typeof Lang>) => (sent(lang) ? b : before).translations[lang];
+  const kept = materialFiles({ translations: { ko: edition('ko'), en: edition('en') } });
+  return [...materialFiles(before)].filter(id => !kept.has(id));
+};
 
 export const Compiled = z.object({ student: z.string(), analysis: z.string().nullable(), mentor: z.string() });
 export const ScenarioAdmin = ScenarioBase.extend({

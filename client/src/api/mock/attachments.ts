@@ -8,12 +8,19 @@ import type { Storage } from './store.ts';
 
 const fileKey = (id: string) => `remath.mock.file.${id}`;
 
+/** 서버의 dropUnused: 어느 시나리오도 가리키지 않게 된 파일을 지우고 하나씩 감사에 남긴다. 저장이 끝난 뒤에 부른다. */
+export function dropUnused(c: Ctx, storage: Storage, { actor_id, ...meta }: { actor_id: string; scenario_id: string; cause: 'scenario.update' | 'scenario.delete' }, candidates: string[]) {
+  const unused = candidates.filter(id => !c.db.scenarios.some(s => S.materialFiles(s).has(id)));
+  for (const target of unused) { storage.removeItem(fileKey(target)); audit(c.db, c.now(), { actor_id, action: 'attachment.delete', target, meta }); }
+  if (unused.length) c.save();
+}
+
 export function attachments(c: Ctx, storage: Storage): Pick<Api, 'uploadAttachment' | 'getAttachment'> {
   const { db } = c;
   /** 서버의 teacher_scenarios 규칙: 게시됨, 자기 그룹에 할당됨, 활성 언어판의 목록. */
   const shownTo = (userId: string, id: string) => db.scenarios.some(s => s.status === 'published'
     && db.groups.some(g => g.member_ids.includes(userId) && g.scenario_ids.includes(s.id))
-    && s.translations[s.lang].brief_materials.some(m => m.kind === 'image_file' && m.file === id));
+    && S.filesIn(s.translations[s.lang].brief_materials).includes(id));
   return {
     getAttachment: async id => {
       const u = c.who(c.o.realm), stored = u.role === 'admin' || shownTo(u.id, id) ? storage.getItem(fileKey(id)) : null;

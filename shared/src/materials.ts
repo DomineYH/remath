@@ -30,10 +30,12 @@ export type BriefMaterial = z.infer<typeof BriefMaterial>;
 export const BriefMaterials = z.array(BriefMaterial).max(BRIEF_MATERIALS_MAX);
 /** Kinds that are a picture: such an item hides the stored brief drawing of its section. */
 export const isBriefPicture = (m: BriefMaterial): boolean => m.kind !== 'video';
+/** Ids of the uploaded files that one list names. */
+export const filesIn = (list: BriefMaterial[]): string[] => list.flatMap(m => m.kind === 'image_file' ? [m.file] : []);
 type Edition = { brief_materials: BriefMaterial[] };
 /** Ids of the uploaded files that either language edition names. */
 export const materialFiles = ({ translations: { ko, en } }: { translations: { ko: Edition; en: Edition } }): Set<string> =>
-  new Set([ko, en].flatMap(t => t.brief_materials.flatMap(m => m.kind === 'image_file' ? [m.file] : [])));
+  new Set([ko, en].flatMap(t => filesIn(t.brief_materials)));
 
 export interface VideoEmbed { provider: 'youtube' | 'vimeo'; id: string; src: string }
 const YOUTUBE = [

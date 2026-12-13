@@ -36,7 +36,7 @@ export function createMockApi(o: MockOptions): Api {
     adminPassword: 'adminPassword' in o ? o.adminPassword : import.meta.env.VITE_MOCK_ADMIN_PASSWORD,
   };
   const p = projection(c), a = auth(c);
-  const impl: Api = { ...a.api, ...sessions(c, p), ...scenarios(c, p), ...admin(c, p, a), ...attachments(c, store.storage) };
+  const impl: Api = { ...a.api, ...sessions(c, p), ...scenarios(c, p, store.storage), ...admin(c, p, a), ...attachments(c, store.storage) };
 
   // 라우트 표의 realm 으로 로그인을 먼저 확인하고(401), 본문·쿼리를 zod 스키마로 검증한다(400 validation_failed) — 서버 미들웨어 순서.
   // 메서드마다 다시 쓰지 않도록 여기서 한 번 감싼다. SSE 메서드는 스트림 시작 전 오류를 첫 next() 에서 던진다(Api.sendTurn 계약).
