@@ -23,6 +23,9 @@ const errors = {
   'err.too_many_attempts': { ko: '시도가 너무 많습니다. 잠시 뒤 다시 해 주세요.', en: 'Too many attempts. Please try again shortly.' },
   'err.provider_rejected': { ko: 'AI 공급자가 요청을 거부했습니다.', en: 'The AI provider rejected the request.' },
   'err.provider_unavailable': { ko: 'AI 공급자에 연결할 수 없습니다.', en: 'The AI provider is unavailable.' },
+  'err.attachment_type': { ko: '그림 파일(PNG, JPEG, WebP, GIF)만 올릴 수 있습니다.', en: 'Only picture files (PNG, JPEG, WebP, GIF) can be uploaded.' },
+  'err.attachment_too_large': { ko: '파일이 4 MB를 넘습니다.', en: 'The file is larger than 4 MB.' },
+  'err.storage_unavailable': { ko: '파일 저장소에 연결할 수 없습니다.', en: 'The file store is unavailable.' },
   'err.unknown': { ko: '문제가 생겼습니다. 다시 시도해 주세요.', en: 'Something went wrong. Please try again.' },
 } satisfies Record<`err.${ErrorCode}` | 'err.unknown', Entry>;
 

@@ -250,6 +250,7 @@ export const AuditAction = z.enum([
   'group.create', 'group.update', 'group.delete',
   'user.create', 'user.password_reset', 'user.delete',
   'ai.update', 'admin.password_reset', 'auth.login_failed', 'auth.password_change',
+  'attachment.upload', 'attachment.delete',
 ]);
 /** meta 에 비밀번호·해시·토큰·발화 원문을 넣지 않는다. */
 export const AuditEntry = z.object({
