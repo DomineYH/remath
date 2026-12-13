@@ -41,7 +41,7 @@ const VIMEO = [
   /^https:\/\/player\.vimeo\.com\/video\/(\d{6,12})\/?(?:[?#].*)?$/,
 ];
 const VIMEO_HASH = /[?&]h=([0-9a-f]{8,32})(?:&|$)/;
-/** Provider and id of a video address, or null. The frame address is built here from the id alone; the typed string is never a frame address. */
+/** Provider and id of a video address, or null. The frame address is built here from the id and, for an unlisted Vimeo video, its hash; the typed string is never a frame address. */
 export function videoEmbed(url: string): VideoEmbed | null {
   if (!briefUrlOk(url)) return null;
   for (const re of YOUTUBE) { const m = re.exec(url); if (m) return { provider: 'youtube', id: m[1], src: `https://www.youtube-nocookie.com/embed/${m[1]}` }; }
