@@ -85,6 +85,18 @@ describe('preview', () => {
     expect(row(1).getByRole('img').getAttribute('src')).toBe('https://pictures.example/b.png');
   });
 
+  it('a shown video keeps its frame while another address is typed, also through text that is no address; leaving the field decides', () => {
+    mount([{ kind: 'video', section: 'problem', url: 'https://vimeo.com/76979871', text: 'Lesson' }]);
+    const frame = row(1).getByTitle('Lesson');
+    for (const part of ['', 'h', 'https://you', 'http://vimeo.com/1', 'https://youtu.be/dQw4w9WgXcQ']) { address(1, part); expect(row(1).getByTitle('Lesson')).toBe(frame); }
+    expect(row(1).queryByText(BAD)).toBeNull();
+    leave(1);
+    expect(row(1).getByTitle('Lesson').getAttribute('src')).toBe('https://www.youtube-nocookie.com/embed/dQw4w9WgXcQ');
+    address(1, 'h'); leave(1);
+    expect(row(1).getByText(BAD)).toBeTruthy();
+    expect(row(1).queryByTitle('Lesson')).toBeNull();
+  });
+
   it('a loaded item is shown at once; a video plays in the panel\'s frame; another video address says it becomes a link', () => {
     mount([picture(1), { kind: 'video', section: 'problem', url: 'https://vimeo.com/76979871', text: 'Lesson' }, { kind: 'video', section: 'problem', url: 'https://school.example/v', text: '' }]);
     expect(row(1).getByRole('img', { name: 'Picture 1' })).toBeTruthy();
