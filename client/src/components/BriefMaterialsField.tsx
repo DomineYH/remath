@@ -32,10 +32,10 @@ export function BriefMaterialsField({ items, errors, onChange, onErrors }: {
   };
   const preview = (m: BriefMaterial, url: string, refused: boolean) => {
     if (!url) return <p className="hint">{t('materialPreviewEmpty')}</p>;
-    if (m.url.trim() && !briefUrlOk(m.url.trim())) return refused ? null : <p className="err">{t('materialErrAddress')}</p>;
+    if (!briefUrlOk(url)) return refused ? null : <p className="err">{t('materialErrAddress')}</p>;
     return <>
       <BriefMaterialView key={`${m.kind}:${url}`} item={{ ...m, url }} />
-      {m.kind === 'video' && briefUrlOk(url) && !videoEmbed(url) && <p className="hint">{t('materialVideoLinkNote')}</p>}
+      {m.kind === 'video' && !videoEmbed(url) && <p className="hint">{t('materialVideoLinkNote')}</p>}
     </>;
   };
   return (
