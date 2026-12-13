@@ -300,6 +300,7 @@ export const dict = {
   overBodyTeacher: { ko: '지금 세션을 종료하고, 같은 학생과 첫 인사부터 새 세션을 시작합니다. 지금 대화는 내 기록에 저장됩니다. 종료한 세션은 이어서 할 수 없습니다.', en: 'This ends the current session and starts a new one with the same student, from the first greeting. This conversation is saved to My history. An ended session cannot be resumed.' },
   overBodyAdmin: { ko: '지금 세션을 종료하고, 같은 시나리오로 첫 인사부터 새 세션을 시작합니다. 지금 대화는 대화 기록에 저장됩니다. 종료한 세션은 이어서 할 수 없습니다.', en: 'This ends the current session and starts a new one with the same scenario, from the first greeting. This conversation is saved to Conversations. An ended session cannot be resumed.' },
   overWait: { ko: '지금 세션을 저장하고 새 세션을 여는 중…', en: 'Saving this session and starting a new one…' },
+  saveWait: { ko: '이전 세션을 저장하는 중…', en: 'Saving the previous session…' },
   overWaitEnded: { ko: '새 세션을 여는 중…', en: 'Starting a new session…' },
   overFailed: { ko: '새 세션을 열지 못했습니다. 이전 대화는 저장됐습니다. "새로 시작"을 다시 눌러 주세요.', en: 'The new session could not be started. Your previous conversation is saved. Press "Start over" to try again.' },
   overGoneTeacher: { ko: '이 학생과는 지금 새 세션을 시작할 수 없습니다. 시나리오 할당이 해제됐거나 게시가 내려갔습니다. 이전 대화는 내 기록에 저장됐습니다.', en: 'A new session with this student cannot be started right now: the scenario is no longer assigned to you or is no longer published. Your previous conversation is saved in My history.' },
