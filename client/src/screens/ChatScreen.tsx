@@ -70,7 +70,7 @@ interface Saving { done: Promise<void>; onScreen: () => boolean }
 /** 이 탭의 끝나지 않은 저장(#219). 키는 로그인 종류와 사용자 id 이고 하나씩만 있다. 화면이 사라져도 남도록 화면 밖(App)이 든다. */
 export interface Saves { current: Map<string, Saving> }
 
-export function ChatScreen({ isAdminTest }: { isAdminTest: boolean; saves?: Saves }) {
+export function ChatScreen({ isAdminTest, saves }: { isAdminTest: boolean; saves?: Saves }) {
   const t = useT(), me = useMe(), navigate = useNavigate(), narrow = useNarrow();
   const api: Api | AdminApi = isAdminTest ? adminApi : teacherApi;
   const { id: scenarioId = '' } = useParams(), [params, setParams] = useSearchParams();
@@ -83,10 +83,12 @@ export function ChatScreen({ isAdminTest }: { isAdminTest: boolean; saves?: Save
   const [err, setErr] = useState<{ text: (t: T) => string; back?: true } | null>(null), [loadErr, setLoadErr] = useState<unknown>(), [showCls, setShowCls] = useState(false);
   const [activeElsewhere, setActiveElsewhere] = useState<string>();   // 진행 중 세션의 시나리오 id
   const [confirm, setConfirm] = useState(false);   // 새로 시작 확인 창
+  const [waiting, setWaiting] = useState(false);   // 이 진입이 끝나지 않은 저장을 기다린다(#219)
   // 뒤로 가기로 시나리오만 바뀌면 이 화면은 그대로 남고 새 진입이 된다: 이전 주소의 안내와 오류를 거둔다. 진행 중인 턴·종료는 이어진다(#212).
   if (entry.scenarioId !== scenarioId) { setEntry({ scenarioId, sid0: params.get('session') }); setOwnSid(undefined); setActiveElsewhere(undefined); setConfirm(false); setErr(null); setLoadErr(undefined); }
-  // here = 지금 화면의 진입(화면이 사라지면 null), running = 진행 중인 새로 시작. 새로 시작은 누른 진입의 것이라, 떠나면 돌아와도 아무것도 내지 않는다.
-  const here = useRef<typeof entry | null>(null), running = useRef<Promise<void> | null>(null), left = () => here.current !== entry;
+  // here = 지금 화면의 진입(화면이 사라지면 null). 새로 시작은 누른 진입의 것이라, 떠나면 돌아와도 아무것도 내지 않는다.
+  const here = useRef<typeof entry | null>(null), left = () => here.current !== entry;
+  const ownSaves = useRef<Saves['current']>(new Map()), savesRef = saves ?? ownSaves, login = `${isAdminTest ? 'admin' : 'teacher'}:${me.id}`;
   const overFocus = useRef(false), overRef = useRef<{ focus: () => void }>(null);
   const inputRef = useRef<HTMLInputElement>(null), refocus = useRef(false);
   // 주소 설정 함수는 search 가 바뀔 때마다 새것이다(React Router). 초기화가 넣은 ?session= 이 초기화를 다시 돌리지 않게 최신 함수를 ref 로 든다(#160).
@@ -98,7 +100,8 @@ export function ChatScreen({ isAdminTest }: { isAdminTest: boolean; saves?: Save
     const { sid0 } = entry;
     here.current = entry;
     (async () => {
-      if (running.current) { await running.current; if (!alive) return; }   // 새로 시작과 동시에 읽지 않는다(#212)
+      const s = savesRef.current.get(login);
+      if (s && !s.onScreen()) { setWaiting(true); await s.done; if (!alive) return; setWaiting(false); }   // 결과를 화면에 쓸 수 없게 된 저장과 동시에 읽지 않는다(#212, #219)
       let d = sid0 ? await api.getSession(sid0) : await api.getCurrentSession();
       if (!d) {
         if (here.current !== entry) return;   // 떠난 주소의 세션을 시작하지 않는다
@@ -112,7 +115,7 @@ export function ChatScreen({ isAdminTest }: { isAdminTest: boolean; saves?: Save
       if (!sid0) setParamsRef.current({ session: d.session.id }, { replace: true });
     })().catch(e => alive && setLoadErr(e));
     return () => { alive = false; here.current = null; };
-  }, [api, isAdminTest, scenarioId, entry]);
+  }, [api, isAdminTest, scenarioId, entry, savesRef, login]);
 
   // 턴이 끝나면(busy 해제) 입력란에 포커스를 돌려준다. 종료·턴 한도로 계속 잠겨 있으면(disabled) 옮기지 않는다(#101).
   useEffect(() => {
@@ -138,10 +141,23 @@ export function ChatScreen({ isAdminTest }: { isAdminTest: boolean; saves?: Save
     if (d && d.turns.length > before && last?.text === text) setLive(null); else restore(text, t => t('turnFailed'));
   };
 
-  async function send(text: string) {
+  /** 세션을 저장하는 일을 탭의 기록에 올린다. 끝나면 어떻게 끝났든 한 자리에서 기록을 내리고 잠금을 푼다. 이벤트 핸들러에서 바로 부른다. */
+  function hold(run: Promise<void>, onScreen: () => boolean) {
+    const down = () => { savesRef.current.delete(login); setBusy(false); };
+    savesRef.current.set(login, { onScreen, done: run.then(down, down) });
+  }
+  const mounted = () => here.current !== null;
+
+  function send(text: string) {
     if (!detail || busy) return;
-    const lastSeq = detail.turns.at(-1)?.seq ?? 0;
-    setErr(null); setDraft(''); setBusy(isEndSession(text) ? 'end' : 'turn'); setLive({ text }); refocus.current = true;
+    const ends = isEndSession(text);
+    setErr(null); setDraft(''); setBusy(ends ? 'end' : 'turn'); setLive({ text }); refocus.current = true;
+    const run = takeTurn(text, detail);
+    if (ends) hold(run, mounted); else void run.finally(() => setBusy(false));
+  }
+
+  async function takeTurn(text: string, { turns: before }: Detail) {
+    const lastSeq = before.at(-1)?.seq ?? 0;
     let done: Extract<z.infer<typeof S.AdminSseEvent>, { type: 'done' }> | undefined, failed = false;
     try {
       for await (const ev of api.sendTurn(sid, { text })) {
@@ -154,7 +170,7 @@ export function ChatScreen({ isAdminTest }: { isAdminTest: boolean; saves?: Save
         else if (ev.type === 'done') done = ev;
       }
       if (failed) return;
-      if (!done) await syncDropped(text, detail.turns.length);
+      if (!done) await syncDropped(text, before.length);
       else if (done.ended || done.turns[0]?.seq !== lastSeq + 1) { setLive(null); await refetch(); }   // 종료 또는 seq 불연속 → 전체 재조회
       else {
         const turns = done.turns;
@@ -166,8 +182,8 @@ export function ChatScreen({ isAdminTest }: { isAdminTest: boolean; saves?: Save
       if (code === 'turn_in_progress') { restore(text, t => t('turnBusy')); await refetch(); }
       else if (code === 'session_ended' || code === 'turn_limit_reached') { setLive(null); setDraft(text); await refetch(); }
       else if (code) restore(text, t => errorText(t, e));
-      else await syncDropped(text, detail.turns.length);   // 스트림 중 끊김
-    } finally { setBusy(false); }
+      else await syncDropped(text, before.length);   // 스트림 중 끊김
+    }
   }
 
   /** 세션을 종료한다. 이미 종료된 세션(session_ended)도 종료된 것이다. 실패하면 보일 오류를 준다. */
@@ -179,11 +195,15 @@ export function ChatScreen({ isAdminTest }: { isAdminTest: boolean; saves?: Save
     return null;
   }
 
-  async function end() {
+  async function endAndReread() {
+    setErr(await endSession());
+    await refetch();
+  }
+
+  function end() {
     if (busy) return;
     setErr(null); setBusy('end');
-    setErr(await endSession());
-    await refetch().catch(() => {}); setBusy(false);
+    hold(endAndReread(), mounted);
   }
 
   /**
@@ -216,11 +236,11 @@ export function ChatScreen({ isAdminTest }: { isAdminTest: boolean; saves?: Save
     }
   }
 
-  /** 새로 시작(#212). running 은 렌더 전에 온 두 번째 누름도 막는다. */
+  /** 새로 시작(#212). 탭의 기록은 렌더 전에 온 두 번째 누름도 막는다. */
   function startOver() {
-    if (!detail || busy || running.current) return;
+    if (!detail || busy || savesRef.current.has(login)) return;
     setConfirm(false); setErr(null); setBusy('restart');
-    running.current = replaceSession(detail.session).then(() => { running.current = null; overFocus.current = !left(); setBusy(false); });
+    hold(replaceSession(detail.session).then(() => { overFocus.current = !left(); }), () => !left());
   }
 
   const back = () => navigate(isAdminTest ? '/admin/scenarios' : '/practice');
@@ -234,7 +254,12 @@ export function ChatScreen({ isAdminTest }: { isAdminTest: boolean; saves?: Save
       </div>
     </AppShell>
   );
-  if (!detail || !view || loadErr !== undefined) return <AppShell account={account}>{loadErr !== undefined && <ErrorLine message={errorText(t, loadErr)} />}</AppShell>;
+  if (!detail || !view || loadErr !== undefined) return (
+    <AppShell account={account}>
+      <div className="chat-wait" role="status">{waiting && <SystemLine wait>{t('saveWait')}</SystemLine>}</div>
+      {loadErr !== undefined && <ErrorLine message={errorText(t, loadErr)} />}
+    </AppShell>
+  );
 
   const ended = !!detail.session.ended_at, atLimit = !ended && detail.session.turn_count >= detail.turn_limit, locked = !!busy || ended || atLimit;
   // 기다림 표시(#167)는 진행 중인 값에서 유도한다: 학생 자리는 첫 학생 이벤트까지(종료 턴 제외), 멘토 자리는 트리거부터 첫 멘토 이벤트까지,
